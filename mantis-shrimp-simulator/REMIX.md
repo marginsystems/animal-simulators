@@ -64,7 +64,7 @@ For another furry animal change those two and what has a look of its own:
 | Part | Search in `src/cat.js` for |
 | --- | --- |
 | Chest and shoulders | `bodyCoat = (d, c)` |
-| Paw: skin, then fur | `vec3(.62,.27,.07),vec3(.9,.8,.68)`, `s.tint.copy(ginger).lerp(white, smooth(.0, .3, y))` |
+| Paw: skin, then fur | `vec3(.62,.27,.07),vec3(.9,.8,.68)`, `s.tint.copy(ginger).lerp(dark, .55 * smooth(.35, .8, sin(y * 24 + 1))).lerp(white, smooth(-.02, .22, y))` |
 | Eyelids, seen at every blink | `vec3(.52,.28,.13)` |
 | Ears: place, outline, outside, inside, fur | `e.position.set(s * .37, .42, -.05)`, `wide = .275`, `vec3(.55,.20,.05),vec3(.30,.09,.02)`, `vec3(.86,.44,.36)`, `rimHair ? pale : ginger` |
 | Eyes: pupil, iris | `float pw=mix(.06,.62,pupil)`, `vec3(.42,.50,.06),vec3(.80,.42,.03)` |
