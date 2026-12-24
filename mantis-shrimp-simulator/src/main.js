@@ -306,9 +306,10 @@ $('#play').onclick = () => { wake(); audio.play('click'); begin() }; $('#again')
 const HOME = 'https://openwebarcade.com/games/mantis-shrimp-simulator'
 $('#share').onclick = async () => {
   const b = $('#share'), text = `I punched my way out of an aquarium in ${$('#o-time').textContent}: ${game.punches} punches, ${game.snacks} ${game.snacks === 1 ? 'eviction' : 'evictions'}. Rank: ${game.title}. Can you get out faster?`, done = said => { b.textContent = said; clearTimeout(b.wait); b.wait = setTimeout(() => { b.textContent = 'Challenge a friend' }, 2600) }
-  if (coarse && navigator.share) try { await navigator.share({text, url: HOME}); return done('Sent') } catch (e) { if (e.name === 'AbortError') return }
-  try { await navigator.clipboard.writeText(`${text} ${HOME}`); return done('Copied, now paste it') } catch {}
-  const t = Object.assign(document.createElement('textarea'), {value: `${text} ${HOME}`, readOnly: true}); document.body.append(t); t.select(); let ok = false; try { ok = document.execCommand('copy') } catch {} t.remove(); if (ok) return done('Copied, now paste it')
+  // In the arcade's frame only the old way works. On its own page a phone may offer its share menu.
+  const inFrame = window !== window.top; if (!inFrame && coarse && navigator.share) try { await navigator.share({text, url: HOME}); return done('Sent') } catch (e) { if (e.name === 'AbortError') return }
+  const t = Object.assign(document.createElement('textarea'), {value: `${text} ${HOME}`, readOnly: true}); t.style.cssText = 'position:fixed;left:0;top:0;opacity:0;font-size:16px;user-select:text;-webkit-user-select:text'; document.body.append(t); t.focus({preventScroll: true}); t.select(); t.setSelectionRange(0, 999); let ok = false; try { ok = document.execCommand('copy') } catch {} t.remove(); if (ok) return done('Copied. Paste it to a friend.')
+  if (!inFrame) try { await navigator.clipboard.writeText(`${text} ${HOME}`); return done('Copied. Paste it to a friend.') } catch {}
   $('#o-best').textContent = `${text} ${HOME}`; $('#o-best').classList.add('pick')
 }
 
