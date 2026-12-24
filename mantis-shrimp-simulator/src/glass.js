@@ -17,7 +17,7 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
     void main(){
       vec3 V=normalize(cameraPosition-vWorldP);float nv=abs(V.z),fres=.03+.97*pow(1.-nv,5.);
       // the tank in the mirror: dark water above, pale sand below, the weeds as streaks
-      vec3 R=reflect(-V,vec3(0.,0.,-1.));vec2 m=q+R.xy/max(abs(R.z),.12)*3.;float sand=smoothstep(.35,-.2,m.y);vec3 mir=mix(vec3(.02,.12,.15),vec3(.40,.37,.28),sand)*(.6+.8*fbm(vec3(m*1.2,1.)));
+      vec3 R=reflect(-V,vec3(0.,0.,-1.));vec2 m=q+R.xy/max(abs(R.z),.12)*3.;float sand=smoothstep(.35,-.2,m.y);vec3 mir=mix(vec3(.02,.12,.15),vec3(.40,.37,.28),sand)*(.6+.8*fbm(vec3(m*1.2,1.)));mir=mix(mir,vec3(.006,.055,.072),smoothstep(.8,4.5,length(R.xy)/max(abs(R.z),.05))); // far away the mirrored tank is only water
       float inside=step(cameraPosition.z,${Z.toFixed(2)});
       vec3 c=mir*fres*(inside>.5?1.:.6);float a=fres;
       float spots=smoothstep(.70,.86,fbm(vec3(q*3.,5.)))*smoothstep(.9,0.,q.y)*.35;c+=vec3(.02,.05,.012)*spots;a+=spots*.6;
@@ -47,15 +47,16 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
   ;['ab', 'life', 'off', 'wide', 'lay'].forEach((k, i) => g.setAttribute(k, pack[i])); g.instanceCount = 0
   // Two passes over the same pieces: the thin edges are in focus, the wall between them never touches the depth.
   const crackLook = wall => new T.ShaderMaterial({uniforms: {...uni, clock: {value: 0}, screen}, transparent: true, depthWrite: !wall, side: T.DoubleSide, premultipliedAlpha: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
-    vertexShader: `attribute vec4 ab,life,off,wide,lay;uniform float clock;uniform vec2 screen;varying vec3 vWorldP,vNw;varying float vSide,vKind,vS,vRem,vOn,vSeed,vJoined;
+    vertexShader: `attribute vec4 ab,life,off,wide,lay;uniform float clock,time;uniform vec2 screen;uniform vec4 leaks[8];varying float vFlash;varying vec3 vWorldP,vNw;varying float vSide,vKind,vS,vRem,vOn,vSeed,vJoined;
     void main(){ // life: birth, time it takes, way from the blow, length. off: how far the wall leans at both ends. wide: way left to the tip at both ends, width, seed
       float t=clamp((clock-life.x)/life.y,0.,1.),u=position.x*t;vOn=step(life.x,clock);vec2 d=normalize(ab.zw-ab.xy+1e-7),n=mix(lay.xy,lay.zw,u),p=mix(ab.xy,ab.zw,u),o=mix(off.xy,off.zw,u);
       vJoined=step(0.,-wide.y);float rem=mix(wide.x,abs(wide.y),u);vRem=rem;vS=life.z+life.w*u;vKind=position.z;vSeed=wide.w;
       float w=wide.z*(.12+.88*pow(clamp(rem/.7,0.,1.),.6))+vJoined*wide.z*.35*exp(-rem*9.)+wide.z*.5*exp(-vS*22.);w*=clamp(distance(cameraPosition,vec3(p,${Z.toFixed(3)}))/1.7,.34,1.);float dot1=.95*distance(cameraPosition,vec3(p,${Z.toFixed(3)}))/(projectionMatrix[1][1]*screen.y)*(.35+.65*smoothstep(0.,.12,rem+vJoined));w=max(w,dot1); // up close an edge stays a hair, far away it never falls apart into dots
       float deep=max(vJoined,.06+.94*smoothstep(0.,.55,rem));o*=deep; // the crack runs ahead on the inner face
       vec3 q=vec3(p,${Z.toFixed(3)});if(vKind<.5)q.xy+=n*position.y*w;else if(vKind<1.5){q.xy+=o*position.y;q.z+=${THICK.toFixed(4)}*deep*position.y;}else{q.xy+=o+n*position.y*max(w*.62,dot1);q.z+=${THICK.toFixed(4)}*deep;}
+      vFlash=0.;for(int i=0;i<8;i++){vec4 l=leaks[i];float ag=time-l.z;if(l.z>=0.&&ag<.6)vFlash+=exp(-ag*13.)*smoothstep(.36,.04,distance(p,l.xy));}
       vSide=position.y;vec3 along=vec3(n.y,-n.x,0.),across=vec3(o,${THICK.toFixed(4)});vNw=normalize(cross(along,across));vWorldP=q;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);}`,
-    fragmentShader: `varying vec3 vWorldP,vNw;varying float vSide,vKind,vS,vRem,vOn,vSeed,vJoined;uniform float see;${WATER}${NOISE}
+    fragmentShader: `varying vec3 vWorldP,vNw;varying float vSide,vKind,vS,vRem,vOn,vSeed,vJoined,vFlash;uniform float see;${WATER}${NOISE}
     void main(){
       if(vOn<.5||${wall ? 'abs(vKind-1.)>.4' : 'abs(vKind-1.)<.6'})discard;vec3 V=normalize(cameraPosition-vWorldP);float f=dot(V,vNw),grain=vn(vec3(vWorldP.xy*17.,vSeed*9.));vec3 c;float a;
       if(abs(vKind-1.)>.5){float e=1.-abs(vSide),glint=smoothstep(.62,.95,vn(vec3(vWorldP.xy*9.+V.xy*7.,2.)));float gone=smoothstep(.22,.62,vn(vec3(vWorldP.xy*3.7+V.xy*2.5,vSeed*3.)));a=(.10+.78*glint+.40*grain)*(.12+.88*gone)*(vKind<.5?1.25:1.)*smoothstep(0.,.55,e)*(vKind>1.5?.55:1.);c=vec3(.82,.98,1.)*(.22+.55*grain+2.3*glint)*smoothstep(0.,.55,e)*(vKind>1.5?.45:1.);}
@@ -71,7 +72,7 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
         float path=vRem*2300.;vec3 bow=pow(sin(3.14159*path/vec3(610.,540.,455.)),vec3(2.));float thinner=exp(-vRem*5.5)*(1.-vJoined*.6);c=mix(c,bow*.95,thinner*.75);a=mix(a,.50,thinner*.6);
         c*=max(a,.12);
       }
-      c*=1.-.6*see;a*=1.-.5*see;gl_FragColor=vec4(dimmed(c,vWorldP)-dimmed(vec3(0.),vWorldP)*(1.-a*.0)*step(1.,0.),a);}`})
+      c+=vec3(1.,.96,.86)*vFlash*(abs(vKind-1.)>.5?2.6*smoothstep(0.,.5,1.-abs(vSide)):.35);a=max(a,min(.9,vFlash)*(abs(vKind-1.)>.5?1.:.3)*smoothstep(0.,.5,1.-abs(vSide)));c*=1.-.6*see;a*=1.-.5*see;gl_FragColor=vec4(dimmed(c,vWorldP)-dimmed(vec3(0.),vWorldP)*(1.-a*.0)*step(1.,0.),a);}`})
   const walls = new T.Mesh(g, crackLook(true)), lines = new T.Mesh(g, crackLook(false)); walls.frustumCulled = false; walls.renderOrder = 5.5; group.add(walls); lines.frustumCulled = false; lines.renderOrder = 6; group.add(lines)
   // ---- loose pieces: cut off on all sides they lean a little, so what you see through them and in them jumps at the edge
   const pw = 640, ph = Math.round(pw * (TANK.top + .25) / (TANK.x * 2)), piecePixels = new Uint8Array(pw * ph * 4), pieceTex = new T.DataTexture(piecePixels, pw, ph); uni.pieces = {value: pieceTex}; pane.material.uniforms.pieces = uni.pieces; let looseMesh = null

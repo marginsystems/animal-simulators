@@ -14,11 +14,11 @@ function skull(d, out) {
   r -= .060 * bump(d, .42, .10, 1, .22) + .060 * bump(d, -.42, .10, 1, .22) // where the eyes go
   return out.copy(d).multiplyScalar(r).multiply(d0.set(1.06, .93, .92))
 }
-const ginger = new T.Color('#c0611f'), dark = new T.Color('#5a210a'), pale = new T.Color('#e3a566'), white = new T.Color('#f4e4d0'), tmpC = new T.Color()
+const ginger = new T.Color('#c4702c'), dark = new T.Color('#6e2c0c'), pale = new T.Color('#ecc08a'), white = new T.Color('#f8efe2'), tmpC = new T.Color()
 function coat(d, out) { // stripes over the brow, rings on the cheeks, a white muzzle
-  const m = abs(d.x) * 9 + .8 * sin(d.y * 6), brow = smooth(.15, .5, d.y) * smooth(-.4, .2, d.z), s = smooth(.35, .85, sin(m) * brow + brow * .1) + smooth(.45, .9, sin((d.y * 13 + abs(d.x) * 6))) * smooth(.35, .7, abs(d.x)) * (1 - brow)
-  out.copy(ginger).lerp(pale, .35 * smooth(.2, .9, d.z) + .15 * sin(d.x * 20)).lerp(dark, clamp(s) * .75)
-  const w = smooth(.62, .82, 1.05 * bump(d, 0, -.36, 1, .36) + .6 * bump(d, 0, -.8, .8, .36)) , rings = bump(d, .42, .08, 1, .27) + bump(d, -.42, .08, 1, .27); out.lerp(white, clamp(w + .45 * smooth(.45, .8, rings))); return out
+  const m = abs(d.x) * 21 - 1.2 + 1.4 * smooth(.3, .8, d.y) + .6 * sin(d.y * 7), brow = smooth(.26, .48, d.y) * smooth(-.4, .2, d.z) * smooth(.62, .45, abs(d.x)), s = smooth(.15, .60, -cos(m)) * brow + smooth(.45, .9, sin((d.y * 13 + abs(d.x) * 6))) * smooth(.35, .7, abs(d.x)) * (1 - brow)
+  out.copy(ginger).lerp(pale, .62 * smooth(.35, .92, d.z) * smooth(.75, .30, d.y) + .22 * smooth(.2, .9, d.z)).lerp(dark, clamp(s) * .75)
+  const w = smooth(.62, .82, 1.12 * bump(d, 0, -.36, 1, .42) + .7 * bump(d, 0, -.8, .8, .42) + .5 * bump(d, 0, -.05, 1, .11)) , rings = bump(d, .42, .08, 1, .27) + bump(d, -.42, .08, 1, .27); out.lerp(white, clamp(w + .75 * smooth(.40, .85, rings))); return out
 }
 export const catLight = {sun: {value: new T.Color(1.15, 1.3, 1.25)}, from: {value: V(0, .25, -1)}, above: {value: new T.Color(.10, .085, .085)}, below: {value: new T.Color(.05, .07, .08)}, rim: {value: new T.Color(4.2, 1.9, .7)}, rimFrom: {value: V(-.55, .45, .8)}}
 export function createCat({coarse = false} = {}) {
@@ -28,7 +28,7 @@ export function createCat({coarse = false} = {}) {
     void main(){vec3 N=normalize(vN)*(gl_FrontFacing?1.:-1.),V=normalize(cameraPosition-vWorldP),L=normalize(sunFrom),R=normalize(rimFrom),k=vC,add=vec3(0.);${extra}
       vec3 c=k*(mix(below,above,N.y*.5+.5)+sunColor*.318*max(0.,dot(N,L)*.75+.25))+(k*.8+.04)*rim*pow(1.-abs(dot(N,V)),3.)*max(0.,dot(N,R)*.7+.3)+add;gl_FragColor=vec4(dimmed(c,vWorldP),1.);}`})
   // ---- head
-  const sg = new T.SphereGeometry(1, 64, 48), p = sg.attributes.position, colours = [], v = V(), o = V(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); coat(v, tmpC); colours.push(tmpC.r * .75, tmpC.g * .75, tmpC.b * .75); skull(v, o); p.setXYZ(i, o.x, o.y, o.z) }
+  const sg = new T.SphereGeometry(1, 64, 48), p = sg.attributes.position, colours = [], v = V(), o = V(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); coat(v, tmpC); { const u = .75 + .35 * smooth(.45, .8, tmpC.b); colours.push(tmpC.r * u * 1.06, tmpC.g * u * .98, tmpC.b * u * .86) } skull(v, o); p.setXYZ(i, o.x, o.y, o.z) }
   sg.setAttribute('color', new T.Float32BufferAttribute(colours, 3)); sg.computeVertexNormals(); head.add(new T.Mesh(sg, skin('', {colors: true})))
   const strands = [], normalAt = (d, out) => { const e = .02, a = skull(d, V()), t1 = V(d.y, -d.x, .01).normalize(), t2 = V().crossVectors(d, t1), b = skull(d.clone().addScaledVector(t1, e).normalize(), V()), c = skull(d.clone().addScaledVector(t2, e).normalize(), V()); out.crossVectors(b.sub(a), c.sub(a)).normalize(); if (out.dot(d) < 0) out.negate(); return out }
   const q = coarse ? .45 : 1, headCount = Math.round(24000 * q)
@@ -36,22 +36,22 @@ export function createCat({coarse = false} = {}) {
     const y = 1 - 2 * (i + .5) / headCount, a = i * 2.399963, r = Math.sqrt(1 - y * y), d = V(cos(a) * r, y, sin(a) * r); if (d.z < -.6) return false
     skull(d, s.root); if (((abs(s.root.x) - .245) / .150) ** 2 + ((s.root.y - .055) / .135) ** 2 < 1 && d.z > 0 || bump(d, 0, -.115, 1, .055) > .4) return false
     skull(d, s.root); normalAt(d, s.normal); s.root.addScaledVector(s.normal, -.004); const face = smooth(.45, .85, d.z), mz = bump(d, 0, -.3, 1, .33)
-    s.lean.set(d.x * 1.3, (d.y + .12) * 1.3 - (abs(d.x) > .5 ? .4 : 0), -.55).addScaledVector(s.normal, .18).normalize().add(V(random() - .5, random() - .5, random() - .5).multiplyScalar(.42)).add(V(sin(d.y * 13 + d.x * 5), sin(d.x * 11 + 2), 0).multiplyScalar(.22 * (1 - mz))); s.length = mix(mix(.125, .050, face), .030, mz) * mix(.45, 1.45, random()) * (abs(d.x) > .6 && d.y < 0 ? 1.5 : 1); s.width = mix(.0085, .0065, face) / Math.sqrt(q); coat(d, s.tint); s.tint.multiplyScalar(mix(.62, 1.18, random()))
+    s.lean.set(d.x * 1.3, (d.y + .12) * 1.3 - (abs(d.x) > .5 ? .4 : 0), -.55).addScaledVector(s.normal, .18).normalize().add(V(random() - .5, random() - .5, random() - .5).multiplyScalar(.42)).add(V(sin(d.y * 13 + d.x * 5), sin(d.x * 11 + 2), 0).multiplyScalar(.22 * (1 - mz))); s.length = mix(mix(.125, .055, face), .040, mz) * mix(.45, 1.45, random()) * (abs(d.x) > .6 && d.y < 0 ? 1.5 : 1); s.width = mix(.0085, .0065, face) / Math.sqrt(q); coat(d, s.tint); s.tint.multiplyScalar(mix(.62, 1.18, random()))
   }, random, {light: L, gloss: .5}); head.add(headFur)
   // ---- ears
   const ears = [-1, 1].map(s => {
-    const e = new T.Group(); e.position.set(s * .37, .42, -.05); e.rotation.set(-.12, s * .25, s * -.32); head.add(e); const shape = (u, w, out, inner) => { const t = u * PI - PI / 2, wide = .235 * (1 - w ** 1.5) ** .8 + .004; return out.set(sin(t) * wide, w * .50 - .06, cos(t) * wide * -.55 + (inner ? .012 : 0) + .10 * w) }
+    const e = new T.Group(); e.position.set(s * .37, .42, -.05); e.rotation.set(-.12, s * .25, s * -.32); head.add(e); const shape = (u, w, out, inner) => { const t = u * PI - PI / 2, wide = .275 * (1 - w ** 1.7) ** .8 + .004; return out.set(sin(t) * wide, w * .50 - .06, cos(t) * wide * -.55 + (inner ? .012 : 0) + .10 * w) }
     const g = new T.PlaneGeometry(1, 1, 16, 14), gp = g.attributes.position; for (let i = 0; i < gp.count; i++) { shape(gp.getX(i) + .5, gp.getY(i) + .5, o, 0); gp.setXYZ(i, o.x, o.y, o.z) } g.computeVertexNormals()
-    e.add(new T.Mesh(g, skin(`float f=smoothstep(.0,.42,vL.y);bool in1=dot(vN,vec3(0.,0.,-1.))*1.>0.;k=mix(vec3(.55,.20,.05),vec3(.30,.09,.02),f);float pink=smoothstep(.20,.08,abs(vL.x)+vL.y*.28);k=mix(k,vec3(.62,.24,.19),pink*.8);add=k*rim*.05*pink;`, {side: T.DoubleSide})))
+    e.add(new T.Mesh(g, skin(`float f=smoothstep(.0,.42,vL.y);bool in1=dot(vN,vec3(0.,0.,-1.))*1.>0.;k=mix(vec3(.55,.20,.05),vec3(.30,.09,.02),f);float pink=smoothstep(.24,.09,abs(vL.x)+vL.y*.26);k=mix(k,vec3(.86,.44,.36),pink*.9);add=k*rim*.05*pink;`, {side: T.DoubleSide})))
     e.add(createStrands(Math.round(900 * q), (i, h) => { const u = random(), w = random() ** .8, rimHair = random() < .5; shape(rimHair ? (random() < .5 ? .03 : .97) : u, w, h.root, 0); h.normal.set((u - .5) * .6, .2, rimHair ? .6 : -1).normalize(); h.lean.set((rimHair ? -sign(h.root.x) * 1.1 : 0) + (random() - .5) * .4, .8, rimHair ? .5 : -.2); h.length = rimHair ? .05 + .09 * random() * (1 - w) : .05; h.width = .009; h.tint.copy(rimHair ? pale : ginger).lerp(dark, w * .5) }, random, {light: L, gloss: .5})); return {e, s, home: e.rotation.clone(), turn: 0}
   })
   // ---- eyes: glassy, with the whole tank in them
   const eyeU = {pupil: {value: .5}, lid: {value: 0}, aimX: {value: 0}, aimY: {value: 0}}
   const eyes = [-1, 1].map(s => {
-    const m = new T.Mesh(new T.SphereGeometry(.165, 44, 32), skin(`vec3 n=normalize(vL);vec2 g=n.xy-vec2(aimX,aimY);float r=length(g);float pw=mix(.06,.46,pupil),pu=length(vec2(g.x/pw,g.y/mix(.62,.50,pupil)));
-      vec3 iris=mix(vec3(.42,.50,.06),vec3(.80,.42,.03),smoothstep(.12,.62,r))*(.65+.6*vn(vec3(normalize(g)*13.,r*4.)));k=mix(iris*1.35,vec3(.004),smoothstep(1.06,.94,pu));k=mix(k,vec3(.02,.01,.01),smoothstep(.66,.76,r));
+    const m = new T.Mesh(new T.SphereGeometry(.165, 44, 32), skin(`vec3 n=normalize(vL);vec2 g=n.xy-vec2(aimX,aimY);float r=length(g);float pw=mix(.06,.62,pupil),pu=length(vec2(g.x/pw,g.y/mix(.70,.64,pupil)));
+      vec3 iris=mix(vec3(.42,.50,.06),vec3(.80,.42,.03),smoothstep(.12,.80,r))*(.65+.6*vn(vec3(normalize(g)*13.,r*4.)));k=mix(iris*1.35,vec3(.004),smoothstep(1.06,.94,pu));k=mix(k,vec3(.02,.01,.01),smoothstep(.84,.95,r));
       k*=.55+.45*smoothstep(.55,-.1,n.y);k+=vec3(.10,.09,.02)*smoothstep(.62,.2,length(g+vec2(.12,.25)))*step(.30,r);vec3 RR=reflect(-V,N);add+=vec3(1.4)*smoothstep(.05,.02,length(RR.xy-vec2(-.35,-.12)))*step(RR.z,0.);float win=smoothstep(.42,.36,abs(RR.x-.0))*smoothstep(.04,.10,RR.y)*smoothstep(.50,.42,RR.y)*step(RR.z,0.);add+=vec3(.75,1.,1.)*1.7*win+rim*.02*pow(1.-abs(dot(N,V)),4.);
-      float lidLine=mix(.86,-.40,lid)-n.x*n.x*.55,low=mix(-.70,-.42,lid)+n.x*n.x*.45;float rimd=min(lidLine-n.y,n.y-low);k*=smoothstep(.0,.10,rimd);float cover=max(smoothstep(lidLine-.02,lidLine+.02,n.y+n.x*${(s * .16).toFixed(2)}),smoothstep(low+.02,low-.02,n.y));k=mix(k,vec3(.30,.13,.05)*smoothstep(-.02,-.22,rimd)+.004,cover);add*=1.-cover;`, {uniforms: eyeU, head: 'uniform float pupil,lid,aimX,aimY;'}))
+      float lidLine=mix(.80,-.40,lid)-n.x*n.x*.55,low=mix(-.70,-.42,lid)+n.x*n.x*.45;float rimd=min(lidLine-n.y,n.y-low);k*=smoothstep(.0,.10,rimd);float cover=max(smoothstep(lidLine-.02,lidLine+.02,n.y+n.x*${(s * .16).toFixed(2)}),smoothstep(low+.02,low-.02,n.y));k=mix(k,vec3(.52,.28,.13)*smoothstep(-.03,-.11,rimd)+.006,cover);add*=1.-cover;`, {uniforms: eyeU, head: 'uniform float pupil,lid,aimX,aimY;'}))
     m.position.set(s * .245, .055, .400); head.add(m); return m
   })
   // ---- nose, mouth, whiskers
