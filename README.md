@@ -12,9 +12,9 @@ There is not one model, picture or sound file in the games. Every shape, coat, m
 
 You punch at 80 km/h. The aquarium is made of glass. Be a real peacock mantis shrimp and break out before the duct tape arrives.
 
-<a href="https://openwebarcade.com/games/mantis-shrimp-simulator"><img src="mantis-shrimp-simulator/cover.jpg" width="720" alt="Mantis Shrimp Simulator"></a>
+<a href="https://openwebarcade.com/games/mantis-shrimp-simulator"><img src="mantis-shrimp-simulator/docs/demo.webp" width="720" alt="Mantis Shrimp Simulator"></a>
 
-**[Play it free](https://openwebarcade.com/games/mantis-shrimp-simulator)** · [Source and science](mantis-shrimp-simulator)
+**[Play it free](https://openwebarcade.com/games/mantis-shrimp-simulator)** · [Source and science](mantis-shrimp-simulator) · [Watch it](mantis-shrimp-simulator/docs/demo.mp4)
 
 Older relatives with a repository of their own: [Spider Simulator](https://github.com/marginsystems/spider-simulator) and [Cockroach Simulator](https://github.com/marginsystems/cockroach-simulator).
 
