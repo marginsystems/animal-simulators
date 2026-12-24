@@ -2,7 +2,7 @@
 // The cracks are a growing set of straight pieces; the bands of colour are worked out from the stress at their tips.
 import * as T from 'three'
 import {TANK, shared, soak, WATER, NOISE} from './water.js'
-import {createCracks, outlines} from './crack.js'
+import {createCracks, outlines, tracing} from './crack.js'
 import {stream} from './film.js'
 import {screen} from './strands.js'
 const {sin, cos, PI, abs, min, max, hypot} = Math
@@ -94,19 +94,30 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
     const live = tips.filter(t => !t.done).sort((a, b) => pull(b) - pull(a)); uni.count.value = min(MOST, live.length); live.slice(0, MOST).forEach((t, i) => uni.tips.value[i].set(t.x, t.y, pull(t) * (i === 0 ? .60 : .22), t.dir)); g.instanceCount = drawn = cracks.segs.length; for (const p of pack) p.needsUpdate = true
     state.hot = live[0] || null; if (state.hot) uni.hot.value.set(state.hot.x, state.hot.y, 1, 0); else uni.hot.value.set(0, 0, 0, 0); uni.wetness.value = max(0, min(.42, (state.damage - .25) * .7)); return live
   }
+  const pixels = new Uint32Array(piecePixels.buffer), paint = (look, label) => { for (let c = 0; c < pixels.length; c++) pixels[c] = look[label[c]] }
   // Which parts of the pane hang loose now. Each gets a lean of its own and keeps it.
   function sortPieces() {
     const r = cracks.regions(), old = state.pieces, list = []; for (const q of r.list) if (q !== r.main && q.area < 6) { const was = old.find(o => hypot(o.x - q.x, o.y - q.y) < .10 && abs(o.area - q.area) < q.area * .5 + .01); list.push(Object.assign(q, {lx: was?.lx ?? (random() - .5) * 2, ly: was?.ly ?? (random() - .5) * 2, hole: was?.hole || false})) }
     // a hole stays a hole, whatever happens around it
     for (const h of old) if (h.hole && !list.some(q => q.hole && hypot(q.x - h.x, q.y - h.y) < .12)) { const i = Math.floor((h.x + X) / r.S), j = Math.floor(h.y / r.S), id = r.label[j * r.W + i], q = list.find(q => q.id === id); if (q) q.hole = true }
-    const by = new Map(list.map(q => [q.id, q])); for (let c = 0; c < pw * ph; c++) { const q = by.get(r.label[c]); piecePixels[c * 4] = q ? 128 + q.lx * 120 : 128; piecePixels[c * 4 + 1] = q ? 128 + q.ly * 120 : 128; piecePixels[c * 4 + 2] = q ? q.hole ? 255 : 140 : 0; piecePixels[c * 4 + 3] = 255 } pieceTex.needsUpdate = true
+    let most = 0; for (const q of r.list) most = max(most, q.id); const look = new Uint32Array(most + 1).fill(0xff008080); for (const q of list) look[q.id] = (0xff000000 | (q.hole ? 255 : 140) << 16 | (128 + q.ly * 120 | 0) << 8 | (128 + q.lx * 120 | 0)) >>> 0
+    paint(look, r.label); pieceTex.needsUpdate = true
     state.pieces = list; state.map = r; if (looseMesh) looseMesh.visible = list.some(q => !q.hole); return list
   }
+  // Gives every square of the big rest to its nearest seed, four squares at a time.
+  function* shareOut(own, id, seeds, W, H) {
+    const sx = Float32Array.from(seeds, q => q[0]), sy = Float32Array.from(seeds, q => q[1]); for (let j = 0; j < H; j += 2) { if (j % 20 === 18) yield; for (let i = 0; i < W; i += 2) { let k = -1; for (let v = j; v < min(H, j + 2); v++) for (let u = i; u < min(W, i + 2); u++) { const c = v * W + u; if (own[c] !== id) continue; if (k < 0) { let d = 1e9; for (let n = 0; n < sx.length; n++) { const x = sx[n] - i, y = sy[n] - j, e = x * x + y * y; if (e < d) { d = e; k = n } } } own[c] = 20000 + k } } }
+  }
+  // The browser makes code fast once it has run a few times. So it runs a few times on a pane nobody sees, bite by bite.
+  function* practise() {
+    const c = createCracks({width: X * 2, height: HIGH, random: Math.random, most: 2500}); for (let i = 0; i < 14; i++) { c.strike((Math.random() - .5) * 5, .4 + Math.random() * 2.6, .9, 0, .015); yield }
+    for (let i = 0; i < 6; i++) { c.regions(); yield } for (let i = 0; i < 3; i++) { const m = c.regions(); yield; paint(new Uint32Array(m.list.length + 200).fill(0xff008080), m.label); yield; yield* shareOut(m.label, m.main.id, Array.from({length: 170}, () => [Math.random() * m.W, Math.random() * m.H]), m.W, m.H); yield* tracing(m, X, () => true, .016); yield }
+  }
   // The whole pane as pieces, for the end: what is loose already, and the rest burst into angular bits
-  function allPieces() {
-    sortPieces(); const {label, main, W, H, S} = state.map, own = Int16Array.from(label), seeds = [], holes = new Set(state.pieces.filter(q => q.hole).map(q => q.id)); for (let i = 0; i < 14; i++) for (let j = 0; j < 7; j++) if (random() < .85) seeds.push([(i + random()) / 14 * W, (j + random()) / 7 * H]); const from = cracks.breaks; for (let i = 0; i < 90; i++) { const b = from[Math.floor(random() * from.length)] || {x: 0, y: 1}, a = random() * 6.283, r = .04 + .55 * random() ** 1.5; seeds.push([(b.x + X + cos(a) * r) / S, (b.y + sin(a) * r) / S]) }
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const c = j * W + i; if (own[c] !== main.id) continue; let k = 0, d = 1e9; for (let n = 0; n < seeds.length; n++) { const x = seeds[n][0] - i, y = seeds[n][1] - j, e = x * x + y * y; if (e < d) { d = e; k = n } } own[c] = 20000 + k }
-    return outlines({label: own, W, H, S}, X, id => !holes.has(id), .016).map(o => o.poly)
+  function* allPieces() {
+    sortPieces(); yield; const {label, main, W, H, S} = state.map, own = Int16Array.from(label), seeds = [], holes = new Set(state.pieces.filter(q => q.hole).map(q => q.id)); for (let i = 0; i < 14; i++) for (let j = 0; j < 7; j++) if (random() < .85) seeds.push([(i + random()) / 14 * W, (j + random()) / 7 * H]); const from = cracks.breaks; for (let i = 0; i < 90; i++) { const b = from[Math.floor(random() * from.length)] || {x: 0, y: 1}, a = random() * 6.283, r = .04 + .55 * random() ** 1.5; seeds.push([(b.x + X + cos(a) * r) / S, (b.y + sin(a) * r) / S]) }
+    yield* shareOut(own, main.id, seeds, W, H)
+    return (yield* tracing({label: own, W, H, S}, X, id => !holes.has(id), .016)).map(o => o.poly)
   }
   const pieceAt = (x, y) => { const r = state.map; if (!r) return null; const i = Math.floor((x + X) / r.S), j = Math.floor(y / r.S); if (i < 0 || j < 0 || i >= r.W || j >= r.H) return null; const id = r.label[j * r.W + i]; return state.pieces.find(q => q.id === id) || null }
   // A hit at x, y. `power` is about 1 for a full strike, `pace` how far a crack runs in one tick of `clock`. Says what happened.
@@ -128,14 +139,16 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
   }
   function reset() { random.rewind(); drop(); cracks.clear(); state.joints = 0; events = []; cutAt = Infinity; Object.assign(state, {damage: 0, hits: 0, broken: false, tape: null, hot: null, pieces: [], map: null}); bruise.count = 0; uni.wetness.value = 0; for (const l of uni.leaks.value) l.set(0, 0, -1, 0); piecePixels.fill(0); pieceTex.needsUpdate = true; if (looseMesh) looseMesh.visible = false; refresh(); group.visible = true }
   // ---- what comes out: the piece turns over and drops, and the water follows it in a bow
-  const shards = [], jets = [], glassy = thin < 1 ? null : new T.MeshPhysicalMaterial({color: '#e6fffb', roughness: .02, clearcoat: 1, transmission: coarse ? 0 : 1, transparent: coarse, opacity: coarse ? .3 : 1, ior: 1.5, thickness: .2, attenuationColor: new T.Color('#5fd8c8'), attenuationDistance: 1.6, envMapIntensity: 1.8, side: T.DoubleSide}), jetG = thin < 1 ? null : new T.CylinderGeometry(1, 1, 1, 14, 30, true), jetU = {...shared}
+  const shards = [], jets = [], glassy = thin < 1 ? null : new T.MeshPhysicalMaterial({color: '#e6fffb', roughness: .02, clearcoat: 1, transmission: coarse ? 0 : 1, transparent: coarse, opacity: coarse ? .3 : 1, ior: 1.5, thickness: .2, attenuationColor: new T.Color('#5fd8c8'), attenuationDistance: 14, fog: false, envMapIntensity: 1.8, side: T.DoubleSide}), jetG = thin < 1 ? null : new T.CylinderGeometry(1, 1, 1, 14, 30, true), jetU = {...shared}
+  // Six spouts and one splinter wait unseen from the start, so that no shader has to be built in the middle of a blow.
+  const spouts = thin < 1 ? [] : Array.from({length: 6}, () => { const j = new T.Mesh(jetG, new T.ShaderMaterial({uniforms: {...jetU, at: {value: new T.Vector4(0, 1, Z, .1)}, age: {value: 0}, far: {value: .2}}, transparent: true, depthWrite: false, side: T.DoubleSide,
+      vertexShader: `uniform vec4 at;uniform float age,far,time;varying vec2 q;varying vec3 n0,vWorldP;void main(){float s=(position.y+.5),z=s*min(4.6,age*7.);q=vec2(atan(position.x,position.z),z);float r=at.w*(1.-.35*smoothstep(0.,.5,z)+.22*z*z*.3)*(1.+.10*sin(q.x*3.+z*9.-time*26.)+.06*sin(q.x*5.-z*17.+time*31.));vec3 p=vec3(at.x+position.x*r,at.y-far*z*z+position.z*r,at.z+z);n0=normalize(vec3(position.x,position.z,0.));vWorldP=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+      fragmentShader: `uniform float age;varying vec2 q;varying vec3 n0,vWorldP;${WATER}${NOISE}void main(){vec3 V=normalize(cameraPosition-vWorldP);float f=1.-abs(dot(V,n0)),st=vn(vec3(q.x*2.6,q.y*2.2-time*9.,1.)),fine=vn(vec3(q.x*7.,q.y*5.-time*17.,4.)),tear=smoothstep(1.2,4.4,q.y);float a=mix(.30+.5*pow(f,2.)+.35*smoothstep(.6,.9,st),smoothstep(.45+.25*tear,.75,st*.6+fine*.4),tear)*(1.-smoothstep(3.6,4.6,q.y));vec3 c=mix(vec3(.05,.17,.18),vec3(.80,.92,.90),smoothstep(.35,.95,.5*f+.6*st*fine+.35*tear))+vec3(.9,.5,.2)*pow(f,3.)*.35;gl_FragColor=vec4(dimmed(c,vWorldP),clamp(a,0.,.92));}`})); j.frustumCulled = false; j.renderOrder = 7; j.visible = false; group.add(j); return j }), splinter = thin < 1 ? null : new T.Mesh(new T.BoxGeometry(.05, .05, .02), glassy); if (splinter) { splinter.visible = false; group.add(splinter) }
   function pop({piece, shape}) {
     const s = new T.Shape(shape.poly.map(([x, y]) => new T.Vector2((x - piece.x) * .97, (y - piece.y) * .97))), m = new T.Mesh(new T.ExtrudeGeometry(s, {depth: .07, bevelEnabled: false}), glassy); m.position.set(piece.x, piece.y, Z); m.renderOrder = 7; group.add(m); shards.push({m, v: new T.Vector3((random() - .5) * .5, .3 + random() * .3, 2.6 + random()), w: new T.Vector3(-2 - 3 * random(), (random() - .5) * 4, (random() - .5) * 3)})
-    if (jets.length > 5) return; const r = min(.16, Math.sqrt(piece.area / PI) * .72), j = new T.Mesh(jetG, new T.ShaderMaterial({uniforms: {...jetU, at: {value: new T.Vector4(piece.x, piece.y, Z, r)}, age: {value: 0}, far: {value: .16 * 2.4 / max(.35, TANK.top - piece.y)}}, transparent: true, depthWrite: false, side: T.DoubleSide,
-      vertexShader: `uniform vec4 at;uniform float age,far,time;varying vec2 q;varying vec3 n0,vWorldP;void main(){float s=(position.y+.5),z=s*min(4.6,age*7.);q=vec2(atan(position.x,position.z),z);float r=at.w*(1.-.35*smoothstep(0.,.5,z)+.22*z*z*.3)*(1.+.10*sin(q.x*3.+z*9.-time*26.)+.06*sin(q.x*5.-z*17.+time*31.));vec3 p=vec3(at.x+position.x*r,at.y-far*z*z+position.z*r,at.z+z);n0=normalize(vec3(position.x,position.z,0.));vWorldP=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-      fragmentShader: `uniform float age;varying vec2 q;varying vec3 n0,vWorldP;${WATER}${NOISE}void main(){vec3 V=normalize(cameraPosition-vWorldP);float f=1.-abs(dot(V,n0)),st=vn(vec3(q.x*2.6,q.y*2.2-time*9.,1.)),fine=vn(vec3(q.x*7.,q.y*5.-time*17.,4.)),tear=smoothstep(1.2,4.4,q.y);float a=mix(.30+.5*pow(f,2.)+.35*smoothstep(.6,.9,st),smoothstep(.45+.25*tear,.75,st*.6+fine*.4),tear)*(1.-smoothstep(3.6,4.6,q.y));vec3 c=mix(vec3(.05,.17,.18),vec3(.80,.92,.90),smoothstep(.35,.95,.5*f+.6*st*fine+.35*tear))+vec3(.9,.5,.2)*pow(f,3.)*.35;gl_FragColor=vec4(dimmed(c,vWorldP),clamp(a,0.,.92));}`})); j.frustumCulled = false; j.renderOrder = 7; group.add(j); jets.push(j)
+const j = spouts[jets.length]; if (!j) return; j.material.uniforms.at.value.set(piece.x, piece.y, Z, min(.16, Math.sqrt(piece.area / PI) * .72)); j.material.uniforms.far.value = .16 * 2.4 / max(.35, TANK.top - piece.y); j.material.uniforms.age.value = 0; j.visible = true; jets.push(j)
   }
-  function drop() { for (const s of shards) { group.remove(s.m); s.m.geometry.dispose() } for (const j of jets) { group.remove(j); j.material.dispose() } shards.length = jets.length = 0 }
+  function drop() { for (const s of shards) { group.remove(s.m); s.m.geometry.dispose() } for (const j of jets) j.visible = false; shards.length = jets.length = 0 }
   // Gives back the joints that closed since the last call.
   function update(clock, see, dt = 0) {
     for (const s of shards) { s.v.y -= 9 * dt; s.m.position.addScaledVector(s.v, dt); s.m.rotation.x += s.w.x * dt; s.m.rotation.y += s.w.y * dt; s.m.rotation.z += s.w.z * dt; s.m.visible = s.m.position.y > -3 } for (const j of jets) j.material.uniforms.age.value += dt
@@ -144,5 +157,5 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
     if (clock >= cutAt) { cutAt = Infinity; if (thin === 1) sortPieces() }
     let now = []; if (events.length) { now = events.filter(e => e.t <= clock); if (now.length) events = events.filter(e => e.t > clock); for (const e of now) { state.joints++; const l = uni.leaks.value[state.leak = ((state.leak ?? -1) + 1) % 8]; l.set(e.x, e.y, shared.time.value, random()) } } return now
   }
-  reset(); return {group, pane, lines, walls, loose: looseMesh, tips, cracks, state, hit, reset, update, refresh, pull, sortPieces, pieceAt, allPieces}
+  reset(); return {group, pane, lines, walls, unseen: [looseMesh, bruise, splinter, spouts[0]], loose: looseMesh, tips, cracks, state, hit, reset, update, refresh, pull, sortPieces, pieceAt, allPieces, practise}
 }

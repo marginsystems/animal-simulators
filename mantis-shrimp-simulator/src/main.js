@@ -152,11 +152,13 @@ function after(b) {
 }
 
 // ---- out
+// The pieces for the last wave are worked out a little at a time while the glass gives way.
+function work(e, bites) { e.job ??= glass.allPieces(); while (bites-- > 0 && !e.worked) { const r = e.job.next(); if (r.done) { e.worked = true; fin.breakInto(r.value) } } }
 function finish(at) { end = {t: 0, stage: 0, at: at.clone(), time: game.clock}; release(false); audio.play('run'); $('#left').style.width = '0%'; $('#percent').textContent = '0%'; quiet(); show('#aim', false) }
 const BOWL = .30
 function runEnd(dt) {
   const e = end; e.t += dt
-  if (e.stage === 0) { { const q = e.at.x > 0 ? 0 : 1; me.arms[q].swing = .96 - .25 * smooth(.4, .85, e.t); me.arms[q].cock = me.arms[1 - q].swing = 0 } me.st.fists = 0; cat.st.startle = 1.5; cat.st.x = clamp(e.at.x + (e.at.x > 0 ? -1 : 1) * .95, -2.1, 2.1); cat.st.near = 1; if (e.more === undefined) { e.more = 0 } if (e.more < 7 && e.t > .15 + e.more * .05) { e.more++; glass.hit(e.at.x + (random() - .5) * 4, clamp(e.at.y + (random() - .5) * 2.4, .2, 3.2), .9, game.glassT, RUN) } if (e.t > .85) { e.stage = 1; e.t = 0; fin.breakInto(glass.allPieces()); stage('outside'); audio.play('burst'); setScreen('burst'); fin.u.blow.value.set(e.at.x, e.at.y) } return }
+  if (e.stage === 0) { if (e.more === 7 && e.t > .48) work(e, 3); { const q = e.at.x > 0 ? 0 : 1; me.arms[q].swing = .96 - .25 * smooth(.4, .85, e.t); me.arms[q].cock = me.arms[1 - q].swing = 0 } me.st.fists = 0; cat.st.startle = 1.5; cat.st.x = clamp(e.at.x + (e.at.x > 0 ? -1 : 1) * .95, -2.1, 2.1); cat.st.near = 1; if (e.more === undefined) { e.more = 0 } if (e.more < 7 && e.t > .15 + e.more * .05) { e.more++; glass.hit(e.at.x + (random() - .5) * 4, clamp(e.at.y + (random() - .5) * 2.4, .2, 3.2), .9, game.glassT, RUN) } if (e.t > .85) { e.stage = 1; e.t = 0; work(e, 999); stage('outside'); audio.play('burst'); setScreen('burst'); fin.u.blow.value.set(e.at.x, e.at.y) } return }
   if (e.stage === 1) { // seen from the sofa
     const t = e.t; fin.u.age.value = t < .18 ? t * .08 : .0144 + (t - .18) * .125 * (1 + .30 * t); const a = fin.u.age.value; shared.boxMax.value.y = max(-.1, TANK.top * (1 - a * 2.1)); tank.top.visible = a < .02
     if (t > 1.78) { e.stage = 2; e.t = 0; fin.u.age.value = 0; stage('bowl'); audio.play('drip'); me.st.fists = 0; Object.assign(p, {x: .02, y: .40, z: .30, turn: -.12}); me.st.rear = 1; me.st.curl = 1; score(e.time) } return }
@@ -324,10 +326,11 @@ const loop = now => { requestAnimationFrame(loop); const ms = now - last; last =
 let late = []
 const arrive = () => { late.forEach(h => { h.visible = true }); late = [] }
 async function rehearse() {
-  const list = [fx.cav, glass.lines, glass.walls]; for (const g of [...late, hand.group, fin.outside, fin.bowl]) g.traverse(o => { if (o.isMesh) list.push(o) })
-  const pause = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); await soon(26); busy = true // first the control for slow devices has its look, and what follows must not confuse it
+  const list = [fx.cav, glass.lines, glass.walls, ...glass.unseen]; { const met = new Set(); for (const i of prey.list) i.owner?.traverse(o => { if (o.isMesh && !met.has(o.material)) { met.add(o.material); list.push(o) } }) } for (const g of [...late, hand.group, fin.outside, fin.bowl]) g.traverse(o => { if (o.isMesh) list.push(o) })
+  const pause = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); if (!FILM) await soon(26); busy = true // first the control for slow devices has its look, and what follows must not confuse it
   for (const o of list) { if (game.screen !== 'menu') await new Promise(r => setTimeout(r, 120)); await lens.rehearse([o], [sun, sky, fill, warm], null, pause) }
   arrive(); busy = false
+  for (const g = glass.practise(); ;) { const t = performance.now(); let r; do r = g.next(); while (!r.done && performance.now() - t < 7); if (r.done) break; await pause() }
 }
 const ready = (async () => {
   if (!FILM) await new Promise(r => requestAnimationFrame(() => setTimeout(r))) // let the words come up first
@@ -336,6 +339,8 @@ const ready = (async () => {
   scene.add(tank.group, room.group, me.group, glass.group, shield.group, cat.group, fx.group, prey.group)
   audio.wanted && store.get('mantis-sound') === '0' && audio.set(false); menu(); for (let i = 0; i < 40; i++) simulate(1 / 60)
   const wait = prey.list.filter(i => !['snail', 'crab'].includes(i.kind)).map(i => i.holder); if (!FILM) wait.forEach(h => h.removeFromParent()); await lens.warm(scene); scene.add(fin.outside, fin.bowl, hand.group); if (!FILM) { late = wait; for (const h of wait) { h.visible = false; prey.group.add(h) } } await document.fonts.ready
+if (FILM) for (const _ of glass.practise()) {}
+if (FILM && location.search.includes('warm')) await rehearse() // to measure what is left to build in mid-game
 $('#play').disabled = false; $('#play span').textContent = 'Break out'; if (!FILM) requestAnimationFrame(t => { last = t; loop(t); requestAnimationFrame(() => performance.mark('picture')); rehearse() })
 })()
 

@@ -106,12 +106,14 @@ export function createCracks({width, height, random, most = 5200, mini = false})
   return {segs, tips, breaks, strike, partner, regions, clear, REACH}
 }
 // The outline of every region as a closed line of corners, simplified. Used for pieces that fall and for the last wave.
-export function outlines({label, W, H, S}, X, keep = () => true, slack = .010) {
+export const outlines = (...a) => { const g = tracing(...a); for (;;) { const r = g.next(); if (r.done) return r.value } }
+// The same in small bites, for the moment that must not stutter.
+export function* tracing({label, W, H, S}, X, keep = () => true, slack = .010) {
   const next = new Map(), C = W + 1, add = (id, a, b) => { let m = next.get(id); if (!m) next.set(id, m = new Map()); const l = m.get(a); l ? l.push(b) : m.set(a, [b]) }
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const v = label[j * W + i]; if (!keep(v)) continue; const a = j * C + i
-    if (j === 0 || label[(j - 1) * W + i] !== v) add(v, a, a + 1); if (i === W - 1 || label[j * W + i + 1] !== v) add(v, a + 1, a + 1 + C); if (j === H - 1 || label[(j + 1) * W + i] !== v) add(v, a + 1 + C, a + C); if (i === 0 || label[j * W + i - 1] !== v) add(v, a + C, a) }
-  const out = []
-  for (const [id, m] of next) {
+  for (let j = 0; j < H; j++) { if (j % 24 === 23) yield; for (let i = 0; i < W; i++) { const v = label[j * W + i]; if (!keep(v)) continue; const a = j * C + i
+    if (j === 0 || label[(j - 1) * W + i] !== v) add(v, a, a + 1); if (i === W - 1 || label[j * W + i + 1] !== v) add(v, a + 1, a + 1 + C); if (j === H - 1 || label[(j + 1) * W + i] !== v) add(v, a + 1 + C, a + C); if (i === 0 || label[j * W + i - 1] !== v) add(v, a + C, a) } }
+  const out = []; let bite = 0
+  for (const [id, m] of next) { if (++bite % 16 === 0) yield
     let best = null; while (m.size) { const start = m.keys().next().value, loop = []; let at = start; for (;;) { loop.push(at); const l = m.get(at); if (!l) break; const to = l.pop(); if (!l.length) m.delete(at); at = to; if (at === start) break } if (!best || loop.length > best.length) best = loop }
     const pts = best.map(c => [(c % C) * S - X, Math.floor(c / C) * S]), far = pts.reduce((k, p, i) => hypot(p[0] - pts[0][0], p[1] - pts[0][1]) > hypot(pts[k][0] - pts[0][0], pts[k][1] - pts[0][1]) ? i : k, 0)
     const thin = (a, b) => { const [x0, y0] = pts[a], [x1, y1] = pts[b % pts.length], l = hypot(x1 - x0, y1 - y0) || 1; let k = -1, d = slack; for (let i = a + 1; i < b; i++) { const e = abs((pts[i][0] - x0) * (y1 - y0) - (pts[i][1] - y0) * (x1 - x0)) / l; if (e > d) { d = e; k = i } } return k < 0 ? [pts[a]] : [...thin(a, k), ...thin(k, b)] }
