@@ -9,11 +9,12 @@ import {ground} from './tank.js'
 const {sin, cos, PI, abs, min, max, exp, hypot} = Math, V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 function sheet(nu, nv, f) { const g = new T.PlaneGeometry(1, 1, nu, nv), p = g.attributes.position, uv = g.attributes.uv, o = V(); for (let i = 0; i < p.count; i++) { f(uv.getX(i), uv.getY(i), o); p.setXYZ(i, o.x, o.y, o.z) } g.computeVertexNormals(); return g }
 // A snail shell is one curve: a ring that turns, shrinks and climbs, always by the same share.
-function snailShell(turns = 3.6, size = .2, tall = 1.25) { return sheet(26, 150, (u, v, o) => { const a = v * turns * 2 * PI, k = exp(-a * .118), R = size * .62 * k, r = size * .60 * k, th = u * 2 * PI, w = R + r * cos(th) * .95; o.set(w * cos(a), size * tall * (1 - k) * 1.55 + r * sin(th) * 1.08, w * sin(a)); }) }
+let fine = 1 // phones get fewer corners
+function snailShell(turns = 3.6, size = .2, tall = 1.25) { return sheet(fine < 1 ? 16 : 24, fine < 1 ? 92 : 130, (u, v, o) => { const a = v * turns * 2 * PI, k = exp(-a * .118), R = size * .62 * k, r = size * .60 * k, th = u * 2 * PI, w = R + r * cos(th) * .95; o.set(w * cos(a), size * tall * (1 - k) * 1.55 + r * sin(th) * 1.08, w * sin(a)); }) }
 // the horny lid a snail pulls shut behind itself
 function lid(size) { return sheet(26, 6, (u, v, o) => { const a = .16, k = exp(-a * .118), R = size * .62 * k, r = size * .585 * k * v, th = u * 2 * PI, w = R + r * cos(th) * .95; o.set(w * cos(a) , size * .02 + r * sin(th) * 1.08, w * sin(a) - .02 * (1 - v * v)) }) }
 const snailBody = (turns, size) => { const a = snailShell(turns, size).toNonIndexed(), b = lid(size).toNonIndexed(), uv = b.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), -1 - uv.getY(i)); return mergeGeometries([a, b]) }
-function valve(s) { return sheet(44, 26, (u, v, o) => { const a = (u - .5) * PI * 1.12, r = v ** .8 * .24 * (1 + .10 * cos(a)), rib = .007 * cos(u * 90) * v; o.set(sin(a) * r * 1.12, s * (.115 * sin(min(1, v * .98) * PI * .5 + PI * .5) ** .0 * Math.sqrt(max(0, 1 - v ** 2.4)) + rib) + s * .004, cos(a) * r - .08) }) }
+function valve(s) { return sheet(fine < 1 ? 28 : 44, fine < 1 ? 14 : 24, (u, v, o) => { const a = (u - .5) * PI * 1.12, r = v ** .8 * .24 * (1 + .10 * cos(a)), rib = .007 * cos(u * 90) * v; o.set(sin(a) * r * 1.12, s * (.115 * sin(min(1, v * .98) * PI * .5 + PI * .5) ** .0 * Math.sqrt(max(0, 1 - v ** 2.4)) + rib) + s * .004, cos(a) * r - .08) }) }
 const box = (w, h, d, x, y, z, n = 6) => new T.BoxGeometry(w, h, d, max(2, Math.round(w * n * 3)), max(2, Math.round(h * n * 3)), max(1, Math.round(d * n * 3))).translate(x, y, z), tube = (r0, r1, h, x, y, z, o = false, seg = 28) => new T.CylinderGeometry(r1, r0, h, seg, max(2, Math.round(h * 16)), o).translate(x, y + h / 2, z)
 function castle() {
   const parts = [], tower = (x, z, r, h) => { parts.push(tube(r * 1.12, r, h, x, 0, z)); parts.push(tube(r * 1.0, r * 1.22, .05, x, h, z)); for (let i = 0; i < 7; i++) { const a = i / 7 * 2 * PI; parts.push(box(.052, .06, .035, 0, 0, r * 1.14, 8).rotateY(a).translate(x, h + .08, z)) } }
@@ -70,7 +71,8 @@ export function crab(size = 1) {
   return {group, root, body, pose, st, size}
 }
 
-export async function createPrey() {
+export async function createPrey({coarse = false} = {}) {
+  fine = coarse ? .6 : 1
   const group = new T.Group(), list = []
   const make = (kind, mesh, x, z, o) => { const y = ground(x, z), holder = new T.Group(); if (mesh.geometry && kind !== 'hermit') { mesh.updateMatrix(); const b = new T.Box3().setFromBufferAttribute(mesh.geometry.attributes.position.clone().applyMatrix4(mesh.matrix)); mesh.position.y -= b.min.y + .045 } holder.position.set(x, y, z); holder.add(mesh); group.add(holder); mesh.floor = 0; const it = {kind, mesh, holder, home: V(x, y, z), homeTurn: o.turn || 0, pos: V(x, y + (o.up ?? .16), z), up: o.up ?? .16, r: o.r ?? .2, hard: o.hard ?? .8, hp: o.hp ?? 1, full: o.hp ?? 1, food: o.food || 0, broken: false, hits: 0, owner: null, age: 0, ...o.more}; holder.rotation.y = it.homeTurn; list.push(it); return it }
   const spots = [[.55, .55], [-1.55, .35], [1.75, -.35], [-1.25, -1.05]]

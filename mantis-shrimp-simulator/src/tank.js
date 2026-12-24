@@ -18,7 +18,7 @@ export async function smoothed(g) { const m = mergeVertices(g, 1e-4); m.computeV
 export async function createTank({coarse = false} = {}) {
   const group = new T.Group(), dry = [] // `dry` is what stays when the water has gone
   // ---- sand
-  const sg = new T.PlaneGeometry(TANK.x * 2, TANK.z * 2, 180, 110).rotateX(-PI / 2), sp = sg.attributes.position; for (let i = 0; i < sp.count; i++) sp.setY(i, ground(sp.getX(i), sp.getZ(i))); sg.computeVertexNormals()
+  const sg = new T.PlaneGeometry(TANK.x * 2, TANK.z * 2, coarse ? 120 : 180, coarse ? 74 : 110).rotateX(-PI / 2), sp = sg.attributes.position; for (let i = 0; i < sp.count; i++) sp.setY(i, ground(sp.getX(i), sp.getZ(i))); sg.computeVertexNormals()
   const sand = new T.Mesh(sg, soak(new T.MeshPhysicalMaterial({color: '#fff', roughness: .85, specularIntensity: .5}), {
     // Grains are only drawn one by one where a pixel is smaller than a grain. Further off they melt into their mean.
     head: `vec4 grains(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,id=0.;vec2 away=vec2(0.);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){vec2 g=vec2(x,y),h=h22(i+g),r=g+h-f;float d=dot(r,r)/(.55+.9*fract(h.x*17.));if(d<a){a=d;id=fract(h.x*31.+h.y*57.);away=r;}}return vec4(sqrt(a),id,away);}`,

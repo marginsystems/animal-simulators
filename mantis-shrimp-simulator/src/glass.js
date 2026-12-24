@@ -92,7 +92,7 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
   const pull = t => t.done ? 0 : Math.sqrt(.12 + t.len) * (.55 + .75 * (TANK.top - max(0, t.y)) / TANK.top) * (t.side ? .72 : 1) * (taped(t) ? .25 : 1)
   function refresh() {
     const live = tips.filter(t => !t.done).sort((a, b) => pull(b) - pull(a)); uni.count.value = min(MOST, live.length); live.slice(0, MOST).forEach((t, i) => uni.tips.value[i].set(t.x, t.y, pull(t) * (i === 0 ? .60 : .22), t.dir)); g.instanceCount = drawn = cracks.segs.length; for (const p of pack) p.needsUpdate = true
-    state.hot = live[0] || null; if (state.hot) uni.hot.value.set(state.hot.x, state.hot.y, 1, 0); else uni.hot.value.set(0, 0, 0, 0); uni.wetness.value = max(0, min(1, (state.damage - .25) * 1.4)); return live
+    state.hot = live[0] || null; if (state.hot) uni.hot.value.set(state.hot.x, state.hot.y, 1, 0); else uni.hot.value.set(0, 0, 0, 0); uni.wetness.value = max(0, min(.42, (state.damage - .25) * .7)); return live
   }
   // Which parts of the pane hang loose now. Each gets a lean of its own and keeps it.
   function sortPieces() {

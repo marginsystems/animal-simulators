@@ -34,7 +34,7 @@ if(id==1){ // abdomen: olive to emerald, a dark line and a bright rim at the bac
 }else if(id==4){ // the arm: olive and emerald with pale islands, cream below, rust at the joints
   float up=.5+.5*cos(U*6.2832);vec2 mp=vec2(U*(seed<1.5?9.:7.)+seed*3.1,W*(seed>1.5&&seed<2.5?2.:5.5));mp+=.55*vec2(vn(lp*46.),vn(lp*46.+9.));vec3 mc=cells(mp);float isle=smoothstep(.36,.29,mc.x+.10*(n2-.5))*step(.38,mc.z),ringd=smoothstep(.50,.38,mc.x)*step(.38,mc.z)-isle;
   k=mix(OLIVE*1.35,EMER*1.1,smoothstep(.25,.75,n1));k=mix(k,TEAL,.6*smoothstep(.35,.85,W)*n1);k=mix(k,DARK*2.,max(0.,ringd)*.75);k=mix(k,mix(vec3(.74,.66,.46),vec3(.45,.62,.50),n1),isle*.88);
-  k=mix(mix(CREAM*.85,vec3(.62,.24,.10),n1),k,smoothstep(.12,.42,up+.2*(n1-.5)));k=mix(k,mix(ORANGE,RED,n2),.9*smoothstep(.90,.99,W+.05*n1)+.7*smoothstep(.10,.0,W));
+  k=mix(mix(CREAM*.95,vec3(.70,.36,.16),n1),k,smoothstep(.12,.42,up+.2*(n1-.5)));k=mix(k,mix(ORANGE,RED,n2),.9*smoothstep(.90,.99,W+.05*n1)+.7*smoothstep(.10,.0,W));
   float wr=step(1.5,seed)*step(seed,2.5);k=mix(k,mix(vec3(.60,.10,.02),vec3(.05,.20,.22),smoothstep(.35,.65,n1)),.8*wr);k=mix(k,vec3(.80,.62,.36),wr*smoothstep(.62,.72,vn(lp*70.))*.7);
   float ey=length(vec2((U-.27)*4.,(W-.55)*2.2));if(seed<.5||seed>1.5)k=mix(k,vec3(.75,.7,.62),smoothstep(.34,.26,ey)*.0);
   float sad=smoothstep(.34,.0,length(vec2((min(U,1.-U))*4.2,(W-.80)*3.2)));k=mix(k,vec3(.75,.42,.12),sad*.8*step(seed,1.5));
@@ -61,9 +61,9 @@ if(id==1){ // abdomen: olive to emerald, a dark line and a bright rim at the bac
   float r=W;k=mix(vec3(.62,.60,.44),vec3(.01,.03,.14),smoothstep(.16,.24,r));k=mix(k,BLUE,smoothstep(.30,.95,r)*.8);float rim=smoothstep(.62,.95,abs(abs(U*2.-1.)-.5)*2.);k=mix(k,vec3(.02,.42,.72),(1.-rim)*.55*smoothstep(.2,.4,r));k*=.75+.5*n1;rgh=.26;bump=n1*.001;
 }else if(id==11){
   float x=abs(lp.x),ridge=smoothstep(.012,.0,min(x,min(abs(x-.036),abs(x-.068))));k=mix(EMER*.9,TEAL,W);k=mix(k,ORANGE,smoothstep(.7,.95,side)*.8);k=mix(k,CREAM*.7,ridge*.35);k=mix(k,RED,smoothstep(.86,1.,W));k*=.7+.6*n1;bump=n1*.002;rgh=.24;
-}else if(id==12){k=mix(vec3(.26,.10,.05),vec3(.42,.20,.09),n1);k*=.6+.5*smoothstep(.3,.7,vn(lp*60.));rgh=.5;if(seed>4.){float dn=smoothstep(.0,-.07,lp.y);k=mix(vec3(.03,.17,.20),vec3(.10,.15,.03),n1);k=mix(k,vec3(.62,.58,.42),smoothstep(.36,.28,cells(vec2(lp.x*62.,lp.y*62.+lp.z*30.)).x)*.55);k=mix(k,vec3(.42,.09,.02),dn*.85);bump=n1*.004;rgh=.36;}bump=n1*.001;
+}else if(id==12){k=mix(vec3(.60,.42,.22),vec3(.16,.24,.10),smoothstep(.36,.68,n1));k=mix(k,vec3(.50,.13,.03),.55*smoothstep(.62,.40,vn(lp*22.+5.)));k*=.6+.5*smoothstep(.3,.7,vn(lp*60.));rgh=.5;if(seed>4.){float dn=smoothstep(.0,-.07,lp.y);k=mix(vec3(.03,.17,.20),vec3(.10,.15,.03),n1);k=mix(k,vec3(.62,.58,.42),smoothstep(.36,.28,cells(vec2(lp.x*62.,lp.y*62.+lp.z*30.)).x)*.55);k=mix(k,vec3(.42,.09,.02),dn*.85);bump=n1*.004;rgh=.36;}bump=n1*.001;
 }else if(id==13){k=mix(RED,vec3(.85,.30,.12),W);k*=.8+.4*n1;glowing=k*.04;rgh=.45;
-}else if(id==14){k=mix(vec3(.30,.075,.02),vec3(.50,.17,.04),n1);k=mix(k,vec3(.05,.17,.19),smoothstep(.50,.72,n1)*.7);k=mix(k,vec3(.86,.62,.34),smoothstep(.30,.75,W)*step(1.5,seed)*.85);k*=.6+.7*n2;bump=n2*.0009+n1*.001;rgh=.45+.3*n2;}
+}else if(id==14){k=mix(vec3(.60,.13,.02),vec3(.80,.34,.08),n1);k=mix(k,vec3(.04,.22,.25),smoothstep(.48,.66,n1)*.8);k*=.45+.55*smoothstep(.0,.16,W)*smoothstep(1.02,.90,W);k=mix(k,vec3(.86,.62,.34),smoothstep(.30,.75,W)*step(1.5,seed)*.85);k*=.6+.7*n2;bump=n2*.0009+n1*.001;rgh=.45+.3*n2;}
 diffuseColor.rgb=k;`
 const HEAD = 'varying vec4 vPaint;varying vec3 vToEye;uniform vec2 spring;'
 

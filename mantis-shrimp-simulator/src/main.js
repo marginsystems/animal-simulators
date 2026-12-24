@@ -84,7 +84,7 @@ function threaten(dt) { // cock, strike, hold, again
   a.up = a.swing * .38; a.side = a.swing * .62; a.cock = 0; b.swing = 0; b.cock = .3; if (t < 3.2) a.swing = .93; else if (t < 4.9) { const q = smooth(3.2, 3.8, t); a.swing = .93 * (1 - q); a.cock = q } else { a.swing = .93 * smooth(4.9, 5.0, t); a.cock = 1 - a.swing }
   if (t > 3.2 && d.last <= 3.2) audio.play('cock'); if (t > 4.88 && d.last <= 4.88) audio.play('swing'); if (t > 4.98 && d.last < 4.98) { audio.play('glass', [.6, 1]); audio.play('collapse', .4); me.heel(0, tmp); if (d.n++ < 4) shield.hit(.424 + (random() - .5) * .03, .384 + (random() - .5) * .03, .5 + .25 * d.n, game.film, 7); fx.st.at.copy(tmp).setZ(MZ + .03); fx.st.flash = .045; fx.st.ring = .02; fx.st.ringOn = .8; for (let i = 0; i < 9; i++) fx.add(tmp.x + (random() - .5) * .1, tmp.y + (random() - .5) * .1, MZ + .06, .006 + .012 * random(), (random() - .5) * 1.6, random(), random()) } d.last = t; fx.st.flash *= exp(-dt * 18); fx.st.ring += dt * 1.6; fx.st.ringOn *= exp(-dt * 5) }
 function begin() {
-  shield.group.visible = false; demo = null; arrive(); clear(); stage('tank'); place(-.1, -.55, .12); cut = true; cat.st.near = .15; setScreen('play'); game.time = 0; $('#left').style.width = '100%'; $('#percent').textContent = '100%'; hint(coarse ? 'Walk to the glass. Hold <b>Punch</b>, let go' : '<b>WASD</b> to the glass, by the cat. Hold <b>Space</b>, let go', 600); lens.forget(); if (!FILM && !coarse) try { $('#world').requestPointerLock?.()?.catch?.(() => {}) } catch {}
+  shield.group.visible = false; demo = null; arrive(); clear(); stage('tank'); place(-.1, -.55, .12); cut = true; cat.st.near = .15; setScreen('play'); game.time = 0; $('#left').style.width = '100%'; $('#percent').textContent = '100%'; hint(coarse ? 'Swim to the cat. Hold <b>Punch</b>, let go' : '<b>WASD</b> Swim to the cat. Hold <b>Space</b>, let go to punch', 600); lens.forget(); if (!FILM && !coarse) try { $('#world').requestPointerLock?.()?.catch?.(() => {}) } catch {}
 }
 const pause = () => { if (game.screen === 'play' && !end) { setScreen('pause'); release(false); document.exitPointerLock?.() } }, resume = () => { if (game.screen === 'pause') { setScreen('play'); if (!coarse && !FILM) try { $('#world').requestPointerLock?.()?.catch?.(() => {}) } catch {} } }
 
@@ -152,11 +152,11 @@ function after(b) {
 }
 
 // ---- out
-function finish(at) { end = {t: 0, stage: 0, at: at.clone(), time: game.clock}; release(false); audio.play('run'); quiet(); show('#aim', false) }
+function finish(at) { end = {t: 0, stage: 0, at: at.clone(), time: game.clock}; release(false); audio.play('run'); $('#left').style.width = '0%'; $('#percent').textContent = '0%'; quiet(); show('#aim', false) }
 const BOWL = .30
 function runEnd(dt) {
   const e = end; e.t += dt
-  if (e.stage === 0) { if (e.more === undefined) { e.more = 0 } if (e.more < 7 && e.t > .15 + e.more * .05) { e.more++; glass.hit(e.at.x + (random() - .5) * 4, clamp(e.at.y + (random() - .5) * 2.4, .2, 3.2), .9, game.glassT, RUN) } if (e.t > .85) { e.stage = 1; e.t = 0; fin.breakInto(glass.allPieces()); stage('outside'); audio.play('burst'); setScreen('burst'); fin.u.blow.value.set(e.at.x, e.at.y) } return }
+  if (e.stage === 0) { { const q = e.at.x > 0 ? 0 : 1; me.arms[q].swing = .96 - .25 * smooth(.4, .85, e.t); me.arms[q].cock = me.arms[1 - q].swing = 0 } me.st.fists = 0; cat.st.startle = 1.5; cat.st.x = clamp(e.at.x + (e.at.x > 0 ? -1 : 1) * .95, -2.1, 2.1); cat.st.near = 1; if (e.more === undefined) { e.more = 0 } if (e.more < 7 && e.t > .15 + e.more * .05) { e.more++; glass.hit(e.at.x + (random() - .5) * 4, clamp(e.at.y + (random() - .5) * 2.4, .2, 3.2), .9, game.glassT, RUN) } if (e.t > .85) { e.stage = 1; e.t = 0; fin.breakInto(glass.allPieces()); stage('outside'); audio.play('burst'); setScreen('burst'); fin.u.blow.value.set(e.at.x, e.at.y) } return }
   if (e.stage === 1) { // seen from the sofa
     const t = e.t; fin.u.age.value = t < .18 ? t * .08 : .0144 + (t - .18) * .125 * (1 + .30 * t); const a = fin.u.age.value; shared.boxMax.value.y = max(-.1, TANK.top * (1 - a * 2.1)); tank.top.visible = a < .02
     if (t > 1.78) { e.stage = 2; e.t = 0; fin.u.age.value = 0; stage('bowl'); audio.play('drip'); me.st.fists = 0; Object.assign(p, {x: .02, y: .40, z: .30, turn: -.12}); me.st.rear = 1; me.st.curl = 1; score(e.time) } return }
@@ -164,7 +164,7 @@ function runEnd(dt) {
 }
 function score(t) {
   const s = Math.round(t * 10) / 10, best = !game.best || s < game.best; if (best) { game.best = s; store.set('mantis-best', s) }
-  $('#o-time').textContent = s.toFixed(1) + ' s'; const title = s < 22 ? 'Heavyweight champion of the living room' : s < 32 ? 'Contender' : s < 45 ? 'Promising young thug' : s < 70 ? 'Slow but furious' : 'Thoughtful puncher'; game.title = title; $('#o-line').textContent = 'Out in'; $('#o-rank').textContent = title; $('#o-sub').textContent = `${game.punches} punches, ${game.snacks} ${game.snacks === 1 ? 'eviction' : 'evictions'}. New home: Biscuit’s bowl.`; $('#o-best').classList.remove('pick'); $('#o-best').textContent = best ? 'Your best yet.' : `Your best: ${game.best.toFixed(1)} s`
+  $('#o-time').textContent = s.toFixed(1) + ' s'; const title = s < 22 ? 'Heavyweight champion of the living room' : s < 32 ? 'Contender' : s < 45 ? 'Promising young thug' : s < 70 ? 'Slow but furious' : 'Thoughtful puncher'; game.title = title; $('#o-line').textContent = 'Out in'; $('#o-rank').textContent = title; $('#o-sub').textContent = `${game.punches} punches, ${game.snacks} ${game.snacks === 1 ? 'neighbour' : 'neighbours'} evicted.`; $('#o-best').classList.remove('pick'); $('#o-best').textContent = best ? 'Your best yet.' : `Your best: ${game.best.toFixed(1)} s`
   if (!FILM) try { window.OWA?.score?.(Math.round(s * 1000), {unit: 'ms', board: 'breakout'}) } catch {}
 }
 
@@ -181,7 +181,7 @@ function simulate(dt) {
   if (blow) { const f = clamp(blow.t / blow.t0), back = 1 - smooth(.3, 1, clamp((blow.t - blow.t0 - blow.t1) / blow.t2)); p.push.copy(blow.lunge).multiplyScalar(f ** 1.8 * (blow.landed ? back : 1)) } else p.push.multiplyScalar(exp(-dt * 12))
   p.see += ((p.seeing && play ? 1 : 0) - p.see) * near(dt, 9); shared.polar.value = p.see
   const bowl = game.set === 'bowl', out = game.set === 'outside'
-  if (out) { const a = fin.u.age.value, ride = 18.5 * a * 1.02; me.root.position.set(mix(clamp(end.at.x, -1.4, 1.4), tallNow() ? .3 : 1.22, smooth(0, .27, a)), 1.15 + a * 3.6 - 12.5 * a * a, 1.75 + ride * 1.05); fin.u.hero.value.copy(me.root.position).add(tmp.set(0, .25, .4)); me.root.rotation.set(.10 + a * .5, .20 + a * 1.5, sin(end.t * 4) * .22, 'YXZ'); me.st.fists = 1; me.arms[0].swing = smooth(.02, .16, a) * .78; me.arms[0].cock = 0; me.arms[1].swing = smooth(.10, .28, a) * .35; me.st.swim = 1; me.st.rear = .15; me.st.both = 1; me.st.gaze.copy(camera.position) }
+  if (out) { const a = fin.u.age.value, ride = 18.5 * a * 1.02; me.root.position.set(mix(clamp(end.at.x, -1.4, 1.4), tallNow() ? .3 : 1.22, smooth(0, .27, a)), 1.15 + a * 3.6 - 12.5 * a * a, 1.75 + ride * 1.05); fin.u.hero.value.copy(me.root.position).add(tmp.set(0, .25, .4)); me.root.rotation.set(.10 + a * .5, .20 + a * 1.5, sin(end.t * 4) * .22, 'YXZ'); me.st.fists = 1; me.arms[0].swing = smooth(.02, .12, a) * .97; me.arms[0].cock = 0; me.arms[1].swing = smooth(.10, .28, a) * .35; me.st.swim = 1; me.st.rear = .15; me.st.both = 1; me.st.gaze.copy(camera.position) }
   else { if (bowl) me.st.swim = 0; setBody() }
   // eyes on whatever counts
   if (game.screen === 'menu' || bowl || game.screen === 'over') { if (FILM) cameraFor(dt); me.st.gaze.copy(bowl && end && end.t < 2 ? tmp.set(0, 2.2, -1) : camera.position); me.st.both = bowl || game.portrait ? 1 : smooth(-.25, .1, sin(game.time * .55 + 1.2)) }
@@ -229,10 +229,12 @@ const eye = V(0, 1, -2), aimAt = V(), want = V(), wantAt = V(); let fov = 38, cu
 function cameraFor(dt) {
   const tall = camera.aspect < 1, sc = game.screen; let k = 9, f = tall ? 52 : 38
   if (game.set === 'outside') { const g = smooth(.5, 2, end.t); want.set(tall ? .3 : 1.5, 1.25, tall ? 9.6 : mix(7.9, 8.8, g)); wantAt.set(mix(.25, .75, g), mix(1.35, 1.35, g), 1.6); k = 99; f = tall ? 56 : 42 }
-  else if (game.set === 'bowl') { const t = end ? min(end.t, 6) : 6; want.set(tall ? -.1 : -.42, 1.62 - .03 * t, (tall ? 5.7 : 3.15) - .10 * t); wantAt.set(tall ? .04 : -.52, tall ? -.12 : .90, 0); k = 99; f = tall ? 48 : 38 }
-  else if (sc === 'menu' || sc === 'loading') { const s = sin(game.time * .23) * .06; if (tall) { want.set(.12 + s, .62, -1.42); wantAt.set(.42, .22, .25) } else if (game.cover) { want.set(.10, .40, -1.42); wantAt.set(.56, .34, .30) } else { want.set(-.10 + s, .44, -1.10); wantAt.set(.94, .50, .30) } k = 99 }
+  else if (game.set === 'bowl') { const t = end ? min(end.t, 6) : 6; want.set(tall ? -.1 : -.42, 1.62 - .03 * t, (tall ? 5.7 : 3.55) - .10 * t); wantAt.set(tall ? .04 : -.58, tall ? -.12 : .95, 0); k = 99; f = tall ? 48 : 38 }
+  else if (sc === 'menu' || sc === 'loading') { const s = sin(game.time * .23) * .06; if (tall) { want.set(.12 + s, .62, -1.42); wantAt.set(.42, .22, .25) } else if (game.cover) { want.set(.10, .40, -1.42); wantAt.set(.56, .34, .30) } else { want.set(-.10 + s, .44, -1.14); wantAt.set(1.02, .50, .30) } k = 99 }
+  else if (end?.stage === 0) { // the last blow: fist, glass and the cat's face in one picture
+    const a = end.at, s = end.side ??= a.x > 0 ? -1 : 1, d = tall ? 2.0 : 1.35 + .35 * smooth(0, .8, end.t); want.set(clamp(a.x + s * (tall ? .55 : 1.25), -TANK.x + .1, TANK.x - .1), clamp(a.y + .26, .35, 2.6), TANK.z - d); wantAt.set(a.x + s * (tall ? .15 : .34), a.y + .16, TANK.z + .3); k = 9 }
   else if (blow?.meet && blow.t > blow.t0) { // stay on the glass until they have met
-    const c = blow.contact, o = blow.result.mate, m = {x: mix(blow.meet.x, (c.x + o.x) / 2, .5), y: mix(blow.meet.y, (c.y + o.y) / 2, .5)}, d = max(hypot(m.x - c.x, m.y - c.y), .5 * hypot(o.x - c.x, o.y - c.y)), mx = mix(c.x, m.x, tall ? .32 : .55), my = mix(c.y, m.y, .55), away = (tall ? 1.5 : .95) + d * (tall ? .9 : .55), s = Math.sign(m.x - c.x) || blow.side, q0 = clamp((blow.t - blow.t0 - blow.t1) / blow.t2), out = blow.out; want.set(clamp(mx + s * (out ? .15 : .55), -TANK.x + .1, TANK.x - .1), max(.25, my + .16), TANK.z + (out ? away : -away)); wantAt.set(mx, my, TANK.z); k = out ? 5 : 6; const back = out ? 0 : smooth(.80, 1, q0); if (back > 0) { follow(tmp, tmp2); want.lerp(tmp, back); wantAt.lerp(tmp2, back) } }
+    const c = blow.contact, o = blow.result.mate, m = {x: mix(blow.meet.x, (c.x + o.x) / 2, .5), y: mix(blow.meet.y, (c.y + o.y) / 2, .5)}, d = max(hypot(m.x - c.x, m.y - c.y), .5 * hypot(o.x - c.x, o.y - c.y)), mx = mix(c.x, m.x, tall ? .32 : blow.out ? .42 : .55), my = mix(c.y, m.y, .55), away = (tall ? 1.5 : .95) + d * (tall ? .9 : .55), s = Math.sign(m.x - c.x) || blow.side, q0 = clamp((blow.t - blow.t0 - blow.t1) / blow.t2), out = blow.out; want.set(clamp(mx + s * (out ? .15 : tall ? .55 : 1.0), -TANK.x + .1, TANK.x - .1), max(.25, my + (tall ? .16 : .26)), TANK.z + (out ? away : -away)); wantAt.set(mx, my, TANK.z); k = out ? 5 : 6; const back = out ? 0 : smooth(.80, 1, q0); if (back > 0) { follow(tmp, tmp2); want.lerp(tmp, back); wantAt.lerp(tmp2, back) } }
   else if (blow?.out) { const c = blow.contact, u = blow.t / (blow.t0 + blow.t1 + blow.t2); want.set(c.x + .42 * blow.side, c.y + .16, TANK.z + (tall ? 1.35 : 1.0) - .12 * u); wantAt.set(c.x + .10 * blow.side, c.y + .11, TANK.z - .25); k = 99 }
   else if (blow) { const c = blow.contact, d = blow.dir, s = blow.side, px = -d.z * s, pz = d.x * s, close = tall ? 2.05 : blow.target?.glass ? 1.16 : 1.0, lead = tall ? -.27 + .33 * smooth(0, .35, blow.t - blow.t0 - blow.t1) : mix(-.38, blow.target?.glass ? .05 + .12 * smooth(0, .3, blow.t - blow.t0 - blow.t1) : .12, smooth(.35, 1.05, blow.t / blow.t0)); want.set(c.x + px * 1.05 * close - d.x * .34, max(ground(c.x, c.z) + .16, c.y + .20), c.z + pz * 1.05 * close - d.z * .34); want.x = clamp(want.x, -TANK.x + .1, TANK.x - .1); want.z = clamp(want.z, -TANK.z + .1, TANK.z - .12); wantAt.set(c.x + d.x * lead, c.y + (tall ? .10 : .03), c.z + d.z * lead); const q0 = clamp((blow.t - blow.t0 - blow.t1) / blow.t2), who1 = blow.target?.it; if (who1?.broken && who1.owner) { const m = smooth(.12, .5, q0), o = who1.holder.position; want.lerp(tmp.set(o.x - d.x * .62 + px * .62, o.y + .30, o.z - d.z * .62 + pz * .62), m); wantAt.lerp(tmp2.set(o.x, o.y + .11, o.z), m) } const back = smooth(.80, 1, q0); if (back > 0) { follow(tmp, tmp2); want.lerp(tmp, back); wantAt.lerp(tmp2, back) } k = 15 }
   else { follow(want, wantAt); k = p.at > .5 ? 6 : 11; f -= 6 * p.cock * p.cock }
@@ -316,21 +318,21 @@ $('#share').onclick = async () => {
 let spare = 0, last = 0
 let tapeAt = 0
 const advance = seconds => { if (game.screen === 'pause') return; tapeAt += seconds; audio.now = tapeAt; spare += seconds; while (spare > STEP * .5) { simulate(STEP); spare -= STEP } }
-const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; advance(min(.05, ms / 1000)); draw(); if (ms < 200) lens.adapt(ms) }
+const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; advance(min(.05, ms / 1000)); draw(); frames++; if (!busy) lens.adapt(ms) }, soon = n => new Promise(r => { const look = () => frames >= n ? r() : requestAnimationFrame(look); look() }); let frames = 0, busy = false
 // Whatever comes later is drawn once while the menu is up, off screen and one thing per frame, so that nothing
 // stutters when it first appears: the bubble first, it is needed soonest.
 let late = []
 const arrive = () => { late.forEach(h => { h.visible = true }); late = [] }
 async function rehearse() {
   const list = [fx.cav, glass.lines, glass.walls]; for (const g of [...late, hand.group, fin.outside, fin.bowl]) g.traverse(o => { if (o.isMesh) list.push(o) })
-  const pause = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); await new Promise(r => setTimeout(r, 400))
+  const pause = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); await soon(26); busy = true // first the control for slow devices has its look, and what follows must not confuse it
   for (const o of list) { if (game.screen !== 'menu') await new Promise(r => setTimeout(r, 120)); await lens.rehearse([o], [sun, sky, fill, warm], null, pause) }
-  arrive()
+  arrive(); busy = false
 }
 const ready = (async () => {
   if (!FILM) await new Promise(r => requestAnimationFrame(() => setTimeout(r))) // let the words come up first
   scene.environment = createSky(lens.renderer); scene.environmentIntensity = .42; await document.fonts.load('800 90px Fraunces').catch(() => {})
-  tank = await createTank({coarse}); room = createRoom(); me = createShrimp({coarse}); glass = createGlass({coarse}); cat = createCat({coarse}); fx = createFx({coarse}); fin = createFinale({coarse}); shield = createGlass({coarse, z: MZ, thin: .32}); shield.pane.visible = false; hand = createHand({coarse}); prey = await createPrey()
+  tank = await createTank({coarse}); room = createRoom(); me = createShrimp({coarse}); glass = createGlass({coarse}); cat = createCat({coarse}); fx = createFx({coarse}); fin = createFinale({coarse}); shield = createGlass({coarse, z: MZ, thin: .32}); shield.pane.visible = false; hand = createHand({coarse}); prey = await createPrey({coarse})
   scene.add(tank.group, room.group, me.group, glass.group, shield.group, cat.group, fx.group, prey.group)
   audio.wanted && store.get('mantis-sound') === '0' && audio.set(false); menu(); for (let i = 0; i < 40; i++) simulate(1 / 60)
   const wait = prey.list.filter(i => !['snail', 'crab'].includes(i.kind)).map(i => i.holder); if (!FILM) wait.forEach(h => h.removeFromParent()); await lens.warm(scene); scene.add(fin.outside, fin.bowl, hand.group); if (!FILM) { late = wait; for (const h of wait) { h.visible = false; prey.group.add(h) } } await document.fonts.ready

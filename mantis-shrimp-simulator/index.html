@@ -8,14 +8,14 @@
 <body data-screen="loading">
 <canvas id="world" aria-label="Game view"></canvas>
 <div id="shade"></div>
-<main id="menu"><h1><span>Mantis Shrimp</span><em>Simulator</em></h1><p id="story">You punch at 80 km/h.<br>The aquarium is made of glass.</p>
+<main id="menu"><h1><span>Mantis Shrimp</span><em>Simulator</em></h1><p id="story">You punch at 80 km/h.<br>The aquarium is made of glass.<small>Yes, this animal is real. So is the punch.</small></p>
 <button id="play" disabled><span>Filling the tank</span></button>
 <p class="keys desk"><span><b>WASD</b> Move</span> <span><b>Mouse</b> Aim</span> <span><b>Hold Space</b> Punch</span> <span><b>E</b> Mantis vision</span></p>
 <p class="keys touch"><span><b>Stick</b> Move</span> <span><b>Drag</b> Aim</span> <span><b>Punch</b> Hold, let go</span> <span><b>Eyes</b> Mantis vision</span></p></main>
 <section id="hud" inert>
   <div id="clock"><b id="time">0.0</b><i id="count">0 punches</i></div>
   <div id="pane"><i>Glass</i><span><u id="left"></u></span><b id="percent">100%</b></div>
-  <div id="panel"><p id="big"><b id="n-speed">80</b> km/h</p><h2 id="slow">Slowed 1,000 times</h2><dl><dt>Push</dt><dd id="n-g"></dd><dt>First hit</dt><dd id="n-force"></dd><dt>Bubble</dt><dd id="n-second"></dd><dt>Between</dt><dd id="n-gap"></dd></dl></div>
+  <div id="panel"><p id="big"><b id="n-speed">80</b> km/h</p><h2 id="slow">Slowed 1,000 times</h2><dl><dt hidden>Push</dt><dd hidden id="n-g"></dd><dt>Fist</dt><dd id="n-force"></dd><dt>Then bubble</dt><dd id="n-second"></dd><dt hidden>Between</dt><dd hidden id="n-gap"></dd></dl></div>
   <div id="spring"><h2>Bending the spring</h2><svg viewBox="0 0 176 102"></svg><b>0%</b></div>
   <div id="note"><h2></h2><h3></h3><p></p></div>
   <div id="hint"></div><div id="toast"></div><div id="reach"></div><div id="aim"><i></i><u></u></div><div id="tick"></div>

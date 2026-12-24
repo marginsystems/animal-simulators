@@ -2,7 +2,7 @@
 
 **You punch at 80 km/h. The aquarium is made of glass.**
 
-![A peacock mantis shrimp tears a bubble into the water, evicts a snail, cracks the aquarium in front of a cat, sees the stress in the glass, flies out with the water and ends up in the cat's bowl](docs/pictures.jpg)
+![Eight moments: a peacock mantis shrimp tears a bubble into the water, evicts a snail, joins two breaks in the glass, sees the stress in it, knocks a loose piece out, lands the last blow with the cat's paw on the other side, flies out with the water and ends up in the cat's bowl](docs/pictures.jpg)
 
 You are a peacock mantis shrimp, *Odontodactylus scyllarus*, fifteen centimetres long, in somebody's living room at
 Christmas. Bend the spring in your arm, let go, evict a snail or two, find the weak spot in the glass, and get out
@@ -49,8 +49,7 @@ Everything is worked out when the page opens. The only files are fonts, and the 
 - The numbers beside a strike come out of `punch.js`, a small simulation of spring, latch, club and bubble. Its few
   constants were set so that a full strike lies inside what was measured on this species: 14 to 23 m/s, 400 to 1,501 N for
   the club, up to 504 N for the bubble, 390 to 480 microseconds between the two. **80 km/h is one of its best strikes, not an average
-  one**, which is about 49 km/h. Let go early and yours is slower too. "Push" is lower than the highest published figure (up to
-  10,400 g), because this model pushes evenly over the whole swing.
+  one**, which is about 49 km/h. Let go early and yours is slower too.
 - Stressed glass does show bands of colour in polarised light, and this animal does see polarised light. What it makes of
   such a view nobody knows, and the game says so.
 - Large mantis shrimps can chip or break glass. Nobody has measured how many blows an aquarium takes, so how fast this pane gives way is a
