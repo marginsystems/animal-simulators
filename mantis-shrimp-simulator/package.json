@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5199",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "node --test"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",
