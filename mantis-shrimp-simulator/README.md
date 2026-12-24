@@ -27,6 +27,13 @@ before the duct tape wins. A cat called Biscuit is watching.
 
 Your time is the score. The clock is the animal's own, so it nearly stops during slow motion.
 
+## Remix it
+
+Tell your coding agent what should change, for example "turn the cat into a dog and make the duct tape pink".
+[REMIX.md](REMIX.md) shows it where everything is, and
+[openwebarcade.com/games/mantis-shrimp-simulator/remix](https://openwebarcade.com/games/mantis-shrimp-simulator/remix) how to publish
+the result as a game of your own.
+
 ## Made without a single model, picture or sound file
 
 Everything is worked out when the page opens. The only files are fonts, and the whole game is about 300 KB to download.
