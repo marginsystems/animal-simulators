@@ -12,7 +12,8 @@ export function createCracks({width, height, random, most = 5200, mini = false})
   const inside = (x, y) => abs(x) < X && y > 0 && y < height
   function put(s) { const n = segs.push(s) - 1, a = Math.floor(min(s.x0, s.x1) / CELL), b = Math.floor(max(s.x0, s.x1) / CELL), c = Math.floor(min(s.y0, s.y1) / CELL), d = Math.floor(max(s.y0, s.y1) / CELL); s.n = n; for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) { const k = key(i + 64, j + 64), l = grid.get(k); l ? l.push(n) : grid.set(k, [n]) } return s }
   let stamp = 0
-  function* around(x, y, r) { stamp++; for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((y - r) / CELL); j <= Math.floor((y + r) / CELL); j++) { const l = grid.get(key(i + 64, j + 64)); if (l) for (const n of l) { const s = segs[n]; if (s.seen !== stamp) { s.seen = stamp; yield s } } } }
+  const near1 = []; let found = 0 // `around` fills near1 and says how many: this runs thousands of times in one blow
+  function around(x, y, r) { stamp++; found = 0; const i1 = Math.floor((x + r) / CELL), j0 = Math.floor((y - r) / CELL), j1 = Math.floor((y + r) / CELL); for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = grid.get(key(i + 64, j + 64)); if (l) for (let q = 0; q < l.length; q++) { const s = segs[l[q]]; if (s.seen !== stamp) { s.seen = stamp; near1[found++] = s } } } return found }
   // Which pieces a tip has to mind. At its own root it may touch what it sprang from.
   const minds = (tip, s, far) => s.tip !== tip ? tip.web && far < .1 || !(s.tip === tip.from && tip.len < far) && !(s.tip.from === tip && tip.len - s.tip.forkAt < far) && !(s.tip.from && s.tip.from === tip.from && abs(s.tip.forkAt - tip.forkAt) < .004 && tip.len < far) && !(s.tip.star === tip.star && s.tip.root === tip.root && tip.root !== null && tip.len < far) : tip.pieces.length - s.at > 6
   const tipOf = (x, y, dir, brk, o = {}) => { const t = {id: ids++, x, y, dir, brk, star: null, root: null, from: null, bend: (random() - .5) * .8, len: 0, done: false, side: false, pieces: [], lean: (random() < .5 ? -1 : 1) * (.45 + .55 * random()), ...o}; tips.push(t); return t }
@@ -21,12 +22,13 @@ export function createCracks({width, height, random, most = 5200, mini = false})
     const met = [], touched = new Set(), step = mini ? .016 : .042
     while (runs.length && segs.length < most) {
       let k = 0; for (let i = 1; i < runs.length; i++) if (runs[i].t < runs[k].t) k = i
-      const run = runs[k], tip = run.tip, end = () => runs.splice(runs.indexOf(run), 1); if (tip.done || run.left <= 1e-4) { end(); continue }
+      const run = runs[k], tip = run.tip, end = () => runs.splice(runs.indexOf(run), 1); if (tip.done || !(run.left > 1e-4)) { end(); continue }
+      if (!inside(tip.x, tip.y) || !Number.isFinite(tip.dir)) { tip.done = true; end(); continue } // one that began on the rim has nowhere to go
       touched.add(tip); let ds = min(run.left, step * (.8 + .5 * random()))
       // the nearest edge of another crack
       let d = SEE, qx = 0, qy = 0, who = null, atTip = false
-      if (!mini) for (const s of around(tip.x, tip.y, SEE)) {
-        if (s.tip.brk === tip.brk || !minds(tip, s, .42)) continue; const vx = s.x1 - s.x0, vy = s.y1 - s.y0, u = max(0, min(1, ((tip.x - s.x0) * vx + (tip.y - s.y0) * vy) / (vx * vx + vy * vy || 1))), x = s.x0 + vx * u, y = s.y0 + vy * u, e = hypot(x - tip.x, y - tip.y)
+      if (!mini && !tip.hair) for (let nn = 0, mm = around(tip.x, tip.y, SEE); nn < mm; nn++) {
+        const s = near1[nn]; if (s.tip.brk === tip.brk || !minds(tip, s, .42)) continue; const vx = s.x1 - s.x0, vy = s.y1 - s.y0, u = max(0, min(1, ((tip.x - s.x0) * vx + (tip.y - s.y0) * vy) / (vx * vx + vy * vy || 1))), x = s.x0 + vx * u, y = s.y0 + vy * u, ex = x - tip.x, ey = y - tip.y, e = sqrt(ex * ex + ey * ey)
         if (e < d) { d = e; qx = x; qy = y; who = s; atTip = u > .98 && !s.tip.done && s.at === s.tip.pieces.length - 1 }
       }
       if (!mini && (tip.web || who && tip.turning > .8)) ds *= .5 // small steps wherever it turns, so that no corner shows
@@ -42,17 +44,17 @@ export function createCracks({width, height, random, most = 5200, mini = false})
         tip.turned = (tip.turned || 0) + tip.dir - was
       }
       let x = tip.x + cos(tip.dir) * ds, y = tip.y + sin(tip.dir) * ds, u = 1, hit = null
-      if (who && d < ds * 1.15 && abs(wrap(atan2(qy - tip.y, qx - tip.x) - tip.dir)) < 1.1) { x = qx + (qx - tip.x) * .02; y = qy + (qy - tip.y) * .02 }
+      if (who && tip.len > .03 && d > .002 && d < ds * 1.15 && abs(wrap(atan2(qy - tip.y, qx - tip.x) - tip.dir)) < 1.1) { x = qx + (qx - tip.x) * .02; y = qy + (qy - tip.y) * .02 }
       // cut the step at the first crack in its way
-      for (const s of around(tip.x, tip.y, ds * 1.6 + .02)) {
-        if (!minds(tip, s, .012)) continue; const ax = x - tip.x, ay = y - tip.y, bx = s.x1 - s.x0, by = s.y1 - s.y0, det = ax * by - ay * bx; if (abs(det) < 1e-12) continue
+      for (let nn = 0, mm = around(tip.x, tip.y, ds * 1.6 + .02); nn < mm; nn++) {
+        const s = near1[nn]; if (!minds(tip, s, .012)) continue; const ax = x - tip.x, ay = y - tip.y, bx = s.x1 - s.x0, by = s.y1 - s.y0, det = ax * by - ay * bx; if (abs(det) < 1e-12) continue
         const cx = s.x0 - tip.x, cy = s.y0 - tip.y, p = (cx * by - cy * bx) / det, q = (cx * ay - cy * ax) / det; if (p > 1e-6 && p <= u && q >= -1e-6 && q <= 1 + 1e-6) { u = p; hit = s }
       }
       x = tip.x + (x - tip.x) * u; y = tip.y + (y - tip.y) * u; let out = false
-      if (!inside(x, y)) { out = true; const ax = x - tip.x, ay = y - tip.y; let v = 1; if (abs(x) > X) v = min(v, (Math.sign(x) * X - tip.x) / ax); if (y < 0) v = min(v, -tip.y / ay); if (y > height) v = min(v, (height - tip.y) / ay); x = tip.x + ax * v; y = tip.y + ay * v; hit = null }
+      if (!inside(x, y)) { out = true; const ax = x - tip.x, ay = y - tip.y; let v = 1; if (abs(x) > X) v = min(v, (Math.sign(x) * X - tip.x) / ax); if (y < 0) v = min(v, -tip.y / ay); if (y > height) v = min(v, (height - tip.y) / ay); v = v > 0 ? min(1, v) : 0; x = tip.x + ax * v; y = tip.y + ay * v; hit = null }
       tip.turning = abs(wrap(tip.dir - was0)) / ds
       const l = hypot(x - tip.x, y - tip.y), dur = l / pace; if (l > 1e-6) { const s = put({x0: tip.x, y0: tip.y, x1: x, y1: y, tip, at: tip.pieces.length, birth: run.t, dur, s0: tip.len, len: l, rem: 0, last: tip.last ?? tip.dir}); tip.last = atan2(y - tip.y, x - tip.x); s.dir = tip.last; tip.pieces.push(s); tip.x = x; tip.y = y; tip.len += l }
-      run.t += dur; run.left -= max(l, 1e-3)
+      run.t += dur; run.left -= max(l, .012)
       if (out) { tip.done = true; end(); continue }
       if (hit) { tip.done = true; const other = hit.tip.brk; met.push({x, y, t: run.t, between: other !== tip.brk, angle: abs(wrap(atan2(hit.y1 - hit.y0, hit.x1 - hit.x0) - tip.dir))}); if (other !== tip.brk) { tip.brk.links.add(other); other.links.add(tip.brk) } end(); continue }
       if (run.forks > 0 && run.left > .12 && tip.len > (mini ? .05 : .16) && random() < (mini ? .10 : .085)) { const f = tipOf(tip.x, tip.y, tip.dir + (random() < .5 ? -1 : 1) * (.44 + .26 * random()), tip.brk, {from: tip, forkAt: tip.len, side: true}); run.forks--; runs.push({tip: f, left: run.left * (.25 + .45 * random()), t: run.t, forks: run.forks - 1}) }
@@ -72,12 +74,12 @@ export function createCracks({width, height, random, most = 5200, mini = false})
       runs.push({tip: t, left, t: birth, forks: mini ? 0 : 2}); if (mini) t.bend = 0
     }
     // around the blow itself the glass is full of hairs that go nowhere
-    if (!mini) for (let i = 0, m = 9 + Math.floor(random() * 7); i < m; i++) runs.push({tip: tipOf(x, y, random() * 2 * PI, me, {root, star: me, side: true}), left: .035 + .10 * random() ** 2, t: birth, forks: 0})
+    if (!mini) for (let i = 0, m = 9 + Math.floor(random() * 7); i < m; i++) runs.push({tip: tipOf(x, y, random() * 2 * PI, me, {root, star: me, side: true, hair: true}), left: .035 + .10 * random() ** 2, t: birth, forks: 0})
     // short cracks across, from spoke to spoke, a little later: the start of a web
     const late = []; if (!mini) for (let i = 0, m = 4 + Math.floor(random() * 5); i < m; i++) late.push(.05 + .17 * random() ** 1.3 + .02 * i * random())
     if (mate) { // and the old break answers: with the crack that already points here, or with a new one
       const back = atan2(y - mate.y, x - mate.x), d = hypot(mate.x - x, mate.y - y), own = tips.filter(t => t.brk === mate && !t.done && abs(wrap(atan2(y - t.y, x - t.x) - t.dir)) < .75 && hypot(t.x - x, t.y - y) < d + .1).sort((a, b) => hypot(a.x - x, a.y - y) - hypot(b.x - x, b.y - y))[0], t = own || tipOf(mate.x, mate.y, back - ASIDE / d, mate, {root: {}, star: mate})
-      if (own) { const e = hypot(x - t.x, y - t.y); t.dir += wrap(atan2(y - t.y, x - t.x) - ASIDE / e - t.dir) * .8 } t.bend = 0; runs.push({tip: t, left: (own ? hypot(t.x - x, t.y - y) : d) * .82, t: birth + d * .25 / pace, forks: 1})
+      if (own) { const e = hypot(x - t.x, y - t.y); t.dir += wrap(atan2(y - t.y, x - t.x) - ASIDE / max(e, .2) - t.dir) * .8 } t.bend = 0; runs.push({tip: t, left: (own ? hypot(t.x - x, t.y - y) : d) * .82, t: birth + d * .25 / pace, forks: 1})
     }
     for (const {tip, len, forks} of near) if (!tip.done && !runs.some(r => r.tip === tip)) runs.push({tip, left: len, t: birth + hypot(tip.x - x, tip.y - y) * .5 / pace, forks})
     const from = segs.length, r = grow(runs, pace), spokes = tips.filter(t => t.root === root && t.len > .1), web = []

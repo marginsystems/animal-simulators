@@ -1,7 +1,9 @@
 // Opened with ?film the page never moves by itself: a tool outside says when time passes and when a picture is drawn,
 // so the same shot is the same picture every time. Everything random goes through random(), which can be seeded.
-let seed = 1
-export const reseed = n => { seed = (n * 2654435761) >>> 0 || 1 }
+let seed = 1, round = 1
+export const reseed = n => { round = n; seed = (n * 2654435761) >>> 0 || 1 }
+// A stream of its own for things that must come out the same in every take, whatever else drew numbers before.
+export function stream() { let s = 0; const f = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }; f.rewind = () => { s = FILM ? round * 7919 : random() * 4294967296 | 0 }; return f }
 export function random() { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 export const FILM = typeof location !== 'undefined' && new URLSearchParams(location.search).has('film')
 if (FILM) Math.random = random
