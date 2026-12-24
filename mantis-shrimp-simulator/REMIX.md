@@ -111,9 +111,9 @@ function tabby(d, out) {`],
   ['src/cat.js', '  // ---- chest and shoulders', `  const tongue = new T.Mesh(new T.CapsuleGeometry(.075, .13, 8, 20).scale(1, 1, .28), skin('k=vec3(.80,.22,.24)*(1.-.35*smoothstep(.014,.0,abs(vL.x)));')); tongue.position.copy(mouth.position).add(V(0, -.11, -.01)); tongue.rotation.x = .25; head.add(tongue)
   // ---- chest and shoulders`],
   // its name and what the hints call it
-  ['src/main.js', 'Swim to the cat. Hold <b>Punch', 'Swim to the dog. Hold <b>Punch'],
-  ['src/main.js', 'Swim to the cat. Hold <b>Space', 'Swim to the dog. Hold <b>Space'],
-  ['src/main.js', 'Now the glass, over by the cat', 'Now the glass, over by the dog'],
+  ['src/main.js', 'The way out is by the cat', 'The way out is by the dog'],
+  ['src/main.js', 'to the cat, that is the way out', 'to the dog, that is the way out'],
+  ['src/main.js', 'where the cat is', 'where the dog is'],
   ['src/finale.js', "fillText('BISCUIT'", "fillText('WAFFLE'"],
   // two barks. The game still asks for the sound by the name meow
   ['src/audio.js', '  meow: k => {', `  meow: k => { for (const t of [0, .24]) { k.tone({f: 330, f1: 150, d: .13, v: .34, type: 'sawtooth', a: .008, t}); k.tone({f: 165, f1: 90, d: .14, v: .3, type: 'triangle', a: .006, t}); k.hiss({f: 900, f1: 420, d: .11, v: .9, q: 1.2, a: .006, t}) } },
@@ -236,9 +236,11 @@ await page.screenshot({path: 'end.png'}); await browser.close()
 1. The round ends with `screen: 'over'`. The original takes the bot 12 or 13 punches and 23 to 28 seconds, depending on what was drawn before. Nobody can lose this game, it only takes longer.
 2. Look at the pictures. `cover`: the menu without words, good for a new cover. `catface`: the watcher close up. `cat`: the watcher as a player sees it, with its paw. `portrait`: the shrimp. `shell`: a snail loses its shell. `tape`: hand and tape. `burst`: out with the water. `bowl` and `end`: the last screen. `crab`: whoever walks about, close by. `film.shots` lists the rest. `catface` and `portrait` hide everything on the sand until a shot like `bowl` follows: keep the order. If its eyes are shut, `film.step(.6)` and draw again. To play by hand: `film.press('punch')`, `film.press('punch', false)`, `film.press('up')`, `film.look(x, y)` (in radians, to the right and down, .36 at most in one call), `film.step(seconds)`, then `film.draw()`, or the picture is the old one.
 3. Open it once without `?film` too, press the button, and once more as a phone (in Playwright `hasTouch` and `isMobile`): the stick and the two buttons appear. There are no scores in `?film`.
-4. `npm test` looks for the original's names and numbers in the code, so it fails after a change like the ones above. Delete `test/remix.test.js` in your copy then. It is the only test.
+4. `npm test` looks for the original's names and numbers in the code, so it fails after a change like the ones above. Delete `test/remix.test.js` in your copy then. `test/credit.test.js` can stay: it only looks for the line described under Credit.
 5. `curl -fsSLO https://openwebarcade.com/cli/openwebarcade.mjs` outside this folder, then `node openwebarcade.mjs check dist`. It has to find no problems.
 
 ## Credit
 
 `LICENSE` and its copyright line stay as they are, and so does the "Licence" part of `README.md`, which names Three.js, the fonts and Spider Simulator. The build needs `LICENSE` at its top: the uploader adds it. Add your own name next to ours if you like.
+
+The start screen says "Built by Mergestorm" (`maker` in `index.html`). Please keep that line and its link, and put your own name beside it. The licence does not demand it, we just ask.

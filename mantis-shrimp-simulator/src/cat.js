@@ -79,8 +79,8 @@ export function createCat({coarse = false} = {}) {
     st.startle *= exp(-dt * 1.7); if (!st.free) group.position.set(cur.x, cur.y, cur.z); neck.position.y = sin(t * 1.6) * .012
     group.updateMatrixWorld(); a.copy(st.gaze); group.worldToLocal(a); const yaw = Math.atan2(a.x, max(.4, a.z)), pitch = -Math.atan2(a.y, max(.4, Math.hypot(a.x, a.z))), kk = 1 - exp(-dt * 6)
     cur.yaw += (clamp(yaw, -.9, .9) * .75 - cur.yaw) * kk; cur.pitch += (clamp(pitch, -.8, 1) * .7 - cur.pitch) * kk; cur.tilt += (st.tilt + .10 * sin(t * .37) - cur.tilt) * kk
-    head.rotation.set(cur.pitch, cur.yaw, cur.tilt); eyeU.aimX.value = clamp(yaw - cur.yaw, -.4, .4) * .55 ; eyeU.aimY.value = -clamp(pitch - cur.pitch, -.4, .4) * .55
-    st.wait -= dt; if (st.wait < 0) { st.blink = 1; st.wait = 2 + random() * 4 } st.blink = max(0, st.blink - dt * 6); eyeU.lid.value = sin(clamp(st.blink) * PI) * (st.startle > .15 ? 0 : 1); eyeU.pupil.value += (clamp(st.wide + st.startle) - eyeU.pupil.value) * (1 - exp(-dt * 5))
+    head.rotation.set(cur.pitch - .22 * sin(clamp(st.flinch || 0) * PI), cur.yaw, cur.tilt); eyeU.aimX.value = clamp(yaw - cur.yaw, -.4, .4) * .55 ; eyeU.aimY.value = -clamp(pitch - cur.pitch, -.4, .4) * .55
+    st.wait -= dt; if (st.wait < 0) { st.blink = 1; st.wait = 2 + random() * 4 } st.blink = max(0, st.blink - dt * 6); st.flinch = max(0, (st.flinch || 0) - dt * 3.2); eyeU.lid.value = max(sin(clamp(st.blink) * PI) * (st.startle > .15 ? 0 : 1), sin(clamp(st.flinch) * PI) ** .6 * .95); eyeU.pupil.value += (clamp(st.wide + st.startle) - eyeU.pupil.value) * (1 - exp(-dt * 5))
     mouth.material.uniforms.open.value = st.open
     ears.forEach(({e, s, home}, i) => { const f = sin(t * .7 + i * 2) > .92 ? sin(t * 26) * .12 : 0; e.rotation.set(home.x - st.startle * .75, home.y + s * st.startle * .7 + f, home.z - s * st.startle * .62) })
     paw.visible = st.paw > .02; if (paw.visible) { a.copy(st.pawAt); a.z = mix(4.6, 2.66 + .02 * sin(t * 9), smooth(0, 1, st.paw)); group.worldToLocal(a); paw.position.copy(a).add(V(0, -.42, 0)); paw.rotation.set(-.12, 0, .12) }

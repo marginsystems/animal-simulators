@@ -100,7 +100,7 @@ export function createCracks({width, height, random, most = 5200, mini = false})
     // squares under a crack, and crumbs too small to be a piece, go to a neighbour
     const crumb = list.map(r => r.cells < 40); for (let round = 0; round < 12; round++) { let open = 0; for (let c = 0; c < W * H; c++) { const v = label[c]; if (v >= 0 && !crumb[v]) continue; const i = c % W; let to = -9; for (const q of [i > 0 ? c - 1 : -1, i < W - 1 ? c + 1 : -1, c - W, c + W]) if (q >= 0 && q < W * H && label[q] >= 0 && !crumb[label[q]]) { to = label[q]; break } if (to >= 0) label[c] = to; else open++ } if (!open) break }
     for (let c = 0; c < W * H; c++) if (label[c] < 0) label[c] = 0
-    const real = list.filter((r, i) => !crumb[i]); let main = real[0]; for (const r of real) if (r.area > main.area) main = r; return {list: real, main, label, W, H, S}
+    const real = list.filter((r, i) => !crumb[i]); let main = real[0]; for (const r of real) if (r.area > main.area) main = r; return {list: real, main, label, W, H, S, count: list.length + 1}
   }
   function clear() { segs.length = tips.length = breaks.length = 0; grid.clear(); ids = 0 }
   return {segs, tips, breaks, strike, partner, regions, clear, REACH}

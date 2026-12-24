@@ -169,16 +169,17 @@ export function createShrimp({coarse = false} = {}) {
   group.add(bristles)
 
   // ---- life
-  const st = {time: 0, phase: 0, speed: 0, strafe: 0, turn: 0, swim: 0, rear: 0, flick: 0, fists: 0, gaze: V(0, .3, 5), both: 0, bob: 0, curl: 0, eat: 0, hurt: 0, look: 0}
+  const st = {time: 0, phase: 0, speed: 0, strafe: 0, turn: 0, swim: 0, rear: 0, flick: 0, fists: 0, gaze: V(0, .3, 5), both: 0, bob: 0, curl: 0, eat: 0, hurt: 0, look: 0, wind: 0, kick: 0}
   const tmp = V(), up = V(0, 1, 0), pole = V(), m = new T.Matrix4(), inv = new T.Quaternion()
   const turnBy = (b, x, y = 0, z = 0) => b.rotation.set(b.home.x + x, b.home.y + y, b.home.z + z)
   function pose(dt) {
     const t = st.time += dt, go = clamp(abs(st.speed) * 1.2 + abs(st.strafe) + abs(st.turn) * .15); st.phase += dt * (1.2 * go + 5.2 * (st.speed || abs(st.strafe) || st.turn * .06))
     const breathe = sin(t * 1.3) * .006, sw = st.swim, fl = st.flick, jolt = i => (st.jolt || 0) * sin((st.joltAt || 0) * 30 - i * .75) * Math.exp(-i * .12) // the blow runs back through the body
-    body.position.y = .185 + breathe + .012 * abs(sin(st.phase * 2)) * go * (1 - sw); body.rotation.set(-.05 * st.rear - sw * .05, 0, sin(st.phase) * .025 * go)
+    body.position.y = .185 + breathe + .012 * abs(sin(st.phase * 2)) * go * (1 - sw); { const w = st.wind || 0, q = st.kick || 0; body.position.z = -.075 * w - .045 * q; body.position.y -= .030 * w + .006 * q } // it draws back and crouches before a blow, and the blow throws it back
+    body.rotation.set(-.05 * st.rear - sw * .05 + .10 * (st.wind || 0) - .025 * (st.kick || 0), 0, sin(st.phase) * .025 * go)
     // the front lifts like a watchful meerkat, a little at every plate
-    const lift = .055 + .20 * st.rear; front.forEach((b, i) => turnBy(b, i < 4 ? -lift * (i === 0 ? .6 : 1) + sw * .04 : lift * 1.9 * (1 - .35 * st.rear) - .06 + sin(t * .9) * .012 + jolt(4 - i) * .06, st.turn * .035 + sin(t * .7 + i) * .004 + (i === 4 ? st.look * .3 : 0)))
-    back.forEach((b, i) => turnBy(b, -.02 + sin(t * 1.1 - i * .5) * .008 + (i ? .032 : 0) * (1 - sw) + sw * sin(t * 7 - i * .8) * .05 - fl * .42 - st.curl * .34 + jolt(i + 4) * .085, -st.turn * .05 + sin(st.phase - i * .7) * .022 * go))
+    const lift = .055 + .20 * st.rear; front.forEach((b, i) => turnBy(b, i < 4 ? -lift * (i === 0 ? .6 : 1) + sw * .04 : lift * 1.9 * (1 - .35 * st.rear) - .06 + sin(t * .9) * .012 + jolt(4 - i) * .055, st.turn * .035 + sin(t * .7 + i) * .004 + (i === 4 ? st.look * .3 : 0)))
+    back.forEach((b, i) => turnBy(b, -.02 + sin(t * 1.1 - i * .5) * .008 + (i ? .032 : 0) * (1 - sw) + sw * sin(t * 7 - i * .8) * .05 - fl * .42 - st.curl * .34 + jolt(i + 4) * .13 + (st.wind || 0) * .035, -st.turn * .05 + sin(st.phase - i * .7) * .022 * go))
     fans.forEach(({b, s, k}) => turnBy(b, -.06 + .05 * sin(t * 1.4 + k) + st.fists * .22, s * (k ? -.05 : -.12) * (.6 + .4 * sin(t * .8) + st.fists * 1.6)))
     oars.forEach(({b, i, s}) => { const a = t * (5 + 7 * sw + 3 * go) - i * .85 + (s > 0 ? .15 : 0); turnBy(b, .30 + sin(a) * (.30 + .32 * sw), 0, s * .1) })
     scales.forEach(({s, stem, b}) => { turnBy(stem, sin(t * 1.1 + s) * .05 - st.fists * .35, s * (.06 * sin(t * .83 + s * 2) + st.fists * .25)); turnBy(b, sin(t * 1.9 + s) * .06 + jolt(1) * .30, s * .05 * sin(t * 2.3)) })

@@ -51,10 +51,10 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
     void main(){ // life: birth, time it takes, way from the blow, length. off: how far the wall leans at both ends. wide: way left to the tip at both ends, width, seed
       float t=clamp((clock-life.x)/life.y,0.,1.),u=position.x*t;vOn=step(life.x,clock);vec2 d=normalize(ab.zw-ab.xy+1e-7),n=mix(lay.xy,lay.zw,u),p=mix(ab.xy,ab.zw,u),o=mix(off.xy,off.zw,u);
       vJoined=step(0.,-wide.y);float rem=mix(wide.x,abs(wide.y),u);vRem=rem;vS=life.z+life.w*u;vKind=position.z;vSeed=wide.w;
-      float w=wide.z*(.12+.88*pow(clamp(rem/.7,0.,1.),.6))+vJoined*wide.z*.35*exp(-rem*9.)+wide.z*.5*exp(-vS*22.);w*=clamp(distance(cameraPosition,vec3(p,${Z.toFixed(3)}))/1.7,.34,1.);float dot1=.95*distance(cameraPosition,vec3(p,${Z.toFixed(3)}))/(projectionMatrix[1][1]*screen.y)*(.35+.65*smoothstep(0.,.12,rem+vJoined));w=max(w,dot1); // up close an edge stays a hair, far away it never falls apart into dots
+      float w=wide.z*(.12+.88*pow(clamp(rem/.7,0.,1.),.6))+vJoined*wide.z*.35*exp(-rem*9.)+wide.z*.5*exp(-vS*22.);w*=clamp(distance(cameraPosition,vec3(p,${Z.toFixed(3)}))/1.7,.34,1.);float dot1=${coarse ? '1.35' : '.95'}*distance(cameraPosition,vec3(p,${Z.toFixed(3)}))/(projectionMatrix[1][1]*screen.y)*(.35+.65*smoothstep(0.,.12,rem+vJoined));w=max(w,dot1); // up close an edge stays a hair, far away it never falls apart into dots
       float deep=max(vJoined,.06+.94*smoothstep(0.,.55,rem));o*=deep; // the crack runs ahead on the inner face
       vec3 q=vec3(p,${Z.toFixed(3)});if(vKind<.5)q.xy+=n*position.y*w;else if(vKind<1.5){q.xy+=o*position.y;q.z+=${THICK.toFixed(4)}*deep*position.y;}else{q.xy+=o+n*position.y*max(w*.62,dot1);q.z+=${THICK.toFixed(4)}*deep;}
-      vFlash=0.;for(int i=0;i<8;i++){vec4 l=leaks[i];float ag=time-l.z;if(l.z>=0.&&ag<.6)vFlash+=exp(-ag*13.)*smoothstep(.36,.04,distance(p,l.xy));}
+      vFlash=0.;for(int i=0;i<8;i++){vec4 l=leaks[i];float ag=time-l.z;if(l.z>=0.&&ag<.6)vFlash+=exp(-ag*${coarse ? '9.' : '13.'})*${coarse ? '1.5' : '1.'}*smoothstep(${coarse ? '.50' : '.36'},.04,distance(p,l.xy));}
       vSide=position.y;vec3 along=vec3(n.y,-n.x,0.),across=vec3(o,${THICK.toFixed(4)});vNw=normalize(cross(along,across));vWorldP=q;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);}`,
     fragmentShader: `varying vec3 vWorldP,vNw;varying float vSide,vKind,vS,vRem,vOn,vSeed,vJoined,vFlash;uniform float see;${WATER}${NOISE}
     void main(){
@@ -86,7 +86,7 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
   const m4 = new T.Matrix4(), X = TANK.x, HIGH = TANK.top + .25, cracks = createCracks({width: X * 2, height: HIGH, random, most: cap - 60, mini: thin < 1}), {tips} = cracks
   let drawn = 0, cutAt = Infinity, events = []
   const leaning = (t, s) => (t.tiltA ??= (random() - .5) * .026, t.tiltP ??= random() * 6, thin < 1 ? 0 : t.tiltA + .010 * sin(s * 3.7 + t.tiltP) + .006 * sin(s * 11 + t.tiltP * 3))
-  function store(s) { const i = s.n * 4, t = s.tip, a = leaning(t, s.s0), b = leaning(t, s.s0 + s.len), mid = (p, q) => Math.atan2(sin(p) + sin(q), cos(p) + cos(q)), next = t.pieces[s.at + 1], d0 = s.at ? mid(t.pieces[s.at - 1].dir, s.dir) : s.dir, d1 = next ? mid(s.dir, next.dir) : s.dir, [A, L, O, W, Y] = pack.map(p => p.array); t.w ??= (t.side ? .0036 : .0060) * (.8 + .5 * random()) * (thin < 1 ? .42 : 1); t.seed ??= random()
+  function store(s) { const i = s.n * 4, t = s.tip, a = leaning(t, s.s0), b = leaning(t, s.s0 + s.len), mid = (p, q) => Math.atan2(sin(p) + sin(q), cos(p) + cos(q)), next = t.pieces[s.at + 1], d0 = s.at ? mid(t.pieces[s.at - 1].dir, s.dir) : s.dir, d1 = next ? mid(s.dir, next.dir) : s.dir, [A, L, O, W, Y] = pack.map(p => p.array); t.w ??= (coarse ? 1.55 : 1) * (t.side ? .0036 : .0060) * (.8 + .5 * random()) * (thin < 1 ? .42 : 1); t.seed ??= random()
     A[i] = s.x0; A[i + 1] = s.y0; A[i + 2] = s.x1; A[i + 3] = s.y1; L[i] = s.birth; L[i + 1] = max(1e-5, s.dur); L[i + 2] = s.s0; L[i + 3] = s.len; Y[i] = -sin(d0); Y[i + 1] = cos(d0); Y[i + 2] = -sin(d1); Y[i + 3] = cos(d1); O[i] = Y[i] * a; O[i + 1] = Y[i + 1] * a; O[i + 2] = Y[i + 2] * b; O[i + 3] = Y[i + 3] * b; W[i] = s.rem; W[i + 1] = s.done ? -s.end - 1e-4 : s.end + 1e-4; W[i + 2] = t.w; W[i + 3] = t.seed }
   const taped = t => state.tape && hypot(t.x - state.tape.x, t.y - state.tape.y) < state.tape.r
   const pull = t => t.done ? 0 : Math.sqrt(.12 + t.len) * (.55 + .75 * (TANK.top - max(0, t.y)) / TANK.top) * (t.side ? .72 : 1) * (taped(t) ? .25 : 1)
@@ -100,7 +100,7 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
     const r = cracks.regions(), old = state.pieces, list = []; for (const q of r.list) if (q !== r.main && q.area < 6) { const was = old.find(o => hypot(o.x - q.x, o.y - q.y) < .10 && abs(o.area - q.area) < q.area * .5 + .01); list.push(Object.assign(q, {lx: was?.lx ?? (random() - .5) * 2, ly: was?.ly ?? (random() - .5) * 2, hole: was?.hole || false})) }
     // a hole stays a hole, whatever happens around it
     for (const h of old) if (h.hole && !list.some(q => q.hole && hypot(q.x - h.x, q.y - h.y) < .12)) { const i = Math.floor((h.x + X) / r.S), j = Math.floor(h.y / r.S), id = r.label[j * r.W + i], q = list.find(q => q.id === id); if (q) q.hole = true }
-    let most = 0; for (const q of r.list) most = max(most, q.id); const look = new Uint32Array(most + 1).fill(0xff008080); for (const q of list) look[q.id] = (0xff000000 | (q.hole ? 255 : 140) << 16 | (128 + q.ly * 120 | 0) << 8 | (128 + q.lx * 120 | 0)) >>> 0
+    const look = new Uint32Array(r.count).fill(0xff008080); for (const q of list) look[q.id] = (0xff000000 | (q.hole ? 255 : 140) << 16 | (128 + q.ly * 120 | 0) << 8 | (128 + q.lx * 120 | 0)) >>> 0
     paint(look, r.label); pieceTex.needsUpdate = true
     state.pieces = list; state.map = r; if (looseMesh) looseMesh.visible = list.some(q => !q.hole); return list
   }
@@ -117,7 +117,7 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
   function* allPieces() {
     sortPieces(); yield; const {label, main, W, H, S} = state.map, own = Int16Array.from(label), seeds = [], holes = new Set(state.pieces.filter(q => q.hole).map(q => q.id)); for (let i = 0; i < 14; i++) for (let j = 0; j < 7; j++) if (random() < .85) seeds.push([(i + random()) / 14 * W, (j + random()) / 7 * H]); const from = cracks.breaks; for (let i = 0; i < 90; i++) { const b = from[Math.floor(random() * from.length)] || {x: 0, y: 1}, a = random() * 6.283, r = .04 + .55 * random() ** 1.5; seeds.push([(b.x + X + cos(a) * r) / S, (b.y + sin(a) * r) / S]) }
     yield* shareOut(own, main.id, seeds, W, H)
-    return (yield* tracing({label: own, W, H, S}, X, id => !holes.has(id), .016)).map(o => o.poly)
+    return (yield* tracing({label: own, W, H, S}, X, id => !holes.has(id), .026)).map(o => o.poly)
   }
   const pieceAt = (x, y) => { const r = state.map; if (!r) return null; const i = Math.floor((x + X) / r.S), j = Math.floor(y / r.S); if (i < 0 || j < 0 || i >= r.W || j >= r.H) return null; const id = r.label[j * r.W + i]; return state.pieces.find(q => q.id === id) || null }
   // A hit at x, y. `power` is about 1 for a full strike, `pace` how far a crack runs in one tick of `clock`. Says what happened.
@@ -139,7 +139,7 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
   }
   function reset() { random.rewind(); drop(); cracks.clear(); state.joints = 0; events = []; cutAt = Infinity; Object.assign(state, {damage: 0, hits: 0, broken: false, tape: null, hot: null, pieces: [], map: null}); bruise.count = 0; uni.wetness.value = 0; for (const l of uni.leaks.value) l.set(0, 0, -1, 0); piecePixels.fill(0); pieceTex.needsUpdate = true; if (looseMesh) looseMesh.visible = false; refresh(); group.visible = true }
   // ---- what comes out: the piece turns over and drops, and the water follows it in a bow
-  const shards = [], jets = [], glassy = thin < 1 ? null : new T.MeshPhysicalMaterial({color: '#e6fffb', roughness: .02, clearcoat: 1, transmission: coarse ? 0 : 1, transparent: coarse, opacity: coarse ? .3 : 1, ior: 1.5, thickness: .2, attenuationColor: new T.Color('#5fd8c8'), attenuationDistance: 14, fog: false, envMapIntensity: 1.8, side: T.DoubleSide}), jetG = thin < 1 ? null : new T.CylinderGeometry(1, 1, 1, 14, 30, true), jetU = {...shared}
+  const shards = [], jets = [], glassy = thin < 1 ? null : new T.MeshPhysicalMaterial({color: coarse ? '#7fc4b4' : '#e6fffb', roughness: .02, clearcoat: 1, transmission: coarse ? 0 : 1, transparent: coarse, opacity: coarse ? .38 : 1, ior: 1.5, thickness: .2, attenuationColor: new T.Color('#5fd8c8'), attenuationDistance: 14, fog: false, envMapIntensity: coarse ? .5 : 1.8, side: T.DoubleSide}), jetG = thin < 1 ? null : new T.CylinderGeometry(1, 1, 1, 14, 30, true), jetU = {...shared}
   // Six spouts and one splinter wait unseen from the start, so that no shader has to be built in the middle of a blow.
   const spouts = thin < 1 ? [] : Array.from({length: 6}, () => { const j = new T.Mesh(jetG, new T.ShaderMaterial({uniforms: {...jetU, at: {value: new T.Vector4(0, 1, Z, .1)}, age: {value: 0}, far: {value: .2}}, transparent: true, depthWrite: false, side: T.DoubleSide,
       vertexShader: `uniform vec4 at;uniform float age,far,time;varying vec2 q;varying vec3 n0,vWorldP;void main(){float s=(position.y+.5),z=s*min(4.6,age*7.);q=vec2(atan(position.x,position.z),z);float r=at.w*(1.-.35*smoothstep(0.,.5,z)+.22*z*z*.3)*(1.+.10*sin(q.x*3.+z*9.-time*26.)+.06*sin(q.x*5.-z*17.+time*31.));vec3 p=vec3(at.x+position.x*r,at.y-far*z*z+position.z*r,at.z+z);n0=normalize(vec3(position.x,position.z,0.));vWorldP=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,

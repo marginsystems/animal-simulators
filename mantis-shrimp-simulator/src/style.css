@@ -65,3 +65,10 @@ button{font:700 15px/1 Barlow,sans-serif;height:34px;padding:0 14px;border:0;bor
 body:has(#vision.on) #hint{opacity:0}
 @media (max-height:570px) and (orientation:portrait){.coarse .keys{display:none}}
 body:has(#toast.on) :is(#hint,#vision){opacity:0}
+@media (orientation:portrait){.coarse #toast{bottom:138px;padding:6px 16px 8px;font-size:22px}.coarse #toast small{font-size:14px;margin-top:2px}}
+#hud:has(#spring.on) #pane{opacity:0}
+@media (max-height:360px) and (orientation:landscape){h1{font-size:34px}h1 span,h1 em{display:inline;font-size:1em}h1 em{margin-left:.24em}#story{font-size:15px;margin:.5em 0 .7em}.keys,#story small{display:none!important}}
+#maker{display:inline-flex;gap:8px;align-items:center;min-height:40px;margin-top:10px;color:#fff6e6d9;text-decoration:none;font-size:14px;line-height:1;text-shadow:0 1px 8px #000}#maker svg{width:17px;height:17px;fill:currentColor;stroke:none}#maker:hover{color:var(--gold)}#maker:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
+@media (max-height:360px) and (orientation:landscape){#maker{margin-top:2px}}@media (max-height:250px){#maker{display:none}}
+@media (max-height:470px) and (orientation:landscape){#maker{margin-left:16px}}#maker{color:#fff6e6;text-shadow:0 0 5px #02090c,0 1px 9px #02090c}#maker svg{filter:drop-shadow(0 0 4px #02090c)}
+@media (max-height:470px) and (orientation:landscape){#shade{background:linear-gradient(0deg,#02090cb0,#02090c00 42%),linear-gradient(90deg,#02090cc4,#02090c00 58%)}[data-screen=play] #shade{opacity:0}}
