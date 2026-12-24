@@ -1,0 +1,14 @@
+{
+  "title": "Mantis Shrimp Simulator",
+  "summary": "You punch at 80 km/h. The aquarium is made of glass. Be a real peacock mantis shrimp and break out before the duct tape arrives.",
+  "description": "You are a peacock mantis shrimp, 15 centimetres long, in somebody's living room at Christmas. Hold to bend the spring in your arm, let go, and watch the club, the bubble it tears open and the second blow in slow motion, with the numbers beside it, worked out by a small simulation set to published measurements. Evict snails, argue with a crab, take the castle. Then hit the glass where it is weakest: hold E and see the stress in the pane as bands of colour, the way it shows in polarised light. A cat called Biscuit is watching all of it. Your time is the score. Everything is made in code when the page opens: there is no model, picture or sound file in the game, only fonts.",
+  "developer": "Margin Systems",
+  "developer_url": "https://github.com/marginsystems",
+  "engine": "three-js",
+  "genre": "arcade",
+  "license": "mit",
+  "controls": "WASD or arrows to move, at the glass W and S swim up and down. Mouse to aim. Hold Space or the left button to cock a club, let go to punch. Hold E or the right button for mantis vision. Shift darts backwards. P or Escape pauses, R starts over, M for sound. On touchscreens: stick, drag to aim, hold Punch, hold Eyes.",
+  "cover": "cover.jpg",
+  "source_url": "https://github.com/marginsystems/animal-simulators/tree/main/mantis-shrimp-simulator",
+  "license_url": "https://github.com/marginsystems/animal-simulators/blob/main/LICENSE"
+}

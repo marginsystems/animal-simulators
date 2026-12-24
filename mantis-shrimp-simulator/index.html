@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#04141a">
+<meta name="description" content="You punch at 80 km/h. The aquarium is made of glass.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230f8a6a'/><ellipse cx='16' cy='16' rx='14' ry='3' fill='%23ffd98a'/><circle cx='16' cy='9' r='3' /><circle cx='16' cy='16' r='2'/><circle cx='16' cy='23' r='3'/></svg>"><title>Mantis Shrimp Simulator</title>
+</head>
+<body data-screen="loading">
+<canvas id="world" aria-label="Game view"></canvas>
+<div id="shade"></div>
+<main id="menu"><h1><span>Mantis Shrimp</span><em>Simulator</em></h1><p id="story">You punch at 80 km/h.<br>The aquarium is made of glass.</p>
+<button id="play" disabled><span>Filling the tank</span></button>
+<p class="keys desk"><span><b>WASD</b> Move</span> <span><b>Mouse</b> Aim</span> <span><b>Hold Space</b> Punch</span> <span><b>E</b> Mantis vision</span></p>
+<p class="keys touch"><span><b>Stick</b> Move</span> <span><b>Drag</b> Aim</span> <span><b>Punch</b> Hold, let go</span> <span><b>Eyes</b> Mantis vision</span></p></main>
+<section id="hud" inert>
+  <div id="clock"><b id="time">0.0</b><i id="count">0 punches</i></div>
+  <div id="pane"><i>Glass</i><span><u id="left"></u></span><b id="percent">100%</b></div>
+  <div id="panel"><p id="big"><b id="n-speed">80</b> km/h</p><h2 id="slow">Slowed 1,000 times</h2><dl><dt>Push</dt><dd id="n-g"></dd><dt>First hit</dt><dd id="n-force"></dd><dt>Bubble</dt><dd id="n-second"></dd><dt>Between</dt><dd id="n-gap"></dd></dl></div>
+  <div id="spring"><h2>Bending the spring</h2><svg viewBox="0 0 176 102"></svg><b>0%</b></div>
+  <div id="note"><h2></h2><h3></h3><p></p></div>
+  <div id="hint"></div><div id="toast"></div><div id="reach"></div><div id="aim"><i></i><u></u></div><div id="tick"></div>
+  <div id="vision">How it may look to a mantis shrimp: stressed glass in polarised light.</div>
+</section>
+<div id="pad"><i></i></div><button id="punch" aria-label="Punch">Punch</button><button id="eyes" aria-label="Mantis vision">Eyes</button>
+<nav id="corner"><button id="stop" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><button id="sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4z"/><path class="on" d="M16 9q2 3 0 6M18.500 7q3.500 5 0 10"/><path class="off" d="M16 10l5 5M21 10l-5 5"/></svg></button></nav>
+<section id="paused" inert><h2>Paused</h2><p><button id="resume">Go on</button><button id="again2" class="plain">Start over</button></p></section>
+<section id="over" inert><h2 id="o-line">Out in</h2><strong id="o-time">38.2 s</strong><p id="o-rank"></p><p id="o-sub"></p><p id="o-best"></p><p><button id="again">Again</button><button id="share" class="plain">Copy result</button></p></section>
+<script type="module" src="/src/main.js"></script>
+</body></html>
