@@ -2,7 +2,7 @@
 
 **It is 3 a.m. The tree is right there.**
 
-![The cat behind a red bauble, a paw against a glass of milk, the cat’s face over the edge of the table as the glass falls, a bauble bursting on the floor, the cat stretched over the table on the tree that it brought down, the cat’s face afterwards, somebody in curlers at the door, the cat asleep in its basket with one eye open, and a mug shot in which the dog is blamed](docs/pictures.jpg)
+![The cat behind a red bauble, a paw against a glass of milk, the cat looking over the edge of the table and waving goodbye to the falling glass, a bauble bursting on the floor, the cat hugging the trunk as the tree goes over, the cat’s face afterwards, two white paws climbing the tree with their claws out, the cat asleep in its basket, and a mug shot with both paws up](docs/pictures.jpg)
 
 You are a cat, alone at night with a Christmas tree. Stretch out a paw and push something, slowly, towards the edge. Or let go and
 whack it. Climb the tree, swat it in time with its own swing, and it goes. Noise wakes the people upstairs. When they come, be in your basket and look
@@ -36,13 +36,15 @@ Everything is worked out when the page opens. The only files are fonts, and the 
   fur grown on it (`fur.js`). A coat is a function of where you are on the cat (`coats.js`).
 - **The eyes** have a slit pupil behind a cornea that bends light, and the tree in them is the tree in the room. The skin, the fur and the
   eyeball share one rule for where the lids are (`lids.js`), so a slow blink closes all three.
+- **Your own paws** walk under you: one stays where it is while the other swings, in time with the steps you hear. They step round when
+  you turn, keep to the ledge and go round the glass (`gait.js`, `legs.js`).
 - **The tree** is a spring until you push it too far. Then it is a falling rod (`tree.js`). Its lamps light the room by a formula, and
   every bauble shows the room bent round it, cat included (`props.js`).
 - **Things that fall** follow a small physics of their own (`bodies.js`). Height, time and speed on the card are read from it.
 - **The sound**, from the purr to breaking glass, is oscillators and filtered noise (`audio.js`). The tune is the opening of the Dance of
   the Sugar Plum Fairy (P. I. Tchaikovsky, 1892).
 
-`cat.js`, `coats.js`, `lids.js`, `fur.js` and `sdf.js` are the cat and know nothing of the room.
+`cat.js`, `coats.js`, `lids.js`, `fur.js`, `legs.js`, `gait.js`, `pieces.js` and `sdf.js` are the cat and know nothing of the room.
 
 ## Make it yours
 

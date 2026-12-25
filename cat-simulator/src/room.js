@@ -21,6 +21,7 @@ export const SOLID = [
   ...Object.values(PERCHES).map(p => [p.x0, p.x1, p.y - p.thick, p.y, p.z0, p.z1]),
   [2.72, 3, 0, 2.7, -1.3, .3], [-3, -2.68, 0, .84, -.02, 1.92], [-2.95, -1.96, 0, .6, -.08, .12], [-2.95, -1.96, 0, .6, 1.78, 1.98]
 ]
+export const RUG = {x: .7, z: .05, w: 1.25, d: .875, h: .012} // half its width and depth
 export const ROOM = {x0: -3, x1: 3, z0: -2.6, z1: 2.6, h: 2.7}
 
 const WOOD = '#4a2c1a', DARK = '#2c1810', PAINT = '#31504a', TRIM = '#d8cdb8', BRASS = '#b98a3c'
@@ -117,11 +118,11 @@ export function createRoom(scene, {phone = false} = {}) {
   const soft = []; soft.push(at(rbox(.95, .26, 1.9, .05, 5), -2.47, .2, .95)); for (const s of [-1, 1]) { soft.push(at(rbox(.7, .17, .83, .06, 6), -2.32, .37, .95 + s * .425)); soft.push(at(rbox(.22, .5, .82, .09, 6), -2.76, .62, .95 + s * .425, 0, 0, .12)); soft.push(at(rbox(.96, .6, .17, .075, 6), -2.46, .32, .95 + s * .95)) } soft.push(at(rbox(.16, .8, 2, .06, 5), -2.9, .44, .95))
   const sofa = new T.Mesh(join(soft), velvet); sofa.castShadow = sofa.receiveShadow = true; group.add(sofa)
   // Rug: woven, with a border, and a fringe of wool.
-  const rug = new T.Mesh(rbox(2.5, .012, 1.75, .006, 1), lit(new T.MeshStandardMaterial({color: '#fff', roughness: 1}), {key: 'rug', colour: `vec2 q=(wp.xz-vec2(.7,.05)),a=abs(q),half2=vec2(1.25,.875);float e=min(half2.x-a.x,half2.y-a.y);vec3 red=vec3(.19,.034,.03),cream=vec3(.5,.4,.27),navy=vec3(.03,.045,.09);vec3 c=red;
+  const rug = new T.Mesh(rbox(RUG.w * 2, RUG.h, RUG.d * 2, .006, 1), lit(new T.MeshStandardMaterial({color: '#fff', roughness: 1}), {key: 'rug', colour: `vec2 q=(wp.xz-vec2(.7,.05)),a=abs(q),half2=vec2(1.25,.875);float e=min(half2.x-a.x,half2.y-a.y);vec3 red=vec3(.19,.034,.03),cream=vec3(.5,.4,.27),navy=vec3(.03,.045,.09);vec3 c=red;
     vec2 g=q/.25,f=fract(g)-.5;float dia=abs(f.x)+abs(f.y);c=mix(c,navy,step(dia,.4));c=mix(c,cream,step(abs(dia-.4),.035));c=mix(c,cream,step(dia,.12));
     if(e<.22){c=navy;float t=(a.x>1.03?q.y:q.x)/.11,z=abs(fract(t)-.5);c=mix(c,red,step(abs(e-.11),.075*(1.-1.2*z)));c=mix(c,cream,step(abs(e-.2),.008)+step(abs(e-.02),.01));}
     float wv=.55+.45*sin(q.x*900.)*sin(q.y*900.);diffuseColor.rgb=c*(.55+.5*vn(q*220.)+.25*fbm(q*5.))*mix(1.,wv,.25);`}))
-  rug.position.set(.7, .006, .05); rug.receiveShadow = true; group.add(rug)
+  rug.position.set(RUG.x, RUG.h / 2, RUG.z); rug.receiveShadow = true; group.add(rug)
   // The basket: wicker rings, and a cushion. This is where the innocent live.
   const wick = []; for (let k = 0; k < 9; k++) { const n = 64, pts = Array.from({length: n}, (_, i) => { const a = i / n * Math.PI * 2, rr = BASKET.r + .03 + k * .004 + .007 * Math.sin(a * 16 + k * Math.PI), front = 1 - .27 * Math.max(0, Math.cos(a - 3.7)) ** 3 * (k / 8); return V(Math.cos(a) * rr, (.015 + k * .019) * front, Math.sin(a) * rr) }); wick.push(paint(tube(pts, .0095, 190, 6, true), ['#7a4f26', '#8d6233', '#6b4320'][k % 3], .7)) }
   const basket = new T.Mesh(join(wick), plain()); basket.position.set(BASKET.x, 0, BASKET.z); basket.castShadow = basket.receiveShadow = true; group.add(basket)

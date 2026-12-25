@@ -68,6 +68,7 @@ There is no settings file. Each value stands where it is used. "Today" is the ex
 | --- | --- | --- | --- | --- |
 | Seconds in a round, and seconds from the alarm until somebody stands in the door | `src/game.js` | `createGame` | `ROUND = 75, ALARM = 9` | 40 to 180, 5 to 20 |
 | How fast the paw pushes, in metres a second | `src/game.js` | `pawStep` | `.03 + .055 * ss(.3, 2.2, w.creep)` | up to twice as much. The slowness is the joke |
+| How long a step is, in metres. The paws and the sound follow | `src/gait.js` | `STEP` | `STEP = .22` | .15 to .3 |
 | How hard a whack is | `src/game.js` | `whack` | `1.5 + Math.min(1, w.t) * .7` | 1 to 4 |
 | Noise of something heavy that breaks, and of a bauble. 100 wakes the house | `src/game.js` | `createGame` | `it.bauble ? 3.2 : 11 *` | half to double |
 | How far the tree can lean before it goes, in radians | `src/tree.js` | `createTree` | `LIMIT = .3` | .2 to .45 |

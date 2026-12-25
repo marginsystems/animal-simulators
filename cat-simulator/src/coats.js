@@ -3,19 +3,21 @@ import * as T from 'three'
 import {mix, noise3, ss} from './util.js'
 const C = h => new T.Color(h), abs = Math.abs
 export const COATS = {
-  orange: {name: 'Orange tabby', base: C('#c4844a'), dark: C('#7c3b12'), pale: C('#f3d9b4'), white: C('#f7ead6'), nose: '#c9776a', rim: '#2c130d', eye: ['#d9a93a', '#8a8a2a'], tabby: 1, bib: .75, ear: '#d29a86', swatch: ['#d58a42', '#8a3f12']},
+  orange: {name: 'Orange tabby', base: C('#c4844a'), dark: C('#7c3b12'), pale: C('#f3d9b4'), white: C('#f7ead6'), nose: '#cb8577', rim: '#2c130d', eye: ['#d9a93a', '#8a8a2a'], tabby: 1, bib: .75, ear: '#d29a86', swatch: ['#d58a42', '#8a3f12']},
   grey: {name: 'Grey tabby', base: C('#8a7d6b'), dark: C('#1f1a16'), pale: C('#d9cbb4'), white: C('#efe6d8'), nose: '#a5594a', rim: '#0e0a08', eye: ['#b9c94a', '#5c8a2a'], tabby: 1.25, bib: .45, ear: '#a98274', swatch: ['#94897a', '#2b2622']},
-  black: {name: 'Black', base: C('#1a1512'), dark: C('#0b0908'), pale: C('#241c17'), white: C('#1a1512'), nose: '#1c1614', rim: '#050404', eye: ['#f0b52a', '#c06a10'], tabby: .25, bib: 0, ear: '#3a2b27', swatch: ['#2a2320', '#0c0a09']},
-  tuxedo: {name: 'Tuxedo', base: C('#181412'), dark: C('#0a0808'), pale: C('#1c1714'), white: C('#f4eee2'), nose: '#c98479', rim: '#070505', eye: ['#cfd24a', '#6f9a2c'], tabby: 0, bib: 1, tux: 1, ear: '#5a423c', swatch: ['#17130f', '#f4eee2']},
+  black: {whisker: 0.3, name: 'Black', base: C('#1b1715'), dark: C('#100d0c'), pale: C('#352c27'), white: C('#2b2420'), nose: '#4a3a36', rim: '#050404', eye: ['#f0b52a', '#c06a10'], tabby: .25, bib: 0, ear: '#4a3833', swatch: ['#2a2320', '#0c0a09']},
+  tuxedo: {whisker: 0.8, name: 'Tuxedo', base: C('#181412'), dark: C('#0a0808'), pale: C('#1c1714'), white: C('#f4eee2'), nose: '#c98479', rim: '#070505', eye: ['#cfd24a', '#6f9a2c'], tabby: 0, bib: 1, tux: 1, ear: '#5a423c', swatch: ['#17130f', '#f4eee2']},
   calico: {name: 'Calico', base: C('#f3eadb'), dark: C('#17110e'), pale: C('#f6eee0'), white: C('#f6eee0'), nose: '#d58d82', rim: '#2a1712', eye: ['#d9bf3e', '#8f8a22'], tabby: 0, bib: 1, patch: 1, ear: '#d9a595', orange: C('#bd7a42'), swatch: ['#c9702a', '#17110e']},
-  tortie: {name: 'Tortoiseshell', base: C('#1c1410'), dark: C('#0d0908'), pale: C('#5a2f14'), white: C('#4a2814'), nose: '#4a2c26', rim: '#0a0605', eye: ['#e0a92e', '#a8701a'], tabby: 0, bib: 0, mottle: 1, ear: '#5a4038', orange: C('#92603a'), swatch: ['#a9581e', '#1c1410']},
-  siamese: {name: 'Siamese', base: C('#e6d6ba'), dark: C('#241712'), pale: C('#eee2ca'), white: C('#eadcc2'), nose: '#4a322b', rim: '#120b09', eye: ['#62b4ff', '#1f62e6'], tabby: 0, bib: 0, points: 1, ear: '#5a3f38', swatch: ['#e6d6ba', '#3a261d']},
+  tortie: {whisker: 0.45, name: 'Tortoiseshell', base: C('#1c1410'), dark: C('#0d0908'), pale: C('#5a2f14'), white: C('#4a2814'), nose: '#4a2c26', rim: '#0a0605', eye: ['#e0a92e', '#a8701a'], tabby: 0, bib: 0, mottle: 1, ear: '#5a4038', orange: C('#92603a'), swatch: ['#a9581e', '#1c1410']},
+  siamese: {whisker: 0.8, name: 'Siamese', base: C('#e6d6ba'), dark: C('#241712'), pale: C('#eee2ca'), white: C('#eadcc2'), nose: '#4a322b', rim: '#120b09', eye: ['#62b4ff', '#1f62e6'], tabby: 0, bib: 0, points: 1, ear: '#5a3f38', swatch: ['#e6d6ba', '#3a261d']},
   white: {name: 'White', base: C('#efe8db'), dark: C('#e2d8c6'), pale: C('#f5efe4'), white: C('#f7f2e8'), nose: '#dc9a90', rim: '#5a3a34', eye: ['#6fbcff', '#2a6fe6'], eye2: ['#e3a834', '#a8691a'], tabby: 0, bib: 1, ear: '#e2ab9e', swatch: ['#f4eee2', '#7cbcf4']}
 }
 // How far a place is from the line of the lips.
 // The line where the lips meet: down from the nose, then out to both sides and up at the ends.
-export const lips = X => -1.54 - .22 * ss(0, .55, X) + .27 * ss(.55, 1.4, X)
+export const lips = X => -1.48 - .46 * Math.sin(Math.min(1, X / .62) * Math.PI / 2) + .36 * Math.pow(Math.max(0, X - .62) / .8, 1.7)
 export const mouth = (x, y, z) => { const X = abs(x); if (z < 1.4 || y > -.9 || X > 1.45) return 9; return Math.min(Math.hypot(Math.max(0, Math.abs(y + 1.33) - .3), X), Math.abs(y - lips(X)) + .25 * ss(.8, 1.4, X)) }
+// The gaps between the toes, and how they run back over the paw: 1 in the middle of one, 0 beside it.
+export const gaps = (x, y, z) => { const X = abs(x), mid = ss(.16, .03, X) * ss(.45, 1.25, z), out = ss(.16, .03, abs(X - .77 - .04 * (z - .6))) * ss(.05, .85, z); return Math.max(mid, out) * ss(-.9, -.5, y) }
 const band = (x, w) => ss(w, w * .35, abs(x))
 // part: 0 head, 1 body, 2 tail, 3 ear, 4 leg (paws seen from inside). `long` runs along a tail or leg, 0 at the body.
 export function dyer(coat) {
@@ -26,7 +28,7 @@ export function dyer(coat) {
     if (part === 0) {
       const dn = Math.hypot(x, y + .69, z - 4.1), ex = X - 1.92, ey = y - .40, eye = Math.hypot(ex, ey * 1.1) / 1.13
       if (c.tabby) {
-        const top = ss(1.35, 2.2, y - .15 * (z < 0 ? z : 0)), back = z - 2.2
+        const over = ss(1.15, .3, abs(ex)) * ss(.6, 1.8, z), low = y - .15 * (z < 0 ? z : 0) - over * (.62 + wob * 1.1 + fine * .8), top = ss(1.35, 2.2 + .35 * over, low), back = z - 2.2 // over the eyes they fade out higher up, each at its own height
         // The M on the brow, running on over the crown as stripes.
         const w = .19 + .1 * ss(2, -2, z), sx = X + wob * .35 + fine * .22
         dark = Math.max(band(sx - .32 - .12 * ss(2.6, 1.6, y), w * 1.05), band(sx - 1.02 - .22 * ss(3, 1.4, y), w * 1.1), band(sx - 1.86 + .16 * back, w * 1.15), band(sx - 2.7 + .1 * back, w)) * top * ss(3.4, 2.6, z)
@@ -44,17 +46,17 @@ export function dyer(coat) {
       if (c.mottle) { const m = noise3(x * .9 + 40, y * .7 + 3, z * .7) * .5 + noise3(x * 3.4, y * 1.6 + 8, z * 1.6) * .35 + noise3(x * 9, y * 4, z * 4) * .2, o = ss(.50, .68, m + (x > 0 ? .05 : -.05) * ss(2.5, 0, Math.abs(y - 1)) + (rand - .5) * .22) * .85; a.copy(c.base).lerp(c.orange, o); b.copy(a).multiplyScalar(1.15); a.multiplyScalar(.5); return }
     } else if (part === 3) { dark = c.points ? 1 : c.tabby ? .35 + .4 * ss(.55, 1, l) : 0; pale = c.tabby * .3 * ss(.3, 0, l); if (c.patch || c.mottle) { a.copy(x > 0 ? c.dark : c.orange); b.copy(a); a.multiplyScalar(.6); return } }
     else {
-      if (c.tabby) { const u = part === 1 ? (y * .55 + z * .35 + Math.sin(X * .5) * 1.2 + wob * 1.6) / 2.3 : l * (part === 2 ? 7 : 6) + wob * .35; dark = ss(.3, .16, abs(u - Math.floor(u) - .5)) * Math.min(1, c.tabby) * (part === 1 ? ss(2.2, 4.4, X + Math.max(0, -z) * .7) : 1); if (part === 2) dark = Math.max(dark, ss(.86, .95, l)); if (part === 4) { const v = l * 6.6 + wob * .34 + fine * .2 + .05 * X * X; dark = ss(.25, .10, abs(v - Math.floor(v) - .5)) * ss(.74, .64, l) * (.5 + .4 * ss(.15, .75, rand + noise3(x * 2, y * 2, z * 1.2) * .5)) * mix(.25, 1, ss(-.7, .1, n.y + .1)); pale = ss(.6, .9, l) * .5 + ss(-.1, -.8, n.y) * .5 } }
+      if (c.tabby) { const u = part === 1 ? (y * .55 + z * .35 + Math.sin(X * .5) * 1.2 + wob * 1.6) / 2.3 : l * (part === 2 ? 7 : 6) + wob * .35; dark = ss(.3, .16, abs(u - Math.floor(u) - .5)) * Math.min(1, c.tabby) * (part === 1 ? ss(2.2, 4.4, X + Math.max(0, -z) * .7) : 1); if (part === 2) dark = Math.max(dark, ss(.86, .95, l)); if (part === 4) { const v = l * 9.4 + wob * .7 + fine * .25 + .16 * x + .07 * X * X; dark = ss(.30, .13, abs(v - Math.floor(v) - .5)) * ss(.79, .66, l) * (.50 + .45 * ss(.15, .75, rand + noise3(x * 2, y * 2, z * 1.2) * .5)) * (.45 + .55 * ss(.22, .44, noise3(x * .55 + 3, y * .55 + 7, Math.floor(v) * 1.7 + 5) + .12)) * mix(.5, 1, ss(-.6, .2, n.y)); pale = Math.max(ss(.42, .8, l) * .6, ss(.12, -.6, n.y + wob * .3) * .42) } }
       if (part === 1) { white = ss(3.6 + wob * 2, 2.2 + wob * 2, X * (y > 14 ? 1 : 1.2)) * ss(0, 3, z) * Math.min(1, c.bib * 1.1) * ss(4, 9, y) ; if (y < 5.5 + wob * 2 && z > 1) white = Math.max(white, c.bib >= .7 ? 1 : 0) }
-      if (part === 4) white = c.bib >= .9 ? ss(.70, .82, l + wob * .12) : c.bib >= .7 && c.tabby ? ss(.655, .715, l + wob * .07 + fine * .03) : 0
+      if (part === 4) white = c.tux ? ss(.685, .735, l + wob * .16 + fine * .09 + (rand - .5) * .08) : c.bib >= .9 ? ss(.47, .55, l + wob * .16 + fine * .06 + (rand - .5) * .12) : c.bib >= .7 && c.tabby ? .94 * ss(.64, .745, l + wob * .16 + fine * .09 + (rand - .5) * .12) : 0
       if (c.points) dark = part === 1 ? ss(7, 2, y + wob * 2) : part === 2 ? 1 : ss(.1, .7, l)
       if (c.patch) { const m = noise3(x * .16 + 7, y * .16 + l * 3, z * .16 + 1), q = noise3(x * .18 + 27, y * .18 + 9 + l * 4, z * .18), front = part === 1 ? ss(2, 4.5, X + Math.max(0, -z)) : part === 4 ? ss(.52, .40, l + wob * .3) : 1; a.copy(c.white).lerp(c.orange, ss(.52, .56, m) * front).lerp(c.dark, ss(.58, .62, q) * front); b.copy(a); a.multiplyScalar(.62); return }
       if (c.mottle) { const m = noise3(x * .45 + 40, y * .4 + l * 3, z * .3) * .5 + noise3(x * 2.4, y * 1.1 + 8, z * .8) * .35 + noise3(x * 6, y * 3, z * 2) * .2; a.copy(c.base).lerp(c.orange, ss(.54, .70, m + (rand - .5) * .22) * .85); b.copy(a).multiplyScalar(1.15); a.multiplyScalar(.5); return }
     }
     // Ticked hair: pale near the skin, dark at the tip. That is what makes a tabby look soft.
-    t.copy(c.base).lerp(c.pale, Math.min(1, pale)).lerp(c.dark, dark * .92); a.copy(t); b.copy(t); a.lerp(c.pale, .22 * (1 - dark)).multiplyScalar(.7); if (c.tabby && rand > .72) b.lerp(c.dark, .5); else if (c.tabby && rand < .22) b.lerp(c.pale, .45 * (1 - dark))
+    t.copy(c.base).lerp(c.pale, Math.min(1, pale)).lerp(c.dark, dark * .92); a.copy(t); b.copy(t); a.lerp(c.pale, .22 * (1 - dark)).multiplyScalar(.7); if (c.tabby && rand > .72) b.lerp(c.dark, part === 4 ? .28 : .5); else if (c.tabby && rand < .22) b.lerp(c.pale, (part === 4 ? .18 : .45) * (1 - dark))
     if (white > 0) { a.lerp(t.copy(c.white).multiplyScalar(.7), white); b.lerp(c.white, white) }
-    if (part === 4 && z > -.3) { const g = X / (1 + .03 * z), f = ss(.17, .03, Math.min(g, abs(g - .88))) * ss(.35, 1.05, z) * ss(-.5, 0, n.y + .3); a.multiplyScalar(1 - .72 * f); b.multiplyScalar(1 - .62 * f) } // the gaps between the toes
-    if (part === 0) { const h = Math.hypot(X - .26, y + .74, (z - 4.05) * .6); if (h < .34) { a.setRGB(.01, .006, .005); b.copy(a) } const m = ss(.02, .16, mouth(x, y, z)); if (m < 1) { a.multiplyScalar(.45 + .55 * m); b.multiplyScalar(.5 + .5 * m) } const pad = ss(.62, .3, Math.hypot(X - .95, (y + 1.32) * 1.3)) * ss(.52, .62, noise3(X * 5.2 + 3, y * 6.5, 4)); if (pad > 0) b.multiplyScalar(1 - .6 * pad) }
+    if (part === 4 && z > -1) { const f = gaps(x, y, z); a.multiplyScalar(1 - .72 * f); b.multiplyScalar(1 - .62 * f) }
+    if (part === 0) { const h = Math.hypot(X - .26, y + .74, (z - 4.05) * .6); if (h < .34) { const k = .30 + .70 * ss(.10, .34, h); a.multiplyScalar(k); b.multiplyScalar(k) } const m = ss(.02, .16, mouth(x, y, z)); if (m < 1) { a.multiplyScalar(.45 + .55 * m); b.multiplyScalar(.5 + .5 * m) } const pad = ss(.62, .3, Math.hypot(X - .95, (y + 1.32) * 1.3)) * ss(.52, .62, noise3(X * 5.2 + 3, y * 6.5, 4)); if (pad > 0) b.multiplyScalar(1 - .6 * pad) }
   }
 }

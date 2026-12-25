@@ -130,7 +130,9 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
       void main(){vec2 p=q*1.04;float d=length(p),w=max(fwidth(d),.02);
         // Towards the edge of the picture the barrel of the lens cuts the disc into a lemon.
         float cut=length(p+mid*.55);float in1=smoothstep(1.,1.-w*1.6,d)*smoothstep(1.32,1.32-w*2.,cut);float ring=.72+.5*smoothstep(.62,.97,d);
-        float near1=min(sharp.y+.01,far*.5),open=0.;ivec2 at=ivec2(gl_FragCoord.xy*2.);for(int i=0;i<5;i++){ivec2 o=i==0?ivec2(0):i==1?ivec2(2,0):i==2?ivec2(-2,0):i==3?ivec2(0,2):ivec2(0,-2);open+=smoothstep(near1,near1+.12,metres(texelFetch(depth,at+o,0).x));}open=min(1.,open*.27);gl_FragColor=vec4(vec3(1.,.5,.17)*lit*ring*in1*open,0.);}`}))
+        float near1=min(sharp.y+.01,far*.5),open=0.;ivec2 at=ivec2(gl_FragCoord.xy*2.);
+        // Fine hair in front of a lamp covers a pixel only partly: the disc keeps clear of a place unless most of it is open.
+        for(int i=0;i<9;i++)open+=smoothstep(near1,near1+.12,metres(texelFetch(depth,at+ivec2(i%3-1,i/3-1)*3,0).x));open=smoothstep(.3,.74,open/9.);gl_FragColor=vec4(vec3(1.,.5,.17)*lit*ring*in1*open,0.);}`}))
     discMesh.frustumCulled = false; discScene = new T.Scene(); discScene.add(discMesh)
   }
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2), mEnd), post = new T.Scene(), flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -150,7 +152,7 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
   }
   const fit = () => { if (stale) { stale = false; resize() } }
   resize(); addEventListener('resize', () => { stale = true })
-  function render({time, near, far, aperture = 1, speed = 0, fade = 0, exposure = 1, grey = 0, animal = null, mist = 1, corners = true}) {
+  function render({time, near, far, aperture = 1, speed = 0, fade = 0, exposure = 1, grey = 0, pieces = [], mist = 1, corners = true}) {
     fit()
     renderer.info.reset()
     common.time.value = time; common.sharp.value.set(near, far); common.aperture.value = aperture
@@ -161,7 +163,7 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
     b.mist.value = mist; b.shadowMap.value = sun.shadow.map.texture; b.shadowMatrix.value.copy(sun.shadow.matrix); b.eye.value.copy(camera.position); b.sunDir.value.copy(sun.position).sub(sun.target.position).normalize()
     b.inverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
     draw(mBeam, beams) }
-    steady.blend(draw, animal); held.value = steady.texture()
+    steady.blend(draw, pieces); held.value = steady.texture()
     if (sun?.shadow.map) { mSoft.uniforms.map.value = beams.texture; mSoft.uniforms.step.value.set(2 / W, 0); draw(mSoft, beams2)
     mSoft.uniforms.map.value = beams2.texture; mSoft.uniforms.step.value.set(0, 2 / H); draw(mSoft, beams) }
     draw(mPre, pre); draw(mBokeh, rough); mFill.uniforms.step.value.set(1 / rough.width, 1 / rough.height); draw(mFill, bokeh)
