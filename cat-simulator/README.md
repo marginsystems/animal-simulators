@@ -35,8 +35,10 @@ The animals, fur, furniture and sounds are built in code. Open the game with `?m
 - **The cat** is a few dozen smooth shapes melted into each other (`sdf.js`, `cat.js`), turned into a mesh, with over 300,000 strands of fur on desktop (`fur.js`). A coat is a function of where you are on the cat (`coats.js`).
 - **The eyes** have a slit pupil behind a cornea that bends light, and the tree in them is the tree in the room. The skin, the fur and the
   eyeball share one rule for where the lids are (`lids.js`), so a slow blink closes all three.
-- **Your own paws** walk under you: one stays where it is while the other swings, in time with the steps you hear. They step round when
-  you turn, keep to the ledge and go round the glass (`gait.js`, `legs.js`). The toes spread under load, with pads and curved claws that follow the wrist (`paws.js`).
+- **Your own paws** stay planted while the shoulders move over them. Short steps, pivots and stops share a distance clock with the
+  footfalls (`footfalls.js`, `gait.js`). The wrists fold on lift and the toes spread as they take weight (`legs.js`, `paws.js`).
+  Climbing paws hook over the same curved branches you see. Stop partway up and the free paw finds its nearest grip
+  (`climb.js`, `perch.js`). A swat pauses vertical motion until the cat can climb with both paws again.
 - **The tree** is a spring until you push it too far. Then it is a falling rod (`tree.js`). Its lamps light the room by a formula, and
   every bauble shows the room bent round it, cat included (`props.js`).
 - **Things that fall** follow a small physics of their own (`bodies.js`). Height, time and speed on the card are read from it.

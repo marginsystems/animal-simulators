@@ -4,6 +4,8 @@ import * as T from 'three'
 import {V, clamp, damp, lerp, ss} from './util.js'
 import {BASKET, DOOR, PERCHES, ROOM, RUG, SOLID} from './room.js'
 import {random} from './film.js'
+import {advanceStep} from './footfalls.js'
+import {climbRadius} from './climb.js'
 import {STEP, createGait, press} from './gait.js'
 
 export const EYE_UP = .25, ROUND = 75, ALARM = 9
@@ -12,13 +14,13 @@ export function createGame({tree, props, on}) {
   const g = {
     gait: createGait(),
     screen: 'menu', time: 0, real: 0, left: ROUND, score: 0, noise: 0, phase: 'night', alarm: 0, bill: [], slow: 1, watch: null, cards: null, bot: false, fell: null, ending: null, combo: 0,
-    p: V(.55, 0, 1.75), v: V(), yaw: .34, pitch: .1, mode: 'walk', h: 0, ang: 0, eye: V(), bob: 0, lean: 0, still: 0, inBasket: false, shake: 0, step: 0, perch: null, goal: null,
+    p: V(.55, 0, 1.75), v: V(), yaw: .34, pitch: .1, mode: 'walk', h: 0, ang: 0, eye: V(), lean: 0, still: 0, inBasket: false, shake: 0, step: 0, perch: null, goal: null,
     paw: {hold: false, t: 0, side: 1, target: null, at: V(), out: 0, swipe: 0, dir: V(), touching: false, creep: 0, rest: 0, bend: 0, roll: 0, open: 0, flat: 0}
   }
   const keys = {x: 0, y: 0}, look = V(), dir = V(), a = V(), b = V(), c = V()
   const facing = out => out.set(-Math.sin(g.yaw) * Math.cos(g.pitch), Math.sin(g.pitch), -Math.cos(g.yaw) * Math.cos(g.pitch))
   const groundAt = (x, z, y) => { let best = 0, on = null; for (const k in PERCHES) { const s = PERCHES[k]; if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && s.y <= y + .06 && s.y > best) { best = s.y; on = k } } return [best, on] }
-  const eyeAt = () => { if (g.mode === 'tree') { const R = clamp(.27 * (2.35 - g.h) / 1.4, .1, .3); a.set(Math.cos(g.ang) * R, g.h, Math.sin(g.ang) * R); tree.toWorld(a, g.eye) } else g.eye.set(g.p.x, g.p.y + EYE_UP - g.crouch * .06, g.p.z); facing(dir); g.eye.addScaledVector(dir, g.lean); g.eye.y += Math.sin(g.bob) * .006; return g.eye }
+  const eyeAt = () => { if (g.mode === 'tree') { const R = climbRadius(g.h); a.set(Math.cos(g.ang) * R, g.h, Math.sin(g.ang) * R); tree.toWorld(a, g.eye) } else g.eye.set(g.p.x, g.p.y + EYE_UP - g.crouch * .06, g.p.z); facing(dir); g.eye.addScaledVector(dir, g.lean); return g.eye }
   g.crouch = 0
   // Moves a paw to where it can be put down: on the ledge, this side of a wall, and beside what is standing there. Returns how thick the rug is under it.
   g.footing = q => {
@@ -57,7 +59,7 @@ export function createGame({tree, props, on}) {
   function drop(x, z) { const y = groundAt(x, z, g.p.y - .1)[0], top = g.p.y + .05, vy = Math.sqrt(2 * G * .05), time = vy / G + Math.sqrt(2 * (top - y) / G); g.v.set((x - g.p.x) / time, vy, (z - g.p.z) / time); g.mode = 'air'; g.air = {to: V(x, y, z), t: null, time, at: 0}; g.perch = null; on.sound('hop') }
   function land() {
     const {t} = g.air; if (t?.tree && !tree.state.gone) { g.mode = 'tree'; g.h = g.p.y + EYE_UP; g.ang = Math.atan2(g.p.z - tree.group.position.z, g.p.x - tree.group.position.x); const s = Math.hypot(g.v.x, g.v.z) || 1; tree.push(g.v.x / s * .62, g.v.z / s * .62, g.h); tree.shake(g.eye, .15); on.sound('rustle', 1.6); noise(3); g.v.set(0, 0, 0); return }
-    const [y, k] = groundAt(g.p.x, g.p.z, g.p.y + .1); g.p.y = y; g.perch = k; g.mode = 'walk'; g.crouch = 1; g.v.set(0, 0, 0); on.sound('pad', 2)
+    const [y, k] = groundAt(g.p.x, g.p.z, g.p.y + .1); g.p.y = y; g.perch = k; g.mode = 'walk'; g.step = STEP; g.crouch = 1; g.v.set(0, 0, 0); on.sound('pad', 2)
   }
 
   // --- the paw ---
@@ -145,8 +147,13 @@ export function createGame({tree, props, on}) {
     let x = keys.x, y = keys.y; if (g.ending || g.cut > 0 || g.ride) x = y = 0; const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len }
     g.pace = 0; g.crouch = damp(g.crouch, 0, 7, dt); g.lean = damp(g.lean, g.leanTo || 0, 5, dt); if (len > .1) g.still = 0; else g.still += dt
     if (g.mode === 'tree') {
-      const up = g.pitch > -.5 ? y : -y * .8; g.h = clamp(g.h + up * .62 * dt, .1, 1.98); g.ang += x * dt * 1.5 * (Math.cos(g.yaw + g.ang + Math.PI / 2) > 0 ? 1 : 1); g.p.copy(g.eye); g.p.y -= EYE_UP
-      if (Math.abs(y) + Math.abs(x) > .2) { g.bob += dt * 9; if ((g.step -= dt) < 0) { g.step = .34; on.sound('rustle', .5); tree.shake(g.eye, .05); noise(.25) } tree.push(Math.cos(g.ang) * dt * .16 * len, Math.sin(g.ang) * dt * .16 * len, g.h) }
+      // Keep one secure grip while the other paw is reaching or swatting.
+      if (g.paw.hold || g.paw.out > .1) y = 0
+      const up = g.pitch > -.5 ? y : -y * .8
+      g.h = clamp(g.h + up * .46 * dt, .1, 1.98)
+      g.ang += x * dt * 1.5
+      g.p.copy(g.eye); g.p.y -= EYE_UP
+      if (Math.abs(y) + Math.abs(x) > .2) { if ((g.step -= dt) < 0) { g.step = .34; on.sound('rustle', .5); tree.shake(g.eye, .05); noise(.25) } tree.push(Math.cos(g.ang) * dt * .16 * len, Math.sin(g.ang) * dt * .16 * len, g.h) }
       if (g.h < .16 && up < 0 || tree.state.resting) { g.mode = 'air'; g.riding = false; g.v.set(Math.cos(g.ang) * .7, .3, Math.sin(g.ang) * .7); g.air = {to: null, t: null, at: 0} } return
     }
     if (g.mode === 'air') {
@@ -158,7 +165,10 @@ export function createGame({tree, props, on}) {
     if (blocked(nx, g.p.z)) { nx = g.p.x; g.v.x = 0 } if (blocked(nx, nz)) { nz = g.p.z; g.v.z = 0 }
     if (g.perch) { // walk along the edge, not over it by accident: whoever keeps walking against it for a moment hops down
       const s = PERCHES[g.perch], ax = clamp(nx, s.x0 + .05, s.x1 - .05), az = clamp(nz, s.z0 + .05, s.z1 - .05), over = Math.hypot(ax - nx, az - nz) > 1e-4 && len > .5 && !g.paw.hold; g.edge = over ? (g.edge || 0) + dt : 0; if (g.edge > .38) { g.edge = 0; const l = Math.hypot(wx, wz) || 1; drop(clamp(ax + wx / l * .42, ROOM.x0 + .2, ROOM.x1 - .3), clamp(az + wz / l * .42, ROOM.z0 + .2, ROOM.z1 - .2)); return } nx = ax; nz = az }
-    const went = Math.hypot(nx - g.p.x, nz - g.p.z); g.p.x = nx; g.p.z = nz; g.pace = went / Math.max(1e-6, dt); if (went > .001) { if ((g.step -= went) < 0) { g.step = Math.max(0, g.step + STEP); g.leg = g.leg ? 0 : 1; on.sound('pad') } const beat = -6.283 * went / STEP; g.bob += beat + wrap(6.283 * Math.min(1, g.step / STEP) - g.bob - beat) * Math.min(1, went * 12) } // the head dips as a paw takes the weight
+    const dx = nx - g.p.x, dz = nz - g.p.z
+    g.pace = Math.hypot(dx, dz) / Math.max(1e-6, dt)
+    if (advanceStep(g, dx, dz)) on.sound('pad')
+    g.p.x = nx; g.p.z = nz
     g.inBasket = g.p.y < .1 && Math.hypot(g.p.x - BASKET.x, g.p.z - BASKET.z) < BASKET.r + .1
   }
   g.simulate = raw => {
@@ -185,7 +195,7 @@ export function createGame({tree, props, on}) {
   g.look = (dx, dy) => { g.yaw = wrap(g.yaw - dx); g.pitch = clamp(g.pitch - dy, -1.35, 1.35) }
   g.facing = facing; g.eyeAt = eyeAt; g.count = count; g.wake = wake; g.choose = choose
   g.reset = () => {
-    Object.assign(g, {hold: false, time: 0, left: ROUND, score: 0, total: 0, noise: 0, phase: 'night', alarm: 0, bill: [], slow: 1, watch: null, fell: null, ending: null, mode: 'walk', h: 0, yaw: .955, pitch: -.29, gait: createGait(), bob: 0, step: STEP, leg: 0, lean: 0, leanTo: 0, still: 0, shake: 0, perch: 'table', treeDown: false, cut: 0, wakeIn: 0, freeze: 0, aftermath: false, alert: 0, teeter: false, treeFall: null, watchTree: 0, ride: false, fizz: undefined, fizzed: false, riding: false, slaps: 0, jumped: false, kl: 0, kr: 0, ku: 0, kd: 0, crouch: 0, inBasket: false, plan: null, why: ''}); g.p.set(.53, PERCHES.table.y, .045); g.v.set(0, 0, 0); keys.x = keys.y = 0; Object.assign(g.paw, {hold: false, t: 0, target: null, out: 0, swipe: 0, creep: 0, lost: 0}); eyeAt(); g.paw.at.copy(g.eye).add(V(.05, -.14, -.1)); tree.reset(); props.reset()
+    Object.assign(g, {hold: false, time: 0, left: ROUND, score: 0, total: 0, noise: 0, phase: 'night', alarm: 0, bill: [], slow: 1, watch: null, fell: null, ending: null, mode: 'walk', h: 0, yaw: .955, pitch: -.29, gait: createGait(), step: STEP, leg: 0, lean: 0, leanTo: 0, still: 0, shake: 0, perch: 'table', treeDown: false, cut: 0, wakeIn: 0, freeze: 0, aftermath: false, alert: 0, teeter: false, treeFall: null, watchTree: 0, ride: false, fizz: undefined, fizzed: false, riding: false, slaps: 0, jumped: false, kl: 0, kr: 0, ku: 0, kd: 0, crouch: 0, inBasket: false, plan: null, why: ''}); g.p.set(.53, PERCHES.table.y, .045); g.v.set(0, 0, 0); keys.x = keys.y = 0; Object.assign(g.paw, {hold: false, t: 0, target: null, out: 0, swipe: 0, creep: 0, lost: 0}); eyeAt(); g.paw.at.copy(g.eye).add(V(.05, -.14, -.1)); tree.reset(); props.reset()
   }
   // --- the bot plays with the same buttons a person has ---
   function bot(dt) {

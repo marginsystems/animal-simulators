@@ -12,3 +12,18 @@ export function leg(p, from, to, {size = .0096, roll = 0, up = UP, most = 1.9, c
   p.scale.z = size * Math.min(most, Math.max(.5, p.position.distanceTo(from) / (17 * size))); p.userData.unsheathe(claws)
   if (p.children[0].castShadow !== casts) p.traverse(o => { if (o.isMesh) o.castShadow = casts })
 }
+
+// A bent wrist moves the palm away from the forearm's axis, so pointing
+// the forearm straight at the contact would tilt the toes through the floor.
+// Solve the offset along the leg's up vector using the same arc as wristed().
+export function soleBend(from, to, size, pitch = 0) {
+  const run = Math.hypot(to.x - from.x, to.z - from.z), drop = from.y - to.y
+  const base = Math.atan2(drop, run) + pitch
+  const ratio = size / Math.max(.055, Math.hypot(run, drop))
+  let bend = base
+  for (let n = 0; n < 5; n++) {
+    const raise = 5.4 * (1 - Math.cos(bend)) / (bend || 1) + 1.5 * Math.sin(bend)
+    bend = base + Math.asin(Math.max(-.8, Math.min(.8, raise * ratio)))
+  }
+  return Math.min(1.48, bend)
+}
