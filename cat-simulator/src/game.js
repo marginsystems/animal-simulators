@@ -32,7 +32,7 @@ export function createGame({tree, props, on}) {
     g.goal = best
   }
   function jump() {
-    if (g.screen !== 'play' || g.mode === 'air' || g.ending) return
+    if (g.screen !== 'play' || g.mode === 'air' || g.ending || g.ride) return // it holds on for dear life
     facing(dir); aim(); const t = g.goal; let to
     if (g.mode === 'tree') { tree.push(-dir.x * .75, -dir.z * .75, g.h); tree.shake(g.eye, .1); on.sound('rustle'); g.p.copy(g.eye); g.p.y -= EYE_UP; to = t && !t.tree ? t.at : V(clamp(g.p.x + dir.x * 1.3, -2.7, 2.6), 0, clamp(g.p.z + dir.z * 1.3, -2.3, 2.4)) }
     else to = t ? t.at : V(clamp(g.p.x - Math.sin(g.yaw) * .75, -2.8, 2.7), 0, clamp(g.p.z - Math.cos(g.yaw) * .75, -2.4, 2.4))
@@ -56,7 +56,7 @@ export function createGame({tree, props, on}) {
   }
   const home = s => c.set(s * .062, -.135, -.15)
   function hold(down) {
-    const w = g.paw; if (g.screen !== 'play' || g.ending) { w.hold = false; return }
+    const w = g.paw; if (g.screen !== 'play' || g.ending || g.ride) { w.hold = false; return }
     if (down) { if (w.hold || g.mode === 'air') return; w.hold = true; w.t = 0; w.creep = 0; w.target = choose(); if (w.target) { b.copy(w.target.body.p).sub(g.eye); w.side = b.x * Math.cos(g.yaw) - b.z * Math.sin(g.yaw) > 0 ? 1 : -1 } on.sound('reach'); return }
     if (!w.hold) return; w.hold = false; w.swipe = 1; whack()
   }
@@ -110,7 +110,7 @@ export function createGame({tree, props, on}) {
   g.treeHooks = {
     // Off the table to the side from which the player sees more of the fall.
     aside(a) { if (a <= .16 || a >= 1.16) return a; const o = tree.group.position, v = Math.atan2(g.p.z - o.z, g.p.x - o.x); return Math.abs(Math.sin(v - .16)) > Math.abs(Math.sin(v - 1.16)) ? .16 : 1.16 },
-    goes() { on.sound('creak'); on.treeGoes(); g.treeFall = {t0: g.time, from: tree.group.position.clone()}; if (g.screen === 'play') { g.watchTree = 1; if (g.mode === 'tree') { g.riding = true } } },
+    goes() { on.sound('creak'); on.treeGoes(); g.treeFall = {t0: g.time, from: tree.group.position.clone()}; if (g.screen === 'play') { g.watchTree = 1; if (g.mode === 'tree') { g.riding = g.ride = true; g.paw.hold = false; g.leanTo = 0 } } },
     hits(speed, rate) {
       on.sound('timber'); g.shake = 2.2; const first = !g.treeDown; g.treeDown = true; if (!first) return; let n = 0
       for (const it of props.baubles) if (!it.loose && !it.broken) { const low = it.body.p.y < .5; if (low && random() < .8 || random() < .45) { props.free(it); it.body.v.add(V((random() - .5) * 2.4, random() * 1.4, (random() - .5) * 2.4)); n++ } }
@@ -124,10 +124,12 @@ export function createGame({tree, props, on}) {
   }
   // --- the end ---
   function wake(why) { if (g.phase !== 'night') return; g.phase = 'awake'; g.alarm = ALARM; g.noise = 100; g.why = why; on.wake(why) }
+  // It has climbed out of the wreck: on its feet, on the floor, here.
+  g.put = (x, z, yaw) => { g.p.set(x, 0, z); g.v.set(0, 0, 0); g.air = null; g.perch = null; g.mode = 'walk'; g.h = 0; g.riding = false; g.yaw = yaw; g.pitch = -.12 }
   function finish(innocent) { g.ending = {innocent, t: 0}; g.paw.hold = false; if (innocent) { g.total = g.score * 2 } else g.total = g.score; on.finish(innocent) }
 
   function move(dt) {
-    let x = keys.x, y = keys.y; if (g.ending || g.cut > 0) x = y = 0; const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len }
+    let x = keys.x, y = keys.y; if (g.ending || g.cut > 0 || g.ride) x = y = 0; const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len }
     g.crouch = damp(g.crouch, 0, 7, dt); g.lean = damp(g.lean, g.leanTo || 0, 5, dt); if (len > .1) g.still = 0; else g.still += dt
     if (g.mode === 'tree') {
       const up = g.pitch > -.5 ? y : -y * .8; g.h = clamp(g.h + up * .62 * dt, .1, 1.98); g.ang += x * dt * 1.5 * (Math.cos(g.yaw + g.ang + Math.PI / 2) > 0 ? 1 : 1); g.p.copy(g.eye); g.p.y -= EYE_UP
@@ -151,10 +153,10 @@ export function createGame({tree, props, on}) {
     if (g.screen === 'play') {
       if (g.bot) bot(dt); eyeAt(); move(dt); eyeAt(); aim(); pawStep(dt)
       if (g.phase === 'night') { if ((g.left -= dt) <= 0) { g.left = 0; wake('time') } g.noise = Math.max(0, g.noise - dt * .75); if (g.noise >= 99.5) wake('noise') }
-      else if (!g.ending) { const was = Math.ceil(g.alarm * 1.6); g.alarm -= dt; if (g.alarm < ALARM - 1.6 && Math.ceil(g.alarm * 1.6) !== was) on.sound('step', lerp(1.1, .35, g.alarm / ALARM)); if (g.alarm <= 0) finish(g.inBasket && g.still > .35); else if (g.inBasket && g.still > 1.6 && g.alarm < ALARM - 2.5) finish(true) }
+      else if (!g.ending) { if (!(g.watchTree > 0) && !(g.cut > 0)) { const was = Math.ceil(g.alarm * 1.6); g.alarm -= dt; if (g.alarm < ALARM - 1.6 && Math.ceil(g.alarm * 1.6) !== was) on.sound('step', lerp(1.1, .35, g.alarm / ALARM)); if (g.alarm <= 0) finish(g.inBasket && g.still > .35); else if (g.inBasket && g.still > 1.6 && g.alarm < ALARM - 2.5) finish(true) } }
       else if ((g.ending.t += raw) > (g.ending.innocent ? 4.2 : 3.6) && g.screen === 'play') { g.screen = 'over'; on.over() }
       if (g.watch && (g.fell || g.watch.broken) || g.watch && !g.fell && g.watchAge > 5) { if ((g.watchHold = (g.watchHold ?? .9) - raw) < 0) { g.watch = null; g.fell = null } } if (g.watch) g.watchAge = (g.watchAge || 0) + raw
-      if (g.watchTree > 0 && g.treeDown) { g.watchTree -= raw * .52; if (g.watchTree <= 0 && g.aftermath) { g.aftermath = false; g.cut = 2.1 } }
+      if (g.watchTree > 0 && g.treeDown) { g.watchTree -= raw * .52; if (g.watchTree <= 0 && g.aftermath) { g.aftermath = false; g.ride = false; g.cut = 2.1 } }
       // The wreck, then the face of whoever did it, then the bill, then the people.
       if (g.cut > 0 && (g.cut -= raw) <= 0) { g.wakeIn = 1.3; on.bill() } if (g.wakeIn > 0 && (g.wakeIn -= raw) <= 0) noise(100)
       // Worth watching: something dear has left its ledge and is on the way down.
@@ -170,7 +172,7 @@ export function createGame({tree, props, on}) {
   g.look = (dx, dy) => { g.yaw = wrap(g.yaw - dx); g.pitch = clamp(g.pitch - dy, -1.35, 1.35) }
   g.facing = facing; g.eyeAt = eyeAt; g.count = count; g.wake = wake; g.choose = choose
   g.reset = () => {
-    Object.assign(g, {hold: false, time: 0, left: ROUND, score: 0, total: 0, noise: 0, phase: 'night', alarm: 0, bill: [], slow: 1, watch: null, fell: null, ending: null, mode: 'walk', h: 0, yaw: .955, pitch: -.29, bob: 0, lean: 0, leanTo: 0, still: 0, shake: 0, perch: 'table', treeDown: false, cut: 0, wakeIn: 0, freeze: 0, aftermath: false, alert: 0, teeter: false, treeFall: null, watchTree: 0, fizz: undefined, fizzed: false, riding: false, slaps: 0, jumped: false, kl: 0, kr: 0, ku: 0, kd: 0, crouch: 0, inBasket: false, plan: null, why: ''}); g.p.set(.53, PERCHES.table.y, .045); g.v.set(0, 0, 0); keys.x = keys.y = 0; Object.assign(g.paw, {hold: false, t: 0, target: null, out: 0, swipe: 0, creep: 0, lost: 0}); eyeAt(); g.paw.at.copy(g.eye).add(V(.05, -.14, -.1)); tree.reset(); props.reset()
+    Object.assign(g, {hold: false, time: 0, left: ROUND, score: 0, total: 0, noise: 0, phase: 'night', alarm: 0, bill: [], slow: 1, watch: null, fell: null, ending: null, mode: 'walk', h: 0, yaw: .955, pitch: -.29, bob: 0, lean: 0, leanTo: 0, still: 0, shake: 0, perch: 'table', treeDown: false, cut: 0, wakeIn: 0, freeze: 0, aftermath: false, alert: 0, teeter: false, treeFall: null, watchTree: 0, ride: false, fizz: undefined, fizzed: false, riding: false, slaps: 0, jumped: false, kl: 0, kr: 0, ku: 0, kd: 0, crouch: 0, inBasket: false, plan: null, why: ''}); g.p.set(.53, PERCHES.table.y, .045); g.v.set(0, 0, 0); keys.x = keys.y = 0; Object.assign(g.paw, {hold: false, t: 0, target: null, out: 0, swipe: 0, creep: 0, lost: 0}); eyeAt(); g.paw.at.copy(g.eye).add(V(.05, -.14, -.1)); tree.reset(); props.reset()
   }
   // --- the bot plays with the same buttons a person has ---
   function bot(dt) {

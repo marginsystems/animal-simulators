@@ -6,6 +6,12 @@ import {noiseGLSL} from './util.js'
 import {Body} from './bodies.js'
 import {PERCHES} from './room.js'
 
+// Gold leaf with glitter: every grain has a tilt of its own and flashes when it faces the eye, as bright as the light around it allows.
+const STAR = {key: 'star', gloss: 'roughnessFactor=.26+.22*vn(lp.xy*900.);', final: `{
+  vec2 at=lp.xy*mat2(.8,.6,-.6,.8)*820.,cell=floor(at)+(lp.z>0.?31.:77.),off=(vec2(h21(cell+3.),h21(cell+5.))-.5)*.5;vec3 tilt=vec3(h21(cell),h21(cell+7.1),h21(cell+13.7))-.5,eye=normalize(vViewPosition);
+  float grain=smoothstep(.46,.34,length(fract(at)-.5-off))*smoothstep(1.5,.6,max(fwidth(at.x),fwidth(at.y)));
+  float flash=pow(max(0.,dot(normalize(normal+tilt*.95),eye)),70.),lightHere=dot(bounce(wp,inverseTransformDirection(normal,viewMatrix)),vec3(.33));
+  outgoingLight+=vec3(1.,.74,.36)*grain*(flash+.05)*min(3.,lightHere*4.+dot(reflectedLight.directDiffuse,vec3(2.)));}`}
 const P = paint, glassy = () => new T.MeshPhysicalMaterial({color: '#eef6f6', roughness: .04, metalness: 0, transparent: true, opacity: .2, clearcoat: 1, side: T.DoubleSide, depthWrite: true})
 const can = (r, h, top) => ({kind: 'can', r, h, top}), box = (w, h, d) => ({kind: 'box', w, h, d})
 // Everything is built round its middle.
@@ -66,9 +72,13 @@ export function createProps(scene, tree, {phone = false} = {}) {
   ball.geometry.setAttribute('tone', new T.InstancedBufferAttribute(toneA, 4)); ball.castShadow = true; ball.frustumCulled = false; group.add(ball)
   const cap = new T.InstancedMesh(join([P(at(new T.CylinderGeometry(.21, .23, .26, 14), 0, 1.06, 0), '#c79a48', .3, 1), P(at(new T.TorusGeometry(.12, .025, 6, 14), 0, 1.28, 0), '#c79a48', .3, 1)]), solidM, N); cap.frustumCulled = false; group.add(cap)
   // The star at the very top.
-  const starG = (() => { const s = new T.Shape(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + Math.PI / 2, q = i % 2 ? .038 : .092; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q) } const g = new T.ExtrudeGeometry(s, {depth: .001, bevelEnabled: true, bevelThickness: .016, bevelSize: 0, bevelOffset: 0, bevelSegments: 1}); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const l = Math.hypot(p.getX(i), p.getY(i)); p.setZ(i, Math.sign(p.getZ(i) - .0005) * mix(.021, .002, clamp(l / .092, 0, 1))) } const n = g; n.computeVertexNormals(); n.deleteAttribute('uv'); return n })()
+  const starG = (() => { // ten facets on each side, rising to the middle, like one cut from sheet metal
+    const edge = i => { const a = i * Math.PI / 5 + Math.PI / 2, q = i % 2 ? .040 : .094; return [Math.cos(a) * q, Math.sin(a) * q] }, p = []
+    for (const s of [1, -1]) for (let i = 0; i < 10; i++) { const a = edge(s > 0 ? i : i + 1), b = edge(s > 0 ? i + 1 : i); p.push(0, 0, s * .027, ...a, s * .0016, ...b, s * .0016) }
+    for (let i = 0; i < 10; i++) { const a = edge(i), b = edge(i + 1); p.push(...a, .0016, ...a, -.0016, ...b, -.0016, ...a, .0016, ...b, -.0016, ...b, .0016) }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g })()
   const star = {id: 'star', star: true, name: 'The star', price: 150, why: 'It was on the top', body: new Body(box(.15, .16, .04), .25), object: new T.Group(), on: 'tree', reach: .09, hook: V(0, 2.2, 0), breaks: null, ring: 1, bang: 1.2, hang: true}
-  { const m = new T.Mesh(P(starG, '#e6bb58', .2, 1), plain({emissive: '#ff9a2e', emissiveIntensity: .55}, {key: 'star'})); m.castShadow = true; star.object.add(m); const glowM = new T.Mesh(at(new T.CylinderGeometry(.012, .02, .07, 12), 0, -.095, 0), solidM); P(glowM.geometry, '#c79a48', .3, 1); glowM.geometry = P(at(new T.CylinderGeometry(.012, .02, .07, 12), 0, -.095, 0), '#c79a48', .3, 1); star.object.add(glowM); group.add(star.object) }
+  { const m = new T.Mesh(P(starG, '#f0b840', .34, .8), plain({emissive: '#ff9a2e', emissiveIntensity: .13}, STAR)); m.castShadow = true; star.object.add(m); const glowM = new T.Mesh(at(new T.CylinderGeometry(.012, .02, .07, 12), 0, -.095, 0), solidM); P(glowM.geometry, '#c79a48', .3, 1); glowM.geometry = P(at(new T.CylinderGeometry(.012, .02, .07, 12), 0, -.095, 0), '#c79a48', .3, 1); star.object.add(glowM); group.add(star.object) }
   list.push(star)
   // --- what is left: shards, glitter, puddles ---
   const S = phone ? 260 : 520, shardG = (() => { const p = [], ix = [], M = 4; for (let j = 0; j <= M; j++) for (let i = 0; i <= j; i++) { const a = i / Math.max(1, j) - .5, y = j / M; p.push(a * y * 1.1, -(a * a * y * y + (y - .5) ** 2) * .9, y - .6) } let o = 0; for (let j = 0; j < M; j++) { for (let i = 0; i <= j; i++) { const a = o + i, b = o + j + 1 + i; ix.push(a, b, b + 1); if (i < j) ix.push(a, b + 1, a + 1) } o += j + 1 } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g })()

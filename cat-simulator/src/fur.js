@@ -16,26 +16,29 @@ export const screen = {value: new T.Vector2(1280, 720)}, castSize = {value: new 
 export const turn = {value: 0}
 export const breeze = {value: new T.Vector3()}
 // A wrist that bends and toes that spread, for the paws. Shared with the skin under the fur.
-export const wrist = {bend: {value: 0}, splay: {value: 0}, sag: {value: 0}}
+export const wrist = {tuck: {value: 0}, bend: {value: 0}, splay: {value: 0}, sag: {value: 0}}
 export const wristGLSL = `uniform float bend,splay,sag;
 // sag is the elbow: the middle of the leg hangs lower than its ends.
 float elbow(float z){float d=(z+10.)/4.;return sag*exp(-d*d);}
 vec3 wristed(vec3 p){p.y-=elbow(p.z);float k=smoothstep(-6.5,-2.2,p.z),a=bend*k;vec2 q=vec2(p.z+4.2,p.y);p.x*=1.+splay*smoothstep(-.6,2.,p.z);float c=cos(a),s=sin(a);return vec3(p.x,q.x*s+q.y*c,q.x*c-q.y*s-4.2);}
 vec3 wristTurn(vec3 n,float z){n=normalize(vec3(n.x,n.y,n.z-n.y*elbow(z)*(z+10.)*-.125));float a=bend*smoothstep(-6.5,-2.2,z),c=cos(a),s=sin(a);return vec3(n.x,n.z*s+n.y*c,n.z*c-n.y*s);}`
+// A cat that hugs a tree with its arms has no front feet under it as well: the sitting body draws them, and its heels, into the belly.
+export const tuckGLSL = `uniform float tuck;
+vec3 tucked(vec3 p){float x=abs(p.x),k=max(smoothstep(12.5,7.5,p.y)*smoothstep(-1.5,2.,p.z)*smoothstep(5.4,4.6,x),smoothstep(4.6,2.6,p.y)*smoothstep(-2.,0.,p.z));return mix(p,vec3(p.x*.6,9.,-3.),k*tuck);}`
 const vertex = (shadow, face, paw) => `
 attribute vec3 root,normalDir,lean,tintA,tintB;attribute vec3 shape;
 uniform vec2 screen;uniform vec3 breeze;uniform float puff;
 varying vec3 vA,vB,vT,vN,vW;varying float vt,vRand,vCover;
 #include <common>
 ${shadow ? '' : '#include <shadowmap_pars_vertex>'}
-${face ? lidGLSL : ''}${paw ? wristGLSL : ''}
+${face ? lidGLSL : ''}${paw === 'legs' ? tuckGLSL : paw ? wristGLSL : ''}
 void main(){
   float t=position.y,len=shape.x;
   ${face ? `float lid=lidAt(root),shut0=1.-open*(root.x>0.?1.-wink:1.);if(lid<.03+.05*shut0*shut0){gl_Position=vec4(2.,2.,2.,1.);return;}len*=mix(.35,1.,smoothstep(.05,.45,lid));{vec3 e=root-vec3(sign(root.x)*1.9,.44,1.42);len*=1.+1.3*shut0*smoothstep(1.75,1.35,length(e))*smoothstep(.12,.4,lid);}` : ''}
   vec3 seat=root,up=normalDir,comb=lean;${face ? 'float sink=lidSink(root);seat.z-=sink;up=normalize(mix(normalDir,vec3(0.,0.,1.),min(.6,sink*1.6)));{vec3 e=root-vec3(sign(root.x)*1.9,.44,1.42);float o=1.-open*(root.x>0.?1.-wink:1.),down=o*o*smoothstep(2.15,1.6,length(e))*smoothstep(.35,.9,e.y)*step(0.,e.z);comb=mix(comb,vec3(comb.x*.4,-1.1*length(comb),.25),down);len*=1.-.1*down;}' : ''}
   vec3 dir=normalize(up*(.75+puff)+comb),tip=normalize(up*(.16+puff)+comb*1.35+breeze*(.4+shape.z));
   vec3 c=seat+len*(dir*t+(tip-dir)*t*t*.5),tangent=normalize(dir+(tip-dir)*t);
-  vec3 nd=up;${paw ? 'c=wristed(c);tangent=wristTurn(tangent,root.z);nd=wristTurn(nd,root.z);' : ''}
+  vec3 nd=up;${paw === 'legs' ? 'c+=tucked(root)-root;' : paw ? 'c=wristed(c);tangent=wristTurn(tangent,root.z);nd=wristTurn(nd,root.z);' : ''}
   vec4 world=modelMatrix*vec4(c,1.);vec3 tw=normalize(mat3(modelMatrix)*tangent);
   vec3 eye=${shadow ? 'vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])' : 'normalize(cameraPosition-world.xyz)'};
   vec3 side=normalize(cross(tw,eye)+1e-6);float scale=length(modelMatrix[0].xyz),w=shape.y*scale*pow(max(1.-t,0.),.7);vCover=1.;

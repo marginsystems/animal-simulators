@@ -4,8 +4,8 @@ import * as T from 'three'
 import {V, at, clamp, dice, join, lathe, mix, paint, ss, tube} from './util.js'
 import {bounceGLSL, field, focus, lit, plain} from './light.js'
 
-export const HIGH = 2.12, FOOT = .3 // of the green part
-const spread = y => .86 * Math.pow(clamp((HIGH - y) / (HIGH - FOOT), 0, 1), .82) + .03
+export const HIGH = 2.12, FOOT = .3, REST = 1.38 // of the green part, and how far it leans when it lies
+export const spread = y => .86 * Math.pow(clamp((HIGH - y) / (HIGH - FOOT), 0, 1), .82) + .03
 
 export function createTree(scene, place, {phone = false} = {}) {
   const group = new T.Group(), r = dice(11); group.position.set(place.x, 0, place.z); scene.add(group)
@@ -117,7 +117,6 @@ export function createTree(scene, place, {phone = false} = {}) {
     // Where the tree was a moment ago: a lamp that moves fast is drawn as the streak in between.
     trail.push(group.matrixWorld.clone()); if (trail.length > 4) trail.shift(); before.value.copy(gone ? trail[0] : group.matrixWorld)
   }
-  const REST = 1.38
   function pose() { const t = Math.hypot(lean.x, lean.z); if (t > 1e-6) rot.setFromAxisAngle(axis.set(lean.z / t, 0, -lean.x / t), t); else rot.identity(); group.quaternion.copy(rot); group.updateMatrixWorld(true); world.copy(group.matrixWorld) }
   // The lamps as three soft lights that lean with it.
   function shine() { const P = power.value, list = [[.55, 2.1], [1.05, 1.9], [1.6, 1.2]]; list.forEach(([y, w], i) => { const v = field.glow.value[i], p = axis.set(0, y, 0).applyMatrix4(group.matrixWorld); v.set(p.x, Math.max(.12, p.y), p.z, w * P) }) }
