@@ -19,7 +19,7 @@ export function createMug(scene, cat) {
   const box = new T.Mesh(join([paint(rbox(.34, .27, .24, .006), '#1f4a3a', .4), paint(rbox(.343, .273, .034, .004), '#d8b35c', .3), paint(rbox(.034, .273, .243, .004), '#d8b35c', .3)]), plain()); box.position.set(.045, .135, -.17); box.castShadow = box.receiveShadow = true; box.visible = false; group.add(box)
   function write({bill, total, innocent, coat, number, treeDown}) {
     const c = pc; c.textBaseline = 'alphabetic'; c.fillStyle = '#17181a'; c.fillRect(0, 0, 1024, 600); c.strokeStyle = '#e9e2d2'; c.lineWidth = 6; c.strokeRect(20, 20, 984, 560); c.fillStyle = '#f2ecdd'
-    c.textAlign = 'center'; c.font = '700 42px Barlow'; c.fillText(coat + ', No. ' + number, 512, 80); c.textAlign = 'right'; c.fillRect(52, 100, 920, 3)
+    c.textAlign = 'center'; c.font = '700 42px Barlow'; c.fillText(innocent ? coat : coat + ', No. ' + number, 512, 80); c.textAlign = 'right'; c.fillRect(52, 100, 920, 3)
     const top = bill.slice().sort((a, b) => b.price - a.price), list = []; if (treeDown) list.push(top.splice(top.findIndex(b => b.name === 'The tree'), 1)[0]); list.push(...top); const show = list.slice(0, 2), rest = list.length - show.length
     c.font = '700 62px Barlow'; let y = 176; const line = (l, rr) => { c.textAlign = 'left'; let s = l; while (c.measureText(s).width > 660) s = s.slice(0, -2); c.fillText(s === l ? l : s + '…', 52, y); c.textAlign = 'right'; c.fillText(rr, 972, y); y += 74 }
     if (!show.length) line('Loitering near a tree', '$0'); show.forEach(b => line(b.name, money(b.price))); if (rest > 0) line(`and ${rest} more thing${rest > 1 ? 's' : ''}`, money(list.slice(2).reduce((s, b) => s + b.price, 0)))
