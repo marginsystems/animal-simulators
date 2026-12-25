@@ -63,7 +63,7 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
       else{
         // Mostly you look straight through it. What shows is a mirror that waves a little: the dark tank, the lamp, and the
         // lights of the tree as sharp glints, strongest where you look at it from half aside.
-        vec3 N=normalize((f>0.?vNw:-vNw)+.16*(vec3(vn(vec3(vS*6.,vSeed*9.,vSide)),vn(vec3(vS*7.,vSeed*5.,3.+vSide)),grain)-.5)),R=reflect(-V,N);float aside=exp(-pow((abs(f)-.62)/.30,2.)),lamp=smoothstep(.30,.72,R.y)*smoothstep(.25,.7,vn(vec3(vWorldP.xy*2.6,vSeed*7.)));
+        vec3 N=normalize((f>0.?vNw:-vNw)+.16*(vec3(vn(vec3(vS*6.,vSeed*9.,vSide)),vn(vec3(vS*7.,vSeed*5.,3.+vSide)),grain)-.5)),R=reflect(-V,N);float aside=exp(-(abs(f)-.62)*(abs(f)-.62)/.09),lamp=smoothstep(.30,.72,R.y)*smoothstep(.25,.7,vn(vec3(vWorldP.xy*2.6,vSeed*7.)));
         vec3 dots=cells(vec2(atan(R.x,R.z),R.y)*vec2(9.,11.));float glint=smoothstep(.17,.10,dots.x)*step(.42,dots.z)*smoothstep(-.35,.1,R.z);vec3 bulb=mix(vec3(1.,.62,.25),mix(vec3(1.,.16,.08),vec3(.25,.75,1.),step(.86,dots.z)),step(.70,dots.z));
         float close=exp(-vS*3.2),hackle=mix(1.,vn(vec3(vS*150.+vSide*(5.+5.*vn(vec3(vS*4.,1.,vSeed*7.))),vSide*1.6,vSeed*5.)),close*(.35+.65*vSide)),rib=smoothstep(.80,.98,.5+.5*sin(vS*70.+pow(abs(vSide-.5),2.)*14.+vSeed*20.))*close;
         c=vec3(.66,.88,.92)*(.05+.85*lamp*aside)*hackle+bulb*glint*(.35+1.1*aside)+vec3(.5,.65,.66)*rib*.22;a=(.10+.16*(1.-lamp)*aside+.34*lamp*aside)*(.7+.3*hackle)+.5*glint*aside+.10*rib;

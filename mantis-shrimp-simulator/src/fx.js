@@ -11,7 +11,7 @@ function cloud(cap, extra, vertex, fragment, options = {}) {
 }
 export function createFx({coarse = false} = {}) {
   const group = new T.Group(), CAP = coarse ? 160 : 300, list = []
-  const bub = cloud(CAP, {}, '', `float r2=dot(p,p);if(r2>1.)discard;float z=sqrt(1.-r2);vec3 n=vec3(p,z);float rim=pow(max(0.,1.-z),2.2);vec3 c=vec3(.55,.95,1.)*rim*.9+vec3(1.6,1.9,1.8)*(smoothstep(.16,.08,length(p-vec2(-.25,.55)))+.35*smoothstep(.2,.1,length(p-vec2(.35,-.5))))+vec3(1.,.5,.2)*.25*smoothstep(.5,1.,-p.y)*rim;float a=clamp(rim*.8+.05+dot(c,vec3(.2)),0.,1.);gl_FragColor=vec4(dimmed(c,vWorldP),a);`); bub.mesh.renderOrder = 8; group.add(bub.mesh)
+  const bub = cloud(CAP, {}, '', `float r2=dot(p,p);if(r2>1.)discard;float z=sqrt(max(0.,1.-r2));vec3 n=vec3(p,z);float rim=pow(max(0.,1.-z),2.2);vec3 c=vec3(.55,.95,1.)*rim*.9+vec3(1.6,1.9,1.8)*(smoothstep(.16,.08,length(p-vec2(-.25,.55)))+.35*smoothstep(.2,.1,length(p-vec2(.35,-.5))))+vec3(1.,.5,.2)*.25*smoothstep(.5,1.,-p.y)*rim;float a=clamp(rim*.8+.05+dot(c,vec3(.2)),0.,1.);gl_FragColor=vec4(dimmed(c,vWorldP),a);`); bub.mesh.renderOrder = 8; group.add(bub.mesh)
   const add = (x, y, z, r, vx = 0, vy = 0, vz = 0) => { if (list.length < CAP) list.push({x, y, z, r, vx, vy, vz, s: random() * 9, t: 0}) }
   // specks that hang in the light
   const M = coarse ? 140 : 320, motes = cloud(M, {}, `c=at.xyz+vec3(sin(time*.11+at.w*9.)*.3,mod(time*.012*(1.+at.w)+at.y,3.4)-at.y,cos(time*.09+at.w*7.)*.3);s=.0035+.006*more.x;`, `float r=length(p);if(r>1.)discard;gl_FragColor=vec4(vec3(.7,.9,.85)*(.25+1.4*causticAt(vWorldP))*exp(-through(vWorldP)*.25),smoothstep(1.,.2,r)*.42);`, {blending: T.AdditiveBlending})

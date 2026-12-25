@@ -35,7 +35,7 @@ export async function createTank({coarse = false} = {}) {
   // ---- live rock
   const stone = soak(new T.MeshPhysicalMaterial({color: '#fff', roughness: .8, specularIntensity: .6}), {
     color: `float a=fbm(vWorldP*2.3),b=fbm(vWorldP*5.7+3.),c=vn(vWorldP*31.);vec3 k=mix(vec3(.20,.13,.09),vec3(.42,.31,.21),b);k=mix(k,vec3(.42,.07,.24),smoothstep(.50,.62,a));k=mix(k,vec3(.55,.20,.40),smoothstep(.57,.7,b)*smoothstep(.45,.6,a));
-    k=mix(k,vec3(.10,.20,.03),smoothstep(.56,.66,fbm(vWorldP*3.1+11.))*smoothstep(-.1,.7,normalize(cross(dFdx(vWorldP),dFdy(vWorldP))).y));k*=.55+.75*c;vec3 pr=cells(vWorldP.xy*13.+vWorldP.z*7.);float hole=smoothstep(.25,.1,pr.x);k*=1.-.6*hole;diffuseColor.rgb=k;float bump=c*.016+b*.05-hole*.03;`,
+    k=mix(k,vec3(.10,.20,.03),smoothstep(.56,.66,fbm(vWorldP*3.1+11.))*smoothstep(-.1,.7,(vec4(normalize(vNormal),0.)*viewMatrix).y));k*=.55+.75*c;float near=smoothstep(.016,.004,length(fwidth(vWorldP))),dot1=smoothstep(.50,.80,vn(vWorldP*66.))*near;k*=1.-.10*near+.55*dot1;float hole=smoothstep(.70,.86,vn(vWorldP*19.+7.));k*=1.-.6*hole;diffuseColor.rgb=k;float bump=c*.016+b*.05-hole*.018+dot1*.0032;`,
     normal: 'normal=bumped(normal,-vViewPosition,bump,1.);'})
   const rocks = []
   for (const [x, y, z, sx, sy, sz, r] of [[-2.7, .35, -1.0, 1.05, 1.15, .85, 1], [-1.75, .10, -1.45, .8, .55, .5, 5], [-3.0, .1, .35, .55, .5, .5, 8], [2.55, .25, -1.25, 1.1, .95, .75, 12], [3.1, .85, -1.35, .65, 1.1, .6, 17], [1.55, .05, -1.6, .5, .38, .4, 21], [.35, .02, -1.65, .42, .26, .3, 29]]) {

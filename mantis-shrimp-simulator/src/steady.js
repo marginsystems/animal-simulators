@@ -7,7 +7,7 @@ export const PARTS = 32
 const HALTON = Array.from({length: 16}, (_, i) => [2, 3].map(b => { let f = 1, r = 0, n = i + 1; while (n) { f /= b; r += f * (n % b); n = Math.floor(n / b) } return r - .5 }))
 // Colours are squeezed below one before they are averaged, so one glint cannot outweigh its neighbours.
 export const squeeze = `
-vec3 squeezed(vec3 c){c=clamp(c,0.,64.);return c/(1.+max(c.r,max(c.g,c.b)));}
+vec3 squeezed(vec3 c){if(!(c.r+c.g+c.b<1e6))c=vec3(0.);c=clamp(c,0.,64.);return c/(1.+max(c.r,max(c.g,c.b)));}
 vec3 opened(vec3 c){c=max(c,0.);return c/max(1.-max(c.r,max(c.g,c.b)),.0154);}
 const float BLUR=50.;`
 
@@ -45,7 +45,10 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
     }
     vec4 a=view*vec4(p,1.),b=before*vec4(from,1.);vec2 uv=vUv-(a.xy/a.w-b.xy/b.w)*.5;
     float k=b.w>0.&&uv.x>0.&&uv.y>0.&&uv.x<1.&&uv.y<1.?keep:0.;
-    vec4 old=earlier(uv);vec3 h=split(old.rgb);
+    // A point that was beside the lens has no place in the picture before. Asking for it gives no number, and no number
+    // times nothing is still no number: one such pixel would eat its neighbours, frame by frame, as a growing black square.
+    if(!(k>0.)){k=0.;uv=vUv;}
+    vec4 old=earlier(uv);if(!(abs(old.r)+abs(old.g)+abs(old.b)+abs(old.a)<1e6)){old=vec4(0.);k=0.;}vec3 h=split(old.rgb);
     // What was there before may only differ from what is there now as far as the neighbours differ.
     vec3 away=h-mean,reach=abs(away)/(spread*loose+.002);float far=max(reach.x,max(reach.y,reach.z));if(far>1.)h=mean+away/far;
     // A leg that moves across the picture leaves bits of table in what was there before, and those would stand around it

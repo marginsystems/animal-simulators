@@ -65,7 +65,7 @@ export function createCaustics(renderer, size = 256) {
   void main(){ // light folding over itself under a rippled surface, after a well-known loop by joltz0r; it repeats seamlessly
     float t=time*.42+23.;vec2 p=mod(vUv*6.28318,6.28318)-250.,i=p;float c=1.;
     for(int n=0;n<5;n++){float k=t*(1.-(3.5/float(n+1)));i=p+vec2(cos(k-i.x)+sin(k+i.y),sin(k-i.y)+cos(k+i.x));c+=1./length(vec2(p.x/(sin(i.x+k)/.005),p.y/(cos(i.y+k)/.005)));}
-    c/=5.;c=1.17-pow(c,1.4);gl_FragColor=vec4(vec3(clamp(pow(abs(c),7.),0.,1.6)),1.);
+    c/=5.;c=1.17-pow(max(0.,c),1.4);gl_FragColor=vec4(vec3(clamp(pow(abs(c),7.),0.,1.6)),1.);
   }`})
   const scene = new T.Scene(), cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new T.Mesh(new T.PlaneGeometry(2, 2), material); quad.frustumCulled = false; scene.add(quad)
   shared.caustic.value = target.texture

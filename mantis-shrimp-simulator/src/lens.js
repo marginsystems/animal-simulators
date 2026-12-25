@@ -7,7 +7,7 @@ import {createSteady, squeeze} from './steady.js'
 
 // A sharp highlight can be brighter than the picture buffer can hold. Glass looks through shrunken copies of that buffer,
 // and there one endless pixel becomes a black square. So no material may write more than this, or nothing at all.
-T.ShaderChunk.opaque_fragment = 'outgoingLight=min(max(outgoingLight,vec3(0.)),vec3(200.));\n' + T.ShaderChunk.opaque_fragment
+T.ShaderChunk.opaque_fragment = 'if(!(outgoingLight.r+outgoingLight.g+outgoingLight.b<1e5))outgoingLight=vec3(.1);outgoingLight=clamp(outgoingLight,vec3(0.),vec3(200.));\n' + T.ShaderChunk.opaque_fragment
 
 const full = 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}'
 const passes = []
@@ -18,6 +18,7 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
   const HAZE = `vec3(${haze.map(n => Number(n).toFixed(3)).join()})`, n4 = v => Number(v).toFixed(4)
   const renderer = new T.WebGLRenderer({canvas, powerPreference: 'high-performance', alpha: false, antialias: false})
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.toneMapping = T.NoToneMapping
+  renderer.transmissionResolutionScale = .6 // what glass and water bend is drawn a second time, and that picture may be coarser
   renderer.info.autoReset = false
   const half = {type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, stencilBuffer: false}
   const frame = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType)})
@@ -48,7 +49,7 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
       vec2 q=(p.xz-sunDir.xz/sunDir.y*p.y)*.21;float haze=smoothstep(.22,.75,textureLod(caustic,q,2.5).r)*2.6*step(p.y,3.5)*step(abs(p.z),2.4)+.05;
       sum+=open*haze*2.*sqrt(t/len)*len/22.;
     }
-    float g=.62,c=dot(ray,sunDir),phase=(1.-g*g)/pow(1.+g*g-2.*g*c,1.5);
+    float g=.62,c=dot(ray,sunDir),phase=(1.-g*g)/pow(max(1e-4,1.+g*g-2.*g*c),1.5);
     gl_FragColor=vec4(vec3(sum*(.35+phase)*.05*mist),1.);
   }`)
   const mSoft = pass({map: u(null), step: u(new T.Vector2())}, `uniform sampler2D map;uniform vec2 step;void main(){vec4 c=vec4(0.);for(int i=-3;i<=3;i++)c+=texture2D(map,vUv+step*float(i));gl_FragColor=c/7.;}`)
