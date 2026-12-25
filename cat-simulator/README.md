@@ -2,7 +2,7 @@
 
 **It is 3 a.m. The tree is right there.**
 
-![A paw against a glass of milk, a bauble bursting on the floor, a Christmas tree falling, the cat’s face afterwards, somebody in curlers at the door, and a mug shot in which the dog is blamed](docs/pictures.jpg)
+![The cat behind a red bauble, a paw against a glass of milk, the cat’s face over the edge of the table as the glass falls, a bauble bursting on the floor, the Christmas tree falling, the cat’s face afterwards, somebody in curlers at the door, the cat asleep in its basket with one eye open, and a mug shot in which the dog is blamed](docs/pictures.jpg)
 
 You are a cat, alone at night with a Christmas tree. Stretch out a paw and push something, slowly, towards the edge. Or let go and
 whack it. Climb the tree, swat it in time with its own swing, and it goes. Noise wakes the people upstairs. When they come, be in your basket and look

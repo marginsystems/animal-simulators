@@ -7,6 +7,7 @@ import {FILM, film, random} from './film.js'
 import {field} from './light.js'
 import {V, clamp, detail, damp, lerp, ss} from './util.js'
 import {BASKET, DOOR, PERCHES, ROOM, SOLID, TREE, createRoom} from './room.js'
+import {lowSpot} from './lowview.js'
 import {createTree} from './tree.js'
 import {createProps} from './props.js'
 import {createCat} from './cat.js'
@@ -180,10 +181,11 @@ function follow(dt) {
   view.flash = Math.max(0, (view.flash || 0) - dt * 1.8)
 }
 const spotLow = V()
-function floorView(at) {
-  const o = tree.group.position; let dx = at.x - o.x, dz = at.z - o.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; if (tree.state.gone) return false
-  for (const turned of [0, .5, -.5, .95, -.95]) { const c = Math.cos(turned), s = Math.sin(turned); spotLow.set(at.x + (dx * c - dz * s) * .46, .17, at.z + (dx * s + dz * c) * .46); const p = spotLow; if (p.x > ROOM.x0 + .15 && p.x < ROOM.x1 - .15 && p.z > ROOM.z0 + .15 && p.z < ROOM.z1 - .15 && !SOLID.some(b => p.x > b[0] - .08 && p.x < b[1] + .08 && p.y > b[2] - .06 && p.y < b[3] + .06 && p.z > b[4] - .08 && p.z < b[5] + .08)) return p }
-  return false
+// As near as the thing is small, and slowly nearer. The place is chosen once for each thing that bursts.
+function floorView(at, it) {
+  if (tree.state.gone) return false
+  if (view.lowFor !== it.burst) { view.lowFor = it.burst; view.lowSpot = lowSpot(at, tree.group.position, clamp(.23 + (it.reach || .05) * 1.7, .31, .50), props.list.filter(o => o.gift && o !== it).map(o => ({x: o.body.p.x, z: o.body.p.z, r: o.reach}))) }
+  const p = view.lowSpot, near = 1 - .14 * ss(2, 0, game.watchHold ?? 2); return p ? spotLow.set(lerp(at.x, p.x, near), lerp(.06, p.y, near), lerp(at.z, p.z, near)) : false
 }
 function look(dt) {
   const tall = camera.aspect < 1
@@ -215,9 +217,9 @@ function look(dt) {
     if (view.follow > .01 && view.at) { tmp2.copy(view.at).sub(eye).normalize(); tmp.lerp(tmp2, view.follow).normalize() }
     if (view.follow > .3 && w && view.at) { const over = ss(.2, .9, view.follow), dx = view.at.x - eye.x, dz = view.at.z - eye.z, l = Math.hypot(dx, dz) || 1, k = Math.min(g.mode === 'tree' ? .42 : .55, Math.max(0, l - .06)) * over; eye.x += dx / l * k; eye.z += dz / l * k; eye.y += .03 * over; tmp.copy(view.at).sub(eye).normalize() }
     // Where it bursts we are down on the floor with it, and the tree is behind.
-    const low = w && w.broken && view.at && view.at.y < .12 && !(g.watchTree > 0) ? floorView(view.at) : false; if (low) { eye.copy(low); tmp.copy(view.at).setY(.075).sub(eye).normalize() } if (!!low !== !!view.low) { view.low = !!low; view.zoom = low ? 50 : 58; lens.forget() }
+    const low = w && w.broken && view.at && view.at.y < Math.max(.12, (w.reach || 0) * 1.15) && !(g.watchTree > 0) ? floorView(view.at, w) : (view.lowFor = null, false); if (low) { eye.copy(low); tmp.copy(view.at).setY(.062).sub(eye).normalize() } if (!!low !== !!view.low) { view.low = !!low; view.zoom = low ? 45 : 58; lens.forget() }
     to.copy(eye).add(tmp); if (g.shake > 0) { to.x += Math.sin(g.real * 61) * .02 * g.shake; to.y += Math.sin(g.real * 73) * .025 * g.shake }
-    const size = low ? 50 : w ? Math.atan((g.watch.broken ? .15 : g.watch.reach * 3.4) / Math.max(.1, view.at.distanceTo(eye))) * 114.6 : g.watchTree > 0 ? 56 : 46; view.zoom = damp(view.zoom || 58, clamp(size, 13, 58), 5, dt || .1); lookFrom(eye, to, view.zoomed ? 24 : lerp(tall ? 66 : 58, view.zoom * (tall ? 1.25 : 1), view.follow))
+    const size = low ? 45 : w ? Math.atan((g.watch.broken ? .15 : g.watch.reach * 3.4) / Math.max(.1, view.at.distanceTo(eye))) * 114.6 : g.watchTree > 0 ? 56 : 46; view.zoom = damp(view.zoom || 58, clamp(size, 13, 58), 5, dt || .1); lookFrom(eye, to, view.zoomed ? 24 : lerp(tall ? 66 : 58, view.zoom * (tall ? 1.25 : 1), view.follow))
     // Focus: on what is held, pushed or watched, else a comfortable distance.
     let d = view.follow > .4 && view.at ? view.at.distanceTo(eye) : g.paw.target && g.paw.hold ? g.paw.target.body.p.distanceTo(eye) : 0; if (!d) { const c = g.mode === 'tree' ? .45 : g.choose()?.body.p.distanceTo(eye) || 1.7; d = c } if (view.follow > .4 && !w) d = g.ending ? view.at.distanceTo(eye) : 2; view.d = damp(view.d || d, d, 7, dt || .1); const wide = ss(.7, 1.4, view.d); aim.near = view.d * lerp(.55, .42, wide); aim.far = view.d * 1.6 + 2.2 * wide; aim.aperture = lerp(1.4, .55, wide); if (g.mode === 'tree' && !w && view.follow < .4) { aim.near = Math.min(view.d * .55, .24); aim.far = Math.max(view.d * 1.5, .95); aim.aperture = .75 } aim.exposure = 2.15
   }
@@ -376,7 +378,7 @@ const shots = {
   'tree-goes': {about: 'The tree falls', set() { place(.78, -.22, -1.0, .9, -1.2, 'table'); tree.set(.15, .19, .8, 1.0); advance(1.5) }},
   'push-clip': {about: 'The slow push, from the first reach to the floor', set() { place(.52, .04, .225, .50, -.17, 'table'); game.press('paw') }},
   stare: {about: 'What the thing sees on its way down', set() { shots['push-clip'].set(); until(() => game.watch, 9); for (let i = 0; i < 60 && view.mode !== 'stare'; i++) { advance(STEP * 4); draw() } advance(.5) }},
-  'tree-clip': {about: 'The whole fall, from the last swing to the dark', set() { place(.78, -.22, -1.0, .9, -1.2, 'table'); tree.set(.03, .04, 1.1, 1.35) }},
+  'tree-clip': {about: 'The whole fall, from the last swing to the dark', set() { place(.78, -.22, -1.0, .9, -1.2, 'table'); const m = item('milk'); m.broken = m.counted = true; m.object.visible = false; m.body.p.y = -3; tree.set(.03, .04, 1.1, 1.35) }},
   reaction: {about: 'It has seen what it has done', set() { shots['tree-clip'].set(); until(() => game.cut > 0, 12); advance(.8) }},
   alibi: {about: 'What the people at the door see', set() { place(BASKET.x, BASKET.z, DOOR.x, .7, 2.6); game.count(item('vase')); game.wake('noise'); until(() => game.ending?.innocent, 9); until(() => game.ending.t > 1.32, 3); draw() }},
   innocent: {about: 'In the basket, somebody at the door', set() { place(BASKET.x, BASKET.z, DOOR.x, .7, 2.6); game.count(item('vase')); game.wake('noise'); advance(4.6) }},
