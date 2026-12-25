@@ -6,6 +6,7 @@ import {BASKET, DOOR, PERCHES, ROOM, RUG, SOLID} from './room.js'
 import {random} from './film.js'
 import {advanceStep} from './footfalls.js'
 import {climbRadius} from './climb.js'
+import {beginReach, newPaw, reach, release, swat} from './stroke.js'
 import {STEP, createGait, press} from './gait.js'
 
 export const EYE_UP = .25, ROUND = 75, ALARM = 9
@@ -15,7 +16,7 @@ export function createGame({tree, props, on}) {
     gait: createGait(),
     screen: 'menu', time: 0, real: 0, left: ROUND, score: 0, noise: 0, phase: 'night', alarm: 0, bill: [], slow: 1, watch: null, cards: null, bot: false, fell: null, ending: null, combo: 0,
     p: V(.55, 0, 1.75), v: V(), yaw: .34, pitch: .1, mode: 'walk', h: 0, ang: 0, eye: V(), lean: 0, still: 0, inBasket: false, shake: 0, step: 0, perch: null, goal: null,
-    paw: {hold: false, t: 0, side: 1, target: null, at: V(), out: 0, swipe: 0, dir: V(), touching: false, creep: 0, rest: 0, bend: 0, roll: 0, open: 0, flat: 0}
+    paw: newPaw()
   }
   const keys = {x: 0, y: 0}, look = V(), dir = V(), a = V(), b = V(), c = V()
   const facing = out => out.set(-Math.sin(g.yaw) * Math.cos(g.pitch), Math.sin(g.pitch), -Math.cos(g.yaw) * Math.cos(g.pitch))
@@ -68,46 +69,84 @@ export function createGame({tree, props, on}) {
     for (const it of props.all) { if (it.broken || it.gift && it.counted) continue; const p = it.body.p; b.copy(p).sub(g.eye); const d = b.length() - it.reach * .6; if (d > (g.mode === 'tree' ? .78 : .66)) continue; const o = b.normalize().angleTo(dir); if (o > .62) continue; const q = o + d * .55 - (it.special || it.star ? .12 : 0) + (it.loose && it.bauble ? .4 : 0) + (it.counted ? .35 : 0); if (q < score) { score = q; best = it } }
     return best
   }
-  const home = s => c.set(s * .062, -.135, -.15)
   function hold(down) {
-    const w = g.paw; if (g.screen !== 'play' || g.ending || g.ride) { w.hold = false; return }
-    if (down) { if (w.hold || g.mode === 'air') return; w.hold = true; w.t = 0; w.creep = 0; w.target = choose(); if (w.target) { b.copy(w.target.body.p).sub(g.eye); w.side = b.x * Math.cos(g.yaw) - b.z * Math.sin(g.yaw) > 0 ? 1 : -1 } on.sound('reach'); return }
-    if (!w.hold) return; w.hold = false; w.swipe = 1; whack()
+    const w = g.paw
+    if (g.screen !== 'play' || g.ending || g.ride || g.mode === 'air') return
+    if (w.swing) {
+      // Buffer a quick second tap without cutting off the first impact.
+      if (down) w.queued = 'hold'
+      else if (w.queued) w.queued = 'tap'
+      return
+    }
+    if (down && !w.hold) {
+      beginReach(g, choose())
+      on.sound('reach')
+    } else if (!down && w.hold) release(g)
   }
-  function whack() {
-    const w = g.paw, it = w.target && !w.target.broken ? w.target : choose(); facing(dir); const flat = Math.hypot(dir.x, dir.z) || 1; on.sound('whack'); g.slaps = (g.slaps || 0) + 1
+  function whack(it, hit) {
+    const w = g.paw
+    facing(dir)
+    const flat = Math.hypot(dir.x, dir.z) || 1
+    on.sound('whack')
+    g.slaps = (g.slaps || 0) + 1
     if (g.mode === 'tree') { tree.push(dir.x / flat * .52, dir.z / flat * .52, g.h); tree.shake(a.copy(g.eye).addScaledVector(dir, .3), .13); on.sound('rustle'); noise(1.2) }
     else { const d = Math.hypot(tree.group.position.x - g.p.x, tree.group.position.z - g.p.z); if (d < 1.15 && !tree.state.gone) { tree.push(dir.x / flat * .2, dir.z / flat * .2, .8); tree.shake(a.copy(g.eye).addScaledVector(dir, .35), .12); on.sound('rustle') } }
-    if (!it) return; const p = it.body.p; b.copy(p).sub(g.eye); if (b.length() - it.reach > .72) return
-    b.y = 0; b.normalize(); const pow = 1.5 + Math.min(1, w.t) * .7
+    if (!it) return
+    const p = it.body.p, pow = 1.5 + Math.min(1, w.t) * .7
+    // A short inward component gives a glancing blow a little spin.
+    b.copy(hit.dir)
+    b.x -= w.side * Math.cos(w.swing.yaw) * .125
+    b.z += w.side * Math.sin(w.swing.yaw) * .125
+    b.normalize()
     if (it.bauble && !it.loose) { it.vel.x += b.x * 13; it.vel.z += b.z * 13; on.sound('tink'); it.slip += .5 + Math.min(.6, w.t * .6); if (it.slip >= .95 || it.special && it.slip >= .5) { props.free(it); it.body.v.set(b.x * pow, .5, b.z * pow) } return }
     if (it.star && !it.loose) { props.free(it); it.body.v.set(b.x * 1.3, .9, b.z * 1.3); it.body.w.set(3, 2, 5); on.sound('bell'); return }
     if (it.gift) { on.sound('rustle', 1.5); count(it); it.torn = true; props.burst(p, V(0, .6, 0), .035, '#d9c9a4', 16, random, .7) }
-    const m = 1 / it.body.im, s = it.gift ? .5 : pow; it.body.hit(a.copy(p).add(V(0, it.reach * .25, 0)), b.x * m * s, m * .55, b.z * m * s); on.sound(it.ring ? 'bell' : 'tink', .6)
+    const m = 1 / it.body.im, s = it.gift ? .5 : pow; it.body.hit(hit.point, b.x * m * s, m * .55, b.z * m * s); on.sound(it.ring ? 'bell' : 'tink', .6)
   }
   function pawStep(dt) {
-    const w = g.paw, s = w.side; w.t += dt; w.touching = false; g.teeter = false; home(s); const cy = Math.cos(g.yaw), sy = Math.sin(g.yaw), rest = a.set(g.eye.x + c.x * cy + c.z * sy, g.eye.y + c.y + (w.hold ? .02 : 0), g.eye.z - c.x * sy + c.z * cy)
-    if (w.hold && g.watch) { w.target = null; w.out = Math.max(0, w.out - dt * 9); w.at.lerp(rest, 1 - Math.exp(-dt * 60)); g.leanTo = 0 } // it takes the paw back and watches
-    else if (w.hold) {
-      if (!w.target || w.target.broken || w.target.body.fallT > .05 && !w.target.star) { if (w.target) w.lost = (w.lost || 0) + dt; if (!w.target || w.lost > .45) { w.target = choose(); w.lost = 0 } } else w.lost = 0
-      facing(dir); const it = w.target
-      if (it) {
-        const p = it.body.p; b.set(p.x - g.eye.x, 0, p.z - g.eye.z); const d3 = p.distanceTo(g.eye), d = b.length() || 1; b.divideScalar(d); w.dir.copy(b)
-        const near = it.body.shape.kind === 'box' && !it.star ? .5 * (Math.abs(b.x * Math.cos(it.turn || 0) - b.z * Math.sin(it.turn || 0)) * it.body.shape.w + Math.abs(b.x * Math.sin(it.turn || 0) + b.z * Math.cos(it.turn || 0)) * it.body.shape.d) : it.body.shape.r ?? .05
-        // Lean in, then stretch the leg out, slowly. This is the joke, so it takes its time.
-        g.leanTo = clamp(d3 - .40, 0, .3); w.out = Math.min(1, w.out + dt / .5); const y = p.y + (it.bauble ? -it.r * .45 : Math.min(it.reach * .3, .035)); const slant = it.bauble ? 1 : it.body.shape.kind === 'can' ? .6 : 0, cs = Math.cos(slant), sn = Math.sin(slant) * s, R = near + .012, want = c.set(p.x + (-b.x * cs + cy * sn) * R, y, p.z + (-b.z * cs - sy * sn) * R), k = 1 - Math.exp(-dt * (4 + 9 * ss(.2, .8, w.t))); w.at.lerp(want, k)
-        if (w.at.distanceTo(want) < .03 && w.t > .35) {
-          w.touching = true; w.creep += dt; const speed = .03 + .055 * ss(.3, 2.2, w.creep)
-          if (it.bauble && !it.loose) { const lean = .75 * ss(0, 1.5, w.creep); it.vel.x += (b.x * lean - it.dir.x) * 60 * dt - it.vel.x * 6 * dt; it.vel.z += (b.z * lean - it.dir.z) * 60 * dt - it.vel.z * 6 * dt; if ((it.slip += dt * .62) > 1.25) { props.free(it); on.sound('tink', .4) } }
-          else if (it.star && !it.loose) { if ((it.slip += dt) > 1.4) { props.free(it); it.body.v.set(b.x * .3, 0, b.z * .3); it.body.w.set(b.z * 2, 0, -b.x * 2) } }
-          else if (it.body.air < .05) { const B = it.body, up = V(0, 1, 0).applyQuaternion(B.q).y; B.awake = true; B.still = 0; if (up < .988 && up > .5 && !it.gift && !it.light && (it.price > 20)) g.teeter = true; if (up > .9 && !it.gift) { const v = B.v.x * b.x + B.v.z * b.z; if (v < speed) { B.v.x += b.x * (speed - v); B.v.z += b.z * (speed - v) } } else if (it.gift) { B.v.x += b.x * .02; B.v.z += b.z * .02 } if ((w.tick = (w.tick || 0) - dt) < 0) { w.tick = .1 + random() * .08; on.sound('scrape', .8) } }
-        }
-      } else { g.leanTo = .05; w.out = Math.min(1, w.out + dt / .4); w.at.lerp(c.copy(g.eye).addScaledVector(dir, .31).add(V(0, -.03, 0)), 1 - Math.exp(-dt * 7)) }
-    } else {
-      g.leanTo = 0; w.lost = 0
-      if (w.swipe > 0) { w.swipe = Math.max(0, w.swipe - dt / .3); const k = 1 - w.swipe; facing(dir); c.copy(g.eye).addScaledVector(dir, .34 + .12 * Math.sin(k * 3.14)); c.x += -s * cy * (.16 * k - .06); c.z += s * sy * (.16 * k - .06); c.y -= .04 + .14 * k * k; w.at.lerp(c, 1 - Math.exp(-dt * 38)); w.out = 1 }
-      else { w.out = Math.max(0, w.out - dt / .3); w.at.lerp(rest, 1 - Math.exp(-dt * 11)); if (w.out < .1) w.at.copy(rest) }
+    const w = g.paw
+    g.teeter = w.touching = false
+    if (g.ending || g.ride || g.mode === 'air' || (w.hold && g.watch)) {
+      w.hold = false
+      w.swing = w.target = w.queued = null
+      w.swipe = 0
     }
+    if (w.hold) {
+      w.t += dt
+      if (!w.target) {
+        const found = choose()
+        // Finish withdrawing an empty reach before switching sides. Recheck
+        // the aim at the end so a passing target cannot pull the paw back.
+        if (found || w.withdrawing) {
+          w.out = Math.max(0, w.out - dt / .14)
+          w.withdrawing = w.out > 0
+          if (w.withdrawing) { press(w, false, dt); return }
+          beginReach(g, found)
+        }
+      }
+      const hit = reach(g, dt)
+      if (hit) {
+        const it = w.target
+        b.copy(hit.dir)
+        // A tentative test first, then small pulses as the toes press in.
+        const speed = (.03 + .055 * ss(.3, 2.2, w.creep)) * (.22 + .78 * w.pressure)
+        if (it.bauble && !it.loose) { const lean = .75 * ss(0, 1.5, w.creep); it.vel.x += (b.x * lean - it.dir.x) * 60 * dt - it.vel.x * 6 * dt; it.vel.z += (b.z * lean - it.dir.z) * 60 * dt - it.vel.z * 6 * dt; if ((it.slip += dt * .62) > 1.25) { props.free(it); on.sound('tink', .4) } }
+        else if (it.star && !it.loose) { if ((it.slip += dt) > 1.4) { props.free(it); it.body.v.set(b.x * .3, 0, b.z * .3); it.body.w.set(b.z * 2, 0, -b.x * 2) } }
+        else if (it.body.air < .05) { const B = it.body, up = V(0, 1, 0).applyQuaternion(B.q).y; B.awake = true; B.still = 0; if (up < .988 && up > .5 && !it.gift && !it.light && (it.price > 20)) g.teeter = true; if (up > .9 && !it.gift) { const v = B.v.x * b.x + B.v.z * b.z; if (v < speed) { B.v.x += b.x * (speed - v); B.v.z += b.z * (speed - v) } } else if (it.gift) { B.v.x += b.x * .02; B.v.z += b.z * .02 } if ((w.tick = (w.tick || 0) - dt) < 0) { w.tick = .1 + random() * .08; on.sound('scrape', .8) } }
+      }
+    } else if (w.swing) {
+      swat(g, dt, whack)
+      if (!w.swing && w.queued) {
+        const next = w.queued
+        w.queued = null
+        hold(true)
+        if (next === 'tap') hold(false)
+      }
+    } else {
+      w.out = Math.max(0, w.out - dt * 7)
+      w.lift = w.curl = w.pressure = 0
+    }
+    if (!w.hold && !w.swing) g.leanTo = 0
     press(w, !!w.target?.bauble, dt)
   }
 
@@ -195,7 +234,7 @@ export function createGame({tree, props, on}) {
   g.look = (dx, dy) => { g.yaw = wrap(g.yaw - dx); g.pitch = clamp(g.pitch - dy, -1.35, 1.35) }
   g.facing = facing; g.eyeAt = eyeAt; g.count = count; g.wake = wake; g.choose = choose
   g.reset = () => {
-    Object.assign(g, {hold: false, time: 0, left: ROUND, score: 0, total: 0, noise: 0, phase: 'night', alarm: 0, bill: [], slow: 1, watch: null, fell: null, ending: null, mode: 'walk', h: 0, yaw: .955, pitch: -.29, gait: createGait(), step: STEP, leg: 0, lean: 0, leanTo: 0, still: 0, shake: 0, perch: 'table', treeDown: false, cut: 0, wakeIn: 0, freeze: 0, aftermath: false, alert: 0, teeter: false, treeFall: null, watchTree: 0, ride: false, fizz: undefined, fizzed: false, riding: false, slaps: 0, jumped: false, kl: 0, kr: 0, ku: 0, kd: 0, crouch: 0, inBasket: false, plan: null, why: ''}); g.p.set(.53, PERCHES.table.y, .045); g.v.set(0, 0, 0); keys.x = keys.y = 0; Object.assign(g.paw, {hold: false, t: 0, target: null, out: 0, swipe: 0, creep: 0, lost: 0}); eyeAt(); g.paw.at.copy(g.eye).add(V(.05, -.14, -.1)); tree.reset(); props.reset()
+    Object.assign(g, {hold: false, time: 0, left: ROUND, score: 0, total: 0, noise: 0, phase: 'night', alarm: 0, bill: [], slow: 1, watch: null, fell: null, ending: null, mode: 'walk', h: 0, yaw: .955, pitch: -.29, gait: createGait(), step: STEP, leg: 0, lean: 0, leanTo: 0, still: 0, shake: 0, perch: 'table', treeDown: false, cut: 0, wakeIn: 0, freeze: 0, aftermath: false, alert: 0, teeter: false, treeFall: null, watchTree: 0, ride: false, fizz: undefined, fizzed: false, riding: false, slaps: 0, jumped: false, kl: 0, kr: 0, ku: 0, kd: 0, crouch: 0, inBasket: false, plan: null, why: ''}); g.p.set(.53, PERCHES.table.y, .045); g.v.set(0, 0, 0); keys.x = keys.y = 0; g.paw = newPaw(); eyeAt(); g.paw.at.copy(g.eye).add(V(.05, -.14, -.1)); tree.reset(); props.reset()
   }
   // --- the bot plays with the same buttons a person has ---
   function bot(dt) {

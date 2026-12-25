@@ -284,7 +284,7 @@ function showPaws() {
   // Curled up it is flat and wide. Stretched out on the trunk it is slimmer than sitting.
   root.visible = view.mode !== 'play'; if (cat.body) { const lie = view.mode === 'alibi'; cat.body.visible = view.mode !== 'stare'; cat.body.rotation.x = lie ? Math.PI / 2 : 0; cat.body.position.set(0, lie ? 24.5 : 0, lie ? -22.5 : 0); cat.body.scale.set(lie ? 1.22 : 1, 1, lie ? .70 : 1); if (view.mode === 'ride') { cat.body.scale.set(.93, 1.03, .80); cat.body.position.y = -.4 } if (!lie) cat.lids.wink.value = 0 } if (!on) return
   const cy = Math.cos(g.yaw), sy = Math.sin(g.yaw), w = g.paw, k = view.peep || 0; cat.paws.forEach((p, i) => {
-    const s = SIDES[i], me = w.side === s, out = me ? w.out : 0, busy = Math.min(1, out * 4), f = g.gait.paw(g, i), blot = blots[i]; blot.visible = false
+    const s = SIDES[i], me = w.side === s, out = me ? w.out : 0, busy = out, f = g.gait.paw(g, i), blot = blots[i]; blot.visible = false
     const load = f.ground * (1 - busy) * f.load
     { const beside = s * lerp(.046, .022 - .115 * .8 * k * (me ? 1 : 0), busy) + g.gait.sway * (1 - busy), behind = lerp(.06 - f.forward, -.045, busy); shoulder.set(g.eye.x + beside * cy + behind * sy, g.eye.y - lerp(.15 - .008 * f.curl - g.crouch * .018, g.mode === 'tree' ? .125 : .205, busy), g.eye.z - beside * sy + behind * cy) } // one that reaches comes up from under the chin, wherever the head leans
     tmp.set(g.p.x + f.x * cy - f.z * sy, g.p.y + f.y - .0025 * load, g.p.z - f.x * sy - f.z * cy)
@@ -296,13 +296,18 @@ function showPaws() {
     if (!(out > .02 || inView(tmp, .06))) { p.visible = false; return }
     { const dark = .72 * f.ground * (1 - busy) * ss(.034, 0, f.up); if (dark > .02) { blot.visible = true; blot.material.uniforms.dark.value = dark; blot.position.set(tmp.x + .006 * cy, g.p.y + rise + .0016, tmp.z - .006 * sy); blot.rotation.y = f.yaw } }
     tone(p, lerp(.72, .4, busy), lerp(1.05, g.mode === 'tree' ? 1.25 : 1.5, busy), lerp(g.mode === 'tree' ? .72 : 1, .76, busy), g.mode === 'tree' ? .5 : lerp(1.08, 1.58, busy)) // the player looks at the paw that does something, so it gets some light, and its leg stays out of the way
-    if (busy > 0) { tmp2.copy(w.at).addScaledVector(tmp3.copy(w.at).sub(shoulder).normalize(), lerp(-.021, 0, w.flat)); if (w.target && w.flat > 0) tmp2.addScaledVector(tmp3.copy(w.at).sub(w.target.body.p).setY(0).normalize(), .007 * w.flat); tmp.lerp(tmp2, busy) }
-    const size = lerp(.0105, .0135, busy)
+    // The centre already includes the toe clearance used by the simulation.
+    if (busy > 0) {
+      tmp.lerp(w.at, busy)
+      shoulder.y += (.026 * w.lift - .009 * w.pressure) * busy
+    }
+    const size = lerp(.0105, .0116, busy)
     const flat = soleBend(shoulder, tmp, size, -.79 * f.curl)
     const grip = .36 * f.climb.grip * f.hang * (1 - busy)
     flex(p, lerp(lerp(f.bend, flat, f.ground), w.bend, busy),
-      lerp(f.splay, w.open * .5, busy), lerp(f.sag, .8, busy), load + grip)
-    leg(p, shoulder, tmp, {size, roll: lerp(-s * f.roll, s * w.roll, busy), casts: false, claws: lerp(f.claws, w.swipe > 0 ? 1 : w.hold ? ss(.5, 1.4, w.t) * .6 : 0, busy)})
+      lerp(f.splay, w.open * .42, busy), lerp(f.sag, .66 + .85 * w.curl, busy),
+      load + grip + busy * w.pressure * .47)
+    leg(p, shoulder, tmp, {size, roll: lerp(-s * f.roll, s * w.roll, busy), casts: false, claws: lerp(f.claws, w.swipe > 0 ? ss(.04, .50, w.swipe) * .86 : w.target?.bauble ? .46 * w.pressure : 0, busy)})
   })
 }
 // --- pictures that are drawn once: what a wet eye and a bauble see, and the soft light of the room ---
