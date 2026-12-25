@@ -5,6 +5,10 @@ import {createPace} from './pace.js'
 import * as T from 'three'
 import {createSteady, squeeze} from './steady.js'
 
+// A sharp highlight can be brighter than the picture buffer can hold. Glass looks through shrunken copies of that buffer,
+// and there one endless pixel becomes a black square. So no material may write more than this, or nothing at all.
+T.ShaderChunk.opaque_fragment = 'outgoingLight=min(max(outgoingLight,vec3(0.)),vec3(200.));\n' + T.ShaderChunk.opaque_fragment
+
 const full = 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}'
 const passes = []
 const pass = (uniforms, fragmentShader) => passes[passes.push(new T.ShaderMaterial({uniforms, vertexShader: full, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false})) - 1]

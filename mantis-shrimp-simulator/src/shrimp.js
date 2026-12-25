@@ -148,7 +148,7 @@ export function createShrimp({coarse = false} = {}) {
   const material = soak(new T.MeshPhysicalMaterial({color: '#fff', roughness: .3, clearcoat: 1, clearcoatRoughness: .10, side: T.DoubleSide, iridescence: 0, envMapIntensity: 1}), {
     vhead: 'attribute vec4 paint;varying vec4 vPaint;varying vec3 vToEye;', vmain: 'vPaint=paint;{mat4 bm=getBoneMatrix(skinIndex.x);vToEye=transpose(mat3(bm))*(cameraPosition-(bm*vec4(position,1.)).xyz);}', head: HEAD, color: COLOUR,
     rough: 'roughnessFactor=rgh;', normal: 'normal=bumped(normal,-vViewPosition,bump,1.);nonPerturbedNormal=normalize(mix(nonPerturbedNormal,normal,.8));',
-    glow: 'totalEmissiveRadiance+=glowing;{float f=pow(1.-NV,2.);vec3 film=.5+.5*cos(6.2832*(NV*1.6+vec3(.0,.33,.67))+n1*2.);totalEmissiveRadiance+=k*film*f*.10*shine;}', uniforms: {spring}})
+    glow: 'totalEmissiveRadiance+=glowing;{float f=pow(max(0.,1.-NV),2.);vec3 film=.5+.5*cos(6.2832*(NV*1.6+vec3(.0,.33,.67))+n1*2.);totalEmissiveRadiance+=k*film*f*.10*shine;}', uniforms: {spring}})
   const mesh = bind(B.geometry(), material); mesh.castShadow = mesh.receiveShadow = true
   // three keeps the depth material apart: it only needs the bones, which it has.
   const group = new T.Group(); group.add(root, mesh)

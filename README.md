@@ -10,7 +10,7 @@ There is not one model, picture or sound file in the games. Every shape, coat, m
 
 ### [Mantis Shrimp Simulator](https://openwebarcade.com/games/mantis-shrimp-simulator)
 
-You punch at 80 km/h. The aquarium is made of glass. Be a real peacock mantis shrimp and break out before the duct tape arrives.
+You punch at 80 km/h. The aquarium is made of glass. Be a mantis shrimp and break out before the duct tape comes.
 
 <a href="https://openwebarcade.com/games/mantis-shrimp-simulator"><img src="mantis-shrimp-simulator/docs/demo.webp" width="720" alt="Mantis Shrimp Simulator"></a>
 

@@ -15,7 +15,7 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
     vertexShader: 'varying vec3 vWorldP;varying vec2 q;void main(){vec4 w=modelMatrix*vec4(position,1.);vWorldP=w.xyz;q=vec2(w.x,w.y);gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: `
     varying vec3 vWorldP;varying vec2 q;uniform vec4 tips[${MOST}];uniform vec4 hot;uniform int count;uniform float wetness,see;uniform vec4 leaks[8];uniform sampler2D pieces;${WATER}${NOISE}
     void main(){
-      vec3 V=normalize(cameraPosition-vWorldP);float nv=abs(V.z),fres=.03+.97*pow(1.-nv,5.);
+      vec3 V=normalize(cameraPosition-vWorldP);float nv=abs(V.z),fres=.03+.97*pow(max(0.,1.-nv),5.);
       // the tank in the mirror: dark water above, pale sand below, the weeds as streaks
       vec3 R=reflect(-V,vec3(0.,0.,-1.));vec2 m=q+R.xy/max(abs(R.z),.12)*3.;float sand=smoothstep(.35,-.2,m.y);vec3 mir=mix(vec3(.02,.12,.15),vec3(.40,.37,.28),sand)*(.6+.8*fbm(vec3(m*1.2,1.)));mir=mix(mir,vec3(.006,.055,.072),smoothstep(.8,4.5,length(R.xy)/max(abs(R.z),.05))); // far away the mirrored tank is only water
       float inside=step(cameraPosition.z,${Z.toFixed(2)});
@@ -34,7 +34,7 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
         for(int i=0;i<count;i++){vec4 t=tips[i];vec2 d=q-t.xy;float r=max(length(d),.02),th=atan(d.y,d.x)-t.w;float k=t.z/sqrt(r)*(.25+.75*abs(sin(th)))*exp(-r*2.7);float o=2.*(t.w+th*1.5);s+=k*vec2(cos(o),sin(o));near=min(near,r);}
         vec2 e=vec2(${TANK.x.toFixed(1)}-abs(q.x),q.y);s+=.16*vec2(exp(-e.x*2.2),0.)+.22*vec2(cos(1.),sin(1.))*exp(-e.y*1.6)+.05*vec2(vn(vec3(q*.7,1.)),vn(vec3(q*.7,5.)));
         float toHot=length(q-hot.xy);s*=mix(1.,.30+.70*exp(-toHot*.9),hot.z);float path=length(s)*(1500.+(hot.z>0.?140.*sin(time*7.)*exp(-length(q-hot.xy)*2.):0.));// nanometres
-        vec3 I=vec3(0.);vec3 wl=vec3(615.,545.,455.);I=pow(sin(3.14159*path/wl),vec3(2.));I=mix(I,vec3(dot(I,vec3(.333))),.0);I*=smoothstep(120.,560.,path)*exp(-path*.00016)*(.7+.3*smoothstep(0.,500.,path));
+        vec3 I=vec3(0.);vec3 wl=vec3(615.,545.,455.);I=pow(abs(sin(3.14159*path/wl)),vec3(2.));I=mix(I,vec3(dot(I,vec3(.333))),.0);I*=smoothstep(120.,560.,path)*exp(-path*.00016)*(.7+.3*smoothstep(0.,500.,path));
         float core=smoothstep(.055,.02,near);
         c=mix(c,I*I*1.9*(.35+1.15*smoothstep(1.1,.1,near))+vec3(1.,.82,.45)*hot.z*(smoothstep(.022,.0,abs(toHot-.24-.05*sin(time*5.)))*1.6+smoothstep(.05,.0,toHot)),see);a=mix(a,min(1.,.62+.4*dot(I,vec3(.4))),see);
       }
@@ -67,9 +67,9 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
         vec3 dots=cells(vec2(atan(R.x,R.z),R.y)*vec2(9.,11.));float glint=smoothstep(.17,.10,dots.x)*step(.42,dots.z)*smoothstep(-.35,.1,R.z);vec3 bulb=mix(vec3(1.,.62,.25),mix(vec3(1.,.16,.08),vec3(.25,.75,1.),step(.86,dots.z)),step(.70,dots.z));
         float close=exp(-vS*3.2),hackle=mix(1.,vn(vec3(vS*150.+vSide*(5.+5.*vn(vec3(vS*4.,1.,vSeed*7.))),vSide*1.6,vSeed*5.)),close*(.35+.65*vSide)),rib=smoothstep(.80,.98,.5+.5*sin(vS*70.+pow(abs(vSide-.5),2.)*14.+vSeed*20.))*close;
         c=vec3(.66,.88,.92)*(.05+.85*lamp*aside)*hackle+bulb*glint*(.35+1.1*aside)+vec3(.5,.65,.66)*rib*.22;a=(.10+.16*(1.-lamp)*aside+.34*lamp*aside)*(.7+.3*hackle)+.5*glint*aside+.10*rib;
-        float green=pow(1.-abs(f),5.);c+=vec3(.02,.20,.13)*green*.6;a=clamp(a+.16*green,0.,.9);
+        float green=pow(max(0.,1.-abs(f)),5.);c+=vec3(.02,.20,.13)*green*.6;a=clamp(a+.16*green,0.,.9);
         // just behind the tip the gap is thinner than light is long, and shows it
-        float path=vRem*2300.;vec3 bow=pow(sin(3.14159*path/vec3(610.,540.,455.)),vec3(2.));float thinner=exp(-vRem*5.5)*(1.-vJoined*.6);c=mix(c,bow*.95,thinner*.75);a=mix(a,.50,thinner*.6);
+        float path=vRem*2300.;vec3 bow=pow(abs(sin(3.14159*path/vec3(610.,540.,455.))),vec3(2.));float thinner=exp(-vRem*5.5)*(1.-vJoined*.6);c=mix(c,bow*.95,thinner*.75);a=mix(a,.50,thinner*.6);
         c*=max(a,.12);
       }
       c+=vec3(1.,.96,.86)*vFlash*(abs(vKind-1.)>.5?2.6*smoothstep(0.,.5,1.-abs(vSide)):.35);a=max(a,min(.9,vFlash)*(abs(vKind-1.)>.5?1.:.3)*smoothstep(0.,.5,1.-abs(vSide)));c*=1.-.6*see;a*=1.-.5*see;gl_FragColor=vec4(dimmed(c,vWorldP)-dimmed(vec3(0.),vWorldP)*(1.-a*.0)*step(1.,0.),a);}`})
@@ -143,7 +143,7 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
   // Six spouts and one splinter wait unseen from the start, so that no shader has to be built in the middle of a blow.
   const spouts = thin < 1 ? [] : Array.from({length: 6}, () => { const j = new T.Mesh(jetG, new T.ShaderMaterial({uniforms: {...jetU, at: {value: new T.Vector4(0, 1, Z, .1)}, age: {value: 0}, far: {value: .2}}, transparent: true, depthWrite: false, side: T.DoubleSide,
       vertexShader: `uniform vec4 at;uniform float age,far,time;varying vec2 q;varying vec3 n0,vWorldP;void main(){float s=(position.y+.5),z=s*min(4.6,age*7.);q=vec2(atan(position.x,position.z),z);float r=at.w*(1.-.35*smoothstep(0.,.5,z)+.22*z*z*.3)*(1.+.10*sin(q.x*3.+z*9.-time*26.)+.06*sin(q.x*5.-z*17.+time*31.));vec3 p=vec3(at.x+position.x*r,at.y-far*z*z+position.z*r,at.z+z);n0=normalize(vec3(position.x,position.z,0.));vWorldP=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-      fragmentShader: `uniform float age;varying vec2 q;varying vec3 n0,vWorldP;${WATER}${NOISE}void main(){vec3 V=normalize(cameraPosition-vWorldP);float f=1.-abs(dot(V,n0)),st=vn(vec3(q.x*2.6,q.y*2.2-time*9.,1.)),fine=vn(vec3(q.x*7.,q.y*5.-time*17.,4.)),tear=smoothstep(1.2,4.4,q.y);float a=mix(.30+.5*pow(f,2.)+.35*smoothstep(.6,.9,st),smoothstep(.45+.25*tear,.75,st*.6+fine*.4),tear)*(1.-smoothstep(3.6,4.6,q.y));vec3 c=mix(vec3(.05,.17,.18),vec3(.80,.92,.90),smoothstep(.35,.95,.5*f+.6*st*fine+.35*tear))+vec3(.9,.5,.2)*pow(f,3.)*.35;gl_FragColor=vec4(dimmed(c,vWorldP),clamp(a,0.,.92));}`})); j.frustumCulled = false; j.renderOrder = 7; j.visible = false; group.add(j); return j }), splinter = thin < 1 ? null : new T.Mesh(new T.BoxGeometry(.05, .05, .02), glassy); if (splinter) { splinter.visible = false; group.add(splinter) }
+      fragmentShader: `uniform float age;varying vec2 q;varying vec3 n0,vWorldP;${WATER}${NOISE}void main(){vec3 V=normalize(cameraPosition-vWorldP);float f=max(0.,1.-abs(dot(V,n0))),st=vn(vec3(q.x*2.6,q.y*2.2-time*9.,1.)),fine=vn(vec3(q.x*7.,q.y*5.-time*17.,4.)),tear=smoothstep(1.2,4.4,q.y);float a=mix(.30+.5*pow(f,2.)+.35*smoothstep(.6,.9,st),smoothstep(.45+.25*tear,.75,st*.6+fine*.4),tear)*(1.-smoothstep(3.6,4.6,q.y));vec3 c=mix(vec3(.05,.17,.18),vec3(.80,.92,.90),smoothstep(.35,.95,.5*f+.6*st*fine+.35*tear))+vec3(.9,.5,.2)*pow(f,3.)*.35;gl_FragColor=vec4(dimmed(c,vWorldP),clamp(a,0.,.92));}`})); j.frustumCulled = false; j.renderOrder = 7; j.visible = false; group.add(j); return j }), splinter = thin < 1 ? null : new T.Mesh(new T.BoxGeometry(.05, .05, .02), glassy); if (splinter) { splinter.visible = false; group.add(splinter) }
   function pop({piece, shape}) {
     const s = new T.Shape(shape.poly.map(([x, y]) => new T.Vector2((x - piece.x) * .97, (y - piece.y) * .97))), m = new T.Mesh(new T.ExtrudeGeometry(s, {depth: .07, bevelEnabled: false}), glassy); m.position.set(piece.x, piece.y, Z); m.renderOrder = 7; group.add(m); shards.push({m, v: new T.Vector3((random() - .5) * .5, .3 + random() * .3, 2.6 + random()), w: new T.Vector3(-2 - 3 * random(), (random() - .5) * 4, (random() - .5) * 3)})
 const j = spouts[jets.length]; if (!j) return; j.material.uniforms.at.value.set(piece.x, piece.y, Z, min(.16, Math.sqrt(piece.area / PI) * .72)); j.material.uniforms.far.value = .16 * 2.4 / max(.35, TANK.top - piece.y); j.material.uniforms.age.value = 0; j.visible = true; jets.push(j)
