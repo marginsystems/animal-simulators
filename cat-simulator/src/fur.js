@@ -1,0 +1,116 @@
+// Real strands, after hair.js from Spider Simulator (MIT, Margin Systems): camera-facing blades bent in the vertex
+// shader, lit with a Kajiya-Kay model plus light passing through from behind. Here each strand has a colour at its
+// root and another at its tip, as a cat's has, and strands on the eyelids come and go with the lids.
+import * as T from 'three'
+import {bounceGLSL, field} from './light.js'
+import {lidGLSL, lids} from './lids.js'
+import {detail} from './util.js'
+
+function strand(SEG) {
+  const g = new T.InstancedBufferGeometry(), p = [], index = []
+  for (let i = 0; i < SEG; i++) p.push(-1, i / SEG, 0, 1, i / SEG, 0); p.push(0, 1, 0)
+  for (let i = 0; i < SEG - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); index.push(SEG * 2 - 2, SEG * 2 - 1, SEG * 2)
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(index); return g
+}
+export const screen = {value: new T.Vector2(1280, 720)}, castSize = {value: new T.Vector2(1024, 1024)}
+export const turn = {value: 0}
+export const breeze = {value: new T.Vector3()}
+// A wrist that bends and toes that spread, for the paws. Shared with the skin under the fur.
+export const wrist = {bend: {value: 0}, splay: {value: 0}, sag: {value: 0}}
+export const wristGLSL = `uniform float bend,splay,sag;
+// sag is the elbow: the middle of the leg hangs lower than its ends.
+float elbow(float z){float d=(z+10.)/4.;return sag*exp(-d*d);}
+vec3 wristed(vec3 p){p.y-=elbow(p.z);float k=smoothstep(-6.5,-2.2,p.z),a=bend*k;vec2 q=vec2(p.z+4.2,p.y);p.x*=1.+splay*smoothstep(-.6,2.,p.z);float c=cos(a),s=sin(a);return vec3(p.x,q.x*s+q.y*c,q.x*c-q.y*s-4.2);}
+vec3 wristTurn(vec3 n,float z){n=normalize(vec3(n.x,n.y,n.z-n.y*elbow(z)*(z+10.)*-.125));float a=bend*smoothstep(-6.5,-2.2,z),c=cos(a),s=sin(a);return vec3(n.x,n.z*s+n.y*c,n.z*c-n.y*s);}`
+const vertex = (shadow, face, paw) => `
+attribute vec3 root,normalDir,lean,tintA,tintB;attribute vec3 shape;
+uniform vec2 screen;uniform vec3 breeze;uniform float puff;
+varying vec3 vA,vB,vT,vN,vW;varying float vt,vRand,vCover;
+#include <common>
+${shadow ? '' : '#include <shadowmap_pars_vertex>'}
+${face ? lidGLSL : ''}${paw ? wristGLSL : ''}
+void main(){
+  float t=position.y,len=shape.x;
+  ${face ? `float lid=lidAt(root);if(lid<.03){gl_Position=vec4(2.,2.,2.,1.);return;}len*=mix(.35,1.,smoothstep(.05,.45,lid));` : ''}
+  vec3 dir=normalize(normalDir*(.75+puff)+lean),tip=normalize(normalDir*(.16+puff)+lean*1.35+breeze*(.4+shape.z));
+  vec3 c=root+len*(dir*t+(tip-dir)*t*t*.5),tangent=normalize(dir+(tip-dir)*t);
+  vec3 nd=normalDir;${paw ? 'c=wristed(c);tangent=wristTurn(tangent,root.z);nd=wristTurn(nd,root.z);' : ''}
+  vec4 world=modelMatrix*vec4(c,1.);vec3 tw=normalize(mat3(modelMatrix)*tangent);
+  vec3 eye=${shadow ? 'vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])' : 'normalize(cameraPosition-world.xyz)'};
+  vec3 side=normalize(cross(tw,eye)+1e-6);float scale=length(modelMatrix[0].xyz),w=shape.y*scale*pow(max(1.-t,0.),.7);vCover=1.;
+  ${shadow ? 'float dot1=2.2*(-(viewMatrix*world).z)/(projectionMatrix[0][0]*screen.x);w=max(w*1.9,dot1);' : `
+  // Never thinner than a pixel. A hair finer than that covers fewer samples instead, so it thins out with distance.
+  float fine=w,dist=-(viewMatrix*world).z;w=max(w,dist*2./(projectionMatrix[1][1]*screen.y));vCover=fine/w;`}
+  world.xyz+=side*position.x*w*.5;vW=world.xyz;vT=tw;vt=t;vRand=shape.z;vN=normalize(mat3(modelMatrix)*nd);vA=tintA;vB=tintB;
+  gl_Position=projectionMatrix*viewMatrix*world;
+  ${shadow ? '' : `vec3 transformedNormal=normalize(mat3(viewMatrix)*vN);vec4 worldPosition=world;
+  #include <shadowmap_vertex>`}
+}`
+export const furLight = `
+vec3 strandLight(vec3 T,vec3 N,vec3 V,vec3 L,vec3 c,vec3 albedo,float deep,float gloss,float t){
+  float TL=dot(T,L),TV=dot(T,V),sinL=sqrt(max(0.,1.-TL*TL)),sinV=sqrt(max(0.,1.-TV*TV)),wrap=clamp(dot(N,L)*.72+.28,0.,1.);
+  vec3 col=albedo*c*RECIPROCAL_PI*mix(wrap,sinL*wrap,.5)*deep*1.25;
+  float aim=max(0.,sinL*sinV-TL*TV),shift=max(0.,sinL*sinV-(TL+.12)*TV),facing=smoothstep(-.25,.35,dot(N,L));
+  col+=c*gloss*(.016*pow(aim,90.)+albedo*.16*pow(shift,22.))*facing*deep;
+  float behind=pow(max(0.,dot(-V,L)),3.)*pow(max(0.,1.-max(dot(N,V),0.)),1.5);return col+(albedo*.9+.008)*c*behind*smoothstep(.25,1.,t)*.5;
+}`
+const fragment = `
+#include <common>
+#include <packing>
+#include <lights_pars_begin>
+#include <shadowmap_pars_fragment>
+uniform float turn;
+${bounceGLSL}${furLight}
+#ifdef USE_SHADOWMAP
+// Four looks at the shadow map, turned from pixel to pixel. The blending over time makes it soft.
+float hairShade(sampler2D map,vec2 size,float bias,float r,vec4 c){c.xyz/=c.w;c.z+=bias;if(c.x<0.||c.x>1.||c.y<0.||c.y>1.||c.z>1.)return 1.;float a=fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(turn,16.),vec2(.06711056,.00583715))))*6.2832,s=0.;vec2 e=r/size;
+  for(int i=0;i<4;i++){float q=sqrt((float(i)+.5)/4.);s+=step(c.z,unpackRGBAToDepth(texture2D(map,c.xy+vec2(cos(a),sin(a))*q*e)));a+=2.4;}return s*.25;}
+#endif
+uniform float gloss,fade,least;varying vec3 vA,vB,vT,vN,vW;varying float vt,vRand,vCover;
+void main(){
+  vec3 T=normalize(vT),N=normalize(vN),V=normalize(cameraPosition-vW),albedo=mix(vA,vB,smoothstep(.25,.85,vt))*(.74+.52*vRand);
+  float deep=mix(.2,1.,smoothstep(0.,.7,vt));vec3 ambient=bounce(vW,normalize(N+T*.35));
+  vec3 col=albedo*ambient*deep*RECIPROCAL_PI*1.6+ambient*.012*gloss*pow(max(1.-abs(dot(T,V)),0.),2.)*deep;
+  #if NUM_DIR_LIGHTS > 0
+    vec3 L=normalize((vec4(directionalLights[0].direction,0.)*viewMatrix).xyz);float s=1.;
+    #if NUM_DIR_LIGHT_SHADOWS > 0
+      DirectionalLightShadow d=directionalLightShadows[0];s=hairShade(directionalShadowMap[0],d.shadowMapSize,d.shadowBias,2.,vDirectionalShadowCoord[0]);
+    #endif
+    col+=strandLight(T,N,V,L,directionalLights[0].color*s,albedo,deep,gloss,vt);
+  #endif
+  #if NUM_SPOT_LIGHTS > 0
+    IncidentLight hit;vec3 at=(viewMatrix*vec4(vW,1.)).xyz;
+    #pragma unroll_loop_start
+    for(int i=0;i<NUM_SPOT_LIGHTS;i++){
+      getSpotLightInfo(spotLights[i],at,hit);
+      if(hit.visible){float k=1.;
+        #if defined(USE_SHADOWMAP) && UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS
+        k=hairShade(spotShadowMap[i],spotLightShadows[i].shadowMapSize,spotLightShadows[i].shadowBias,spotLightShadows[i].shadowRadius*1.4,vSpotLightCoord[i]);
+        #endif
+        col+=strandLight(T,N,V,normalize((vec4(hit.direction,0.)*viewMatrix).xyz),hit.color*k,albedo,deep,gloss,vt);}
+    }
+    #pragma unroll_loop_end
+  #endif
+  gl_FragColor=vec4(col,clamp(vCover*1.5+least+(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.25,0.,1.)*fade);
+}`
+const looks = {}
+function material(face, paw) {
+  return looks[face + '|' + paw] ??= {
+    look: new T.ShaderMaterial({lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader: vertex(false, face, paw), fragmentShader: fragment, uniforms: {...wrist,...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, ...lids, screen, breeze, turn, puff: {value: 0}, gloss: {value: 1}, fade: {value: 1}, least: {value: .12}}}),
+    cast: new T.ShaderMaterial({side: T.DoubleSide, vertexShader: vertex(true, face, paw), fragmentShader: '#include <packing>\nvoid main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}', uniforms: {...wrist,...lids, screen: castSize, breeze, puff: {value: 0}}})
+  }
+}
+// hairs: list of {root, normal, lean, length, width}. `dye(root, normal, rand, a, b)` gives root and tip colour.
+export function fur(count, fill, random, {face = false, seg = detail.hair, cast = true, least = .12, soft = false, paw = false} = {}) {
+  const g = strand(seg), D = {root: new Float32Array(count * 3), normalDir: new Float32Array(count * 3), lean: new Float32Array(count * 3), shape: new Float32Array(count * 3)}; let n = 0
+  fill((root, normal, lean, length, width) => { if (n >= count) return; D.root.set([root.x, root.y, root.z], n * 3); D.normalDir.set([normal.x, normal.y, normal.z], n * 3); D.lean.set([lean.x, lean.y, lean.z], n * 3); D.shape.set([length, width, random()], n * 3); n++ })
+  // Shuffled, so that any first part of the list is an even, thinner coat: that is what casts shadows and what a phone may drop.
+  for (let i = n - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); for (const k in D) { const d = D[k]; for (let c = 0; c < 3; c++) { const t = d[i * 3 + c]; d[i * 3 + c] = d[j * 3 + c]; d[j * 3 + c] = t } } }
+  for (const k in D) g.setAttribute(k, new T.InstancedBufferAttribute(D[k].subarray(0, n * 3), 3)); for (const k of ['tintA', 'tintB']) g.setAttribute(k, new T.InstancedBufferAttribute(new Float32Array(n * 3), 3)); g.instanceCount = n
+  const m = material(face, paw); let look = m.look; if (least !== .12) { look = m.look.clone(); if (soft) Object.assign(look, {alphaToCoverage: false, transparent: true, vertexShader: look.vertexShader.replace('w=max(w,dist*2./(projectionMatrix[1][1]*screen.y))', 'w=max(w,dist*3.4/(projectionMatrix[1][1]*screen.y))'), fragmentShader: look.fragmentShader.replace(/clamp\(vCover\*1.5[^;]*;/, 'clamp(vCover*1.9,0.,1.)*(1.-.75*vt*vt));')}); Object.assign(look.uniforms, field, {screen, breeze, turn, least: {value: least}}) } const o = new T.Mesh(g, look); o.customDepthMaterial = m.cast; o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false
+  // Further off fewer hairs do: `part` says how many of them are drawn.
+  o.userData.part = 1; o.onBeforeShadow = () => { g.instanceCount = Math.ceil(n * .28 * Math.min(1, o.userData.part * 1.4)) }; o.onAfterShadow = () => { g.instanceCount = Math.ceil(n * o.userData.part) }; o.userData.thin = k => { o.userData.part = k; g.instanceCount = Math.ceil(n * k) }
+  const p = new T.Vector3(), q = new T.Vector3(), a = new T.Color(), b = new T.Color()
+  o.userData.dye = paint => { const A = g.attributes.tintA, B = g.attributes.tintB; for (let i = 0; i < n; i++) { p.fromArray(D.root, i * 3); q.fromArray(D.normalDir, i * 3); paint(p, q, D.shape[i * 3 + 2], a, b); A.array.set([a.r, a.g, a.b], i * 3); B.array.set([b.r, b.g, b.b], i * 3) } A.needsUpdate = B.needsUpdate = true }
+  return o
+}

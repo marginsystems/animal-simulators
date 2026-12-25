@@ -8,6 +8,14 @@ Browser games in which you are a real animal with a bad idea. Made with [Three.j
 
 There is not one model, picture or sound file in the games. Every shape, coat, movement and sound is worked out in code when the page opens. Fonts are the only files.
 
+### [Cat Simulator](https://openwebarcade.com/games/cat-simulator)
+
+It is 3 a.m. The tree is right there. Be a cat: push things off tables, topple the Christmas tree, look innocent.
+
+<a href="https://openwebarcade.com/games/cat-simulator"><img src="cat-simulator/docs/demo.webp" width="720" alt="Cat Simulator"></a>
+
+**[Play it free](https://openwebarcade.com/games/cat-simulator)** · [Source and science](cat-simulator) · [Watch it](cat-simulator/docs/demo.mp4)
+
 ### [Mantis Shrimp Simulator](https://openwebarcade.com/games/mantis-shrimp-simulator)
 
 You punch at 80 km/h. The aquarium is made of glass. Be a mantis shrimp and break out before the duct tape comes.
@@ -27,7 +35,7 @@ git clone https://github.com/marginsystems/animal-simulators.git
 ```
 
 ```bash
-cd animal-simulators/mantis-shrimp-simulator
+cd animal-simulators/cat-simulator
 ```
 
 ```bash

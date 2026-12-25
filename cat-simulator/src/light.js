@@ -1,0 +1,48 @@
+// The light of the room at three in the morning: a moon with shadows, a fire with shadows, and the tree, which is
+// two hundred small lamps and is worked out as a few soft ones along its trunk. Every material adds the last by itself.
+import * as T from 'three'
+import {noiseGLSL} from './util.js'
+const u = value => ({value})
+// No light may be too bright for a 16-bit picture: one infinite pixel would grow into a black hole in every blurred copy.
+T.ShaderChunk.opaque_fragment = 'if(!(outgoingLight.r+outgoingLight.g+outgoingLight.b<1e5))outgoingLight=vec3(.1);outgoingLight=clamp(outgoingLight,vec3(0.),vec3(200.));\n' + T.ShaderChunk.opaque_fragment
+export const field = {
+  glow: u([new T.Vector4(0, .5, 0, 1), new T.Vector4(0, 1.1, 0, 1), new T.Vector4(0, 1.7, 0, .6), new T.Vector4(2.32, 1.12, -.5, .55)]), glowTint: u(new T.Color(1, .52, .2)), glowPower: u(1),
+  sky: u(new T.Color(.05, .085, .17)), skyFrom: u(new T.Vector3(.3, .5, -.8).normalize()), ground: u(new T.Color(.05, .028, .016)), time: u(0),
+  hall: u(new T.Vector4(-2.9, 1.2, 1.3, 0)), // the light from the hallway, once somebody is up
+  ember: u(new T.Vector4(2.45, .25, -.2, 1))
+}
+// What the lens is focused on. The lamps ask, so that one is drawn either as a lamp or as a disc.
+export const focus = {sharp: u(new T.Vector2(.1, .1)), aperture: u(1)}
+export const bounceGLSL = `
+uniform vec4 glow[4];uniform vec3 glowTint,sky,skyFrom,ground;uniform float glowPower,time;uniform vec4 hall,ember;
+vec3 bounce(vec3 p,vec3 n){
+  vec3 s=vec3(0.);
+  for(int i=0;i<4;i++){vec3 d=glow[i].xyz-p;float q=dot(d,d);s+=glowTint*glow[i].w*glowPower*(.42+.58*dot(n,d)*inversesqrt(q+.02))/(q+.22);}
+  vec3 e=ember.xyz-p;float qe=dot(e,e);s+=vec3(1.,.3,.07)*ember.w*.16*(.5+.5*dot(n,e)*inversesqrt(qe+.02))/(qe+.3);
+  vec3 h=hall.xyz-p;float qh=dot(h,h);s+=vec3(1.,.78,.5)*hall.w*(.35+.65*max(0.,dot(n,h)*inversesqrt(qh)))/(qh*.5+1.);
+  float up=n.y*.5+.5;
+  return s*.5+sky*(.35+.65*max(0.,dot(n,skyFrom)))+mix(ground,sky*.5,up);
+}`
+// Puts the tree's light, and a pattern if there is one, into one of Three's own materials.
+// `colour` may change diffuseColor, `gloss` may change roughnessFactor and metalnessFactor. Both know wp, the place in the world.
+export function lit(m, {colour = '', gloss = '', bump = '', head = '', uniforms = {}, vertex = '', key = '', surface = false, local = false, final = ''} = {}) {
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, field, uniforms)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 wp;varying vec3 lp;${surface ? 'attribute vec2 surface;varying vec2 vSurface;' : ''}${vertex.includes('//head') ? vertex.split('//head')[0] : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nlp=position;${surface ? 'vSurface=surface;' : ''}${vertex.includes('//head') ? vertex.split('//head')[1] : vertex}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\n{vec4 q=vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+      q=instanceMatrix*q;
+      #endif
+      wp=(modelMatrix*q).xyz;}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 wp;varying vec3 lp;${surface ? 'varying vec2 vSurface;' : ''}${noiseGLSL}${bounceGLSL}${head}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n{${colour}}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${surface ? 'roughnessFactor=vSurface.x;metalnessFactor=vSurface.y;' : ''}{${gloss}}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{${bump}}`)
+      .replace('#include <lights_fragment_end>', `irradiance+=bounce(wp,inverseTransformDirection(normal,viewMatrix));\n#include <lights_fragment_end>`)
+      .replace('#include <opaque_fragment>', `${final}\n#include <opaque_fragment>`)
+  }
+  m.customProgramCacheKey = () => key + colour + gloss + bump + final + vertex + surface
+  return m
+}
+export const plain = (o = {}, k = {}) => lit(new T.MeshStandardMaterial({vertexColors: true, ...o}), {surface: true, key: 'plain', ...k})

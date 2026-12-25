@@ -1,0 +1,209 @@
+// The camera, taken over from Spider Simulator (MIT, Margin Systems): 4x MSAA HDR frame, light beams marched
+// through the live shadow map, temporal blending, a golden-angle bokeh gather, bloom and a filmic finish.
+// Lengths are in scene units. `reach` is how far beams are marched, `haze` their colour, `bloomFrom` where bloom starts.
+import {createPace} from './pace.js'
+import * as T from 'three'
+import {createSteady, squeeze} from './steady.js'
+import {focus} from './light.js'
+
+const full = 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}'
+const passes = []
+const pass = (uniforms, fragmentShader) => passes[passes.push(new T.ShaderMaterial({uniforms, vertexShader: full, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false})) - 1]
+const u = value => ({value})
+
+export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr: most = 1.75, reach = 2.6, haze = [1, .8, .56], bloom: glow = .055, bloomFrom = [.9, 3.2], discs = null} = {}) {
+  const HAZE = `vec3(${haze.map(n => Number(n).toFixed(3)).join()})`, n4 = v => Number(v).toFixed(4)
+  const renderer = new T.WebGLRenderer({canvas, powerPreference: 'high-performance', alpha: false, antialias: false})
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.toneMapping = T.NoToneMapping
+  renderer.info.autoReset = false
+  const half = {type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, stencilBuffer: false}
+  const frame = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType)})
+  const beams = new T.WebGLRenderTarget(4, 4, half), beams2 = beams.clone(), pre = new T.WebGLRenderTarget(4, 4, half), rough = pre.clone(), bokeh = pre.clone()
+  const mips = Array.from({length: 5}, () => new T.WebGLRenderTarget(4, 4, half)), ups = Array.from({length: 4}, () => new T.WebGLRenderTarget(4, 4, half))
+  const near = camera.near, far = camera.far
+  const common = {frame: u(frame.texture), depth: u(frame.depthTexture), pixel: u(new T.Vector2()), sharp: focus.sharp, aperture: focus.aperture, time: u(0)}
+  const zfn = `float metres(float z){return ${near.toFixed(5)}*${far.toFixed(2)}/(${far.toFixed(2)}-z*(${far.toFixed(2)}-${near.toFixed(5)}));}
+  float hash(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}`
+  const coc = `uniform vec2 sharp;uniform float aperture;
+  // Signed blur radius as a fraction of frame height. Negative is in front of the sharp band.
+  float blurOf(float d){return clamp(aperture*(d-clamp(d,sharp.x,sharp.y))/max(d,1e-3)*.0105,-.0195,.0195);}`
+
+  // Where things meet, less light gets in: worked out from the depth picture, at half size.
+  const shade = new T.WebGLRenderTarget(4, 4, {...half, type: T.UnsignedByteType}), shade2 = shade.clone()
+  const mShade = pass({depth: common.depth, inv: u(new T.Matrix4()), pixel: common.pixel, scale: u(1), ratio: u(1)}, `uniform sampler2D depth;uniform mat4 inv;uniform vec2 pixel;uniform float scale,ratio;${zfn}
+  vec3 spot(vec2 uv){vec4 p=inv*vec4(uv*2.-1.,texture2D(depth,uv).x*2.-1.,1.);return p.xyz/p.w;}
+  void main(){vec3 p=spot(vUv);float d=-p.z;if(d>9.){gl_FragColor=vec4(1.);return;}
+    vec2 e=pixel*1.5;vec3 r=spot(vUv+vec2(e.x,0.))-p,l=p-spot(vUv-vec2(e.x,0.)),t=spot(vUv+vec2(0.,e.y))-p,b=p-spot(vUv-vec2(0.,e.y));vec3 n=normalize(cross(abs(r.z)<abs(l.z)?r:l,abs(t.z)<abs(b.z)?t:b));
+    float R=clamp(d*.11,.018,.22),spin=hash(gl_FragCoord.xy)*6.2832,sum=0.;
+    for(int i=0;i<12;i++){float k=(float(i)+.5)/12.,a=float(i)*2.399963+spin;vec2 o=vec2(cos(a)*ratio,sin(a))*sqrt(k)*R*scale/d;vec3 v=spot(vUv+o)-p;float q=dot(v,v);sum+=max(0.,dot(v,n)-.02*d*.12)/(q+R*R*.04)*R*smoothstep(1.,.3,sqrt(q)/(R*1.6));}
+    gl_FragColor=vec4(vec3(clamp(1.-sum/12.*1.5,.12,1.)),1.);}`)
+  common.shade = u(shade.texture)
+  const steady = createSteady(pass, frame, common, camera, coc, zfn), held = u(null)
+
+  const mBeam = pass({depth: common.depth, inverse: u(new T.Matrix4()), eye: u(new T.Vector3()), shadowMap: u(null), shadowMatrix: u(new T.Matrix4()), sunDir: u(new T.Vector3()), time: common.time, mist: u(1)}, `
+  #include <packing>
+  uniform sampler2D depth,shadowMap;uniform mat4 inverse,shadowMatrix;uniform vec3 eye,sunDir;uniform float time,mist;
+  ${zfn}
+  void main(){
+    float z=texture2D(depth,vUv).x;vec4 w=inverse*vec4(vUv*2.-1.,z*2.-1.,1.);vec3 end=w.xyz/w.w,ray=end-eye;
+    float len=min(length(ray),${n4(reach)});ray=normalize(ray);
+    float jitter=hash(gl_FragCoord.xy),sum=0.;
+    for(int i=0;i<22;i++){
+      float t=(float(i)+jitter)/22.;t=t*t*len;vec3 p=eye+ray*t;
+      vec4 s=shadowMatrix*vec4(p,1.);s.xyz/=s.w;
+      float open=(s.x>0.&&s.x<1.&&s.y>0.&&s.y<1.)?step(s.z-.0006,unpackRGBAToDepth(texture2D(shadowMap,s.xy))):0.;
+      float haze=.75+.25*sin(p.x*9.+time*.25+sin(p.y*13.-time*.2)*1.4)*sin(p.z*11.+time*.17);
+      sum+=open*haze*2.*sqrt(t/len)*len/22.;
+    }
+    float g=.62,c=dot(ray,sunDir),phase=(1.-g*g)/pow(1.+g*g-2.*g*c,1.5);
+    gl_FragColor=vec4(vec3(sum*(.35+phase)*.05*mist),1.);
+  }`)
+  const mSoft = pass({map: u(null), step: u(new T.Vector2())}, `uniform sampler2D map;uniform vec2 step;void main(){vec4 c=vec4(0.);for(int i=-3;i<=3;i++)c+=texture2D(map,vUv+step*float(i));gl_FragColor=c/7.;}`)
+  const mPre = pass({held, pixel: common.pixel, beams: u(beams.texture)}, `
+  uniform sampler2D held,beams;uniform vec2 pixel;${squeeze}
+  void main(){
+    // Weigh down fireflies while shrinking, and keep the nearest blur.
+    vec3 c=vec3(0.);float w=0.,b=1.;
+    for(int i=0;i<4;i++){vec2 o=vec2(float(i&1)-.5,float(i>>1)-.5)*pixel;vec4 t=texture2D(held,vUv+o);vec3 s=min(opened(t.rgb),vec3(40.));float k=1./(1.+max(s.r,max(s.g,s.b)));c+=s*k;w+=k;b=min(b,t.a/BLUR);}
+    c=c/w+texture2D(beams,vUv).rgb*${HAZE};
+    gl_FragColor=vec4(c,b);
+  }`)
+  const mBokeh = pass({map: u(pre.texture), ratio: u(1), time: common.time}, `
+  uniform sampler2D map;uniform float ratio;${zfn}
+  void main(){
+    vec4 mid=texture2D(map,vUv);float reach=.0195,spin=hash(gl_FragCoord.xy)*6.2832;
+    vec3 sum=mid.rgb;float w=1.,nearSum=0.,front=0.;
+    for(int i=1;i<49;i++){
+      float r=sqrt(float(i)/48.),a=float(i)*2.399963+spin;
+      vec2 o=vec2(cos(a)*ratio,sin(a))*r*reach;vec4 s=texture2D(map,vUv+o);
+      float rad=r*reach,size=abs(s.a);
+      // Things behind the focus cannot bleed over sharp things in front of them.
+      if(s.a>mid.a&&s.a>0.)size=min(size,abs(mid.a)*1.6);
+      float k=smoothstep(rad-.0016,rad+.0004,size);
+      sum+=s.rgb*k;w+=k;if(s.a<0.)front+=k;
+    }
+    gl_FragColor=vec4(sum/w,clamp(front/18.,0.,1.));
+  }`)
+  // The spin noise is balanced over every 3x3 block, so one small box filter removes it.
+  const mFill = pass({map: u(rough.texture), step: u(new T.Vector2())}, `uniform sampler2D map;uniform vec2 step;void main(){vec4 c=vec4(0.);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)c+=texture2D(map,vUv+vec2(x,y)*step);gl_FragColor=c/9.;}`)
+  const mDown = pass({map: u(null), pixel: u(new T.Vector2()), first: u(0)}, `uniform sampler2D map;uniform vec2 pixel;uniform float first;
+  vec3 s(vec2 o){vec3 c=min(texture2D(map,vUv+o*pixel).rgb,vec3(30.));if(first>.5){float l=max(c.r,max(c.g,c.b));c*=smoothstep(${n4(bloomFrom[0])},${n4(bloomFrom[1])},l);}return c;}
+  void main(){gl_FragColor=vec4((s(vec2(0.))*4.+s(vec2(1.,1.))+s(vec2(-1.,1.))+s(vec2(1.,-1.))+s(vec2(-1.,-1.))+(s(vec2(1.4,0.))+s(vec2(-1.4,0.))+s(vec2(0.,1.4))+s(vec2(0.,-1.4)))*2.)/16.,1.);}`)
+  const mUp = pass({map: u(null), base: u(null), pixel: u(new T.Vector2())}, `uniform sampler2D map,base;uniform vec2 pixel;void main(){vec3 c=vec3(0.);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)c+=texture2D(map,vUv+vec2(x,y)*pixel).rgb*(x==0?2.:1.)*(y==0?2.:1.);gl_FragColor=vec4(c/16.*.95+texture2D(base,vUv).rgb,1.);}`)
+  const mEnd = pass({held, pixel: common.pixel, beams: u(beams.texture), bokeh: u(bokeh.texture), bloom: u(ups[0].texture), speed: u(0), fade: u(0), exposure: u(1), grey: u(0), glow: u(glow)}, `
+  uniform sampler2D held,beams,bokeh,bloom;uniform vec2 pixel;uniform float speed,fade,exposure,grey,glow;${squeeze}
+  // AgX, Troy Sobotka. Polynomial fit by Benjamin Wrensch.
+  vec3 agx(vec3 v){
+    v=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104)*v;
+    v=clamp((log2(max(v,1e-10))+12.47393)/16.5,0.,1.);
+    vec3 a=v*v,b=a*a;v=15.5*b*a-40.14*b*v+31.96*b-6.868*a*v+.4298*a+.1191*v-.00232;
+    float l=dot(v,vec3(.2126,.7152,.0722));v=pow(max(v,0.),vec3(1.22,1.24,1.27));v=l+1.32*(v-l);
+    v=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116)*v;
+    return clamp(v,0.,1.);
+  }
+  void main(){
+    vec2 p=vUv-.5;float r=dot(p,p);vec2 q=vUv;
+    vec4 own=texture2D(held,q);float b=own.a/BLUR;
+    vec4 e=texture2D(held,q+vec2(pixel.x,0.)),f=texture2D(held,q-vec2(pixel.x,0.)),g=texture2D(held,q+vec2(0.,pixel.y)),h=texture2D(held,q-vec2(0.,pixel.y));vec3 round=(e.rgb+f.rgb+g.rgb+h.rgb)*.25;
+    vec3 sharp=opened(clamp(own.rgb+(own.rgb-round)*.22,0.,.985));
+    if(speed>.01){sharp=vec3(0.);for(int i=0;i<8;i++)sharp+=opened(texture2D(held,q-p*speed*float(i)*.0065*smoothstep(.02,.3,r)).rgb);sharp/=8.;}
+    sharp+=texture2D(beams,q).rgb*${HAZE};
+    vec4 soft=texture2D(bokeh,q);
+    // A hair covers a part of a pixel, its distance covers all of it. So whether a place is blurred is asked of its neighbours too.
+    vec4 near4=smoothstep(.0009,.0028,abs(vec4(e.a,f.a,g.a,h.a)/BLUR));float me=smoothstep(.0009,.0028,abs(b)),k=max(mix(me,max(me,dot(near4,vec4(.25))*1.5),.85),soft.a);k=min(k,1.);
+    vec3 c=mix(sharp,soft.rgb,k)+texture2D(bloom,q).rgb*glow;
+    c*=exposure*(1.-.42*smoothstep(.12,.62,r));
+    c=agx(c);
+    c=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*vec3(1.02,.98,.92),grey);
+    c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)*.006; // enough to hide banding, and it stands still
+    gl_FragColor=vec4(c*(1.-fade),1.);
+  }`)
+  // Lamps out of focus are drawn as what they become in a real lens: one clean disc each, laid into the blurred picture.
+  let discMesh = null, discScene = null
+  if (discs) {
+    const g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(2, 2); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('spot', new T.InstancedBufferAttribute(discs.spots, 4)); g.instanceCount = discs.spots.length / 4
+    discMesh = new T.Mesh(g, new T.ShaderMaterial({transparent: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, depthTest: false, depthWrite: false, uniforms: {depth: common.depth, sharp: common.sharp, aperture: common.aperture, on: discs.matrix, power: discs.power, ratio: mBokeh.uniforms.ratio, strength: discs.strength, grow: discs.grow}, vertexShader: `attribute vec4 spot;uniform mat4 on;uniform sampler2D depth;uniform float power,ratio,strength,grow;varying vec2 q,mid;varying float far,lit,size;${zfn}${coc}
+      void main(){vec4 v=viewMatrix*on*vec4(spot.xyz,1.),c=projectionMatrix*v;far=-v.z;q=position.xy;float b=abs(blurOf(far));b*=1.+grow*smoothstep(.003,.011,b)*max(1.,.0165/b);size=b;vec2 s=c.xy/max(c.w,.001)*.5+.5;mid=s*2.-1.;lit=0.;
+        if(far>.03&&b>.0012&&spot.w<power*1.02){float seen=0.;for(int i=0;i<5;i++){float a=float(i)*1.2566;vec2 o=i==0?vec2(0.):vec2(cos(a)*ratio,sin(a))*b*.55;seen+=step(far-.42,metres(texture2D(depth,s+o).x));}
+        float own=.0052*projectionMatrix[1][1]*.5/far;lit=min(own*own/(b*b),1.2)*strength*(.25+1.1*fract(spot.w*37.7))*(.35+.65*power)*(.12+.88*seen/5.)*smoothstep(.0012,.0035,b);}
+        gl_Position=lit>.0005?vec4(c.xy/c.w+position.xy*vec2(ratio,1.)*b*2.*(.86+.28*fract(spot.w*91.3)),0.,1.):vec4(2.,2.,2.,1.);}`, fragmentShader: `uniform sampler2D depth;uniform vec2 sharp;varying vec2 q,mid;varying float far,lit,size;${zfn}
+      void main(){vec2 p=q*1.04;float d=length(p),w=max(fwidth(d),.02);
+        // Towards the edge of the picture the barrel of the lens cuts the disc into a lemon.
+        float cut=length(p+mid*.55);float in1=smoothstep(1.,1.-w*1.6,d)*smoothstep(1.32,1.32-w*2.,cut);float ring=.72+.5*smoothstep(.62,.97,d);
+        float near1=min(sharp.y+.01,far*.5),open=0.;ivec2 at=ivec2(gl_FragCoord.xy*2.);for(int i=0;i<5;i++){ivec2 o=i==0?ivec2(0):i==1?ivec2(2,0):i==2?ivec2(-2,0):i==3?ivec2(0,2):ivec2(0,-2);open+=smoothstep(near1,near1+.12,metres(texelFetch(depth,at+o,0).x));}open=min(1.,open*.27);gl_FragColor=vec4(vec3(1.,.5,.17)*lit*ring*in1*open,0.);}`}))
+    discMesh.frustumCulled = false; discScene = new T.Scene(); discScene.add(discMesh)
+  }
+  const quad = new T.Mesh(new T.PlaneGeometry(2, 2), mEnd), post = new T.Scene(), flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  quad.frustumCulled = false; post.add(quad)
+  const draw = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(post, flat) }
+  // A new size empties the canvas. So it only takes it on right before it draws, or the player would see it black.
+  let W = 0, H = 0, quality = 1, stale = false, fixed = null
+  function resize() {
+    const dpr = fixed ? 1 : Math.min(devicePixelRatio || 1, most) * quality, w = fixed ? fixed[0] : Math.max(2, Math.round(innerWidth * dpr)), h = fixed ? fixed[1] : Math.max(2, Math.round(innerHeight * dpr))
+    if (w === W && h === H) return
+    W = w; H = h; renderer.setSize(w, h, false); frame.setSize(w, h); steady.resize(w, h)
+    const hw = w >> 1, hh = h >> 1
+    for (const t of [pre, rough, bokeh, beams, beams2, shade, shade2]) t.setSize(hw, hh)
+    mips.forEach((t, i) => t.setSize(Math.max(1, w >> i + 2), Math.max(1, h >> i + 2))); ups.forEach((t, i) => t.setSize(Math.max(1, w >> i + 2), Math.max(1, h >> i + 2)))
+    common.pixel.value.set(1 / w, 1 / h); mBokeh.uniforms.ratio.value = h / w
+    camera.aspect = w / h; camera.updateProjectionMatrix()
+  }
+  const fit = () => { if (stale) { stale = false; resize() } }
+  resize(); addEventListener('resize', () => { stale = true })
+  function render({time, near, far, aperture = 1, speed = 0, fade = 0, exposure = 1, grey = 0, animal = null, mist = 1, corners = true}) {
+    fit()
+    renderer.info.reset()
+    common.time.value = time; common.sharp.value.set(near, far); common.aperture.value = aperture
+    steady.nudge(W, H); renderer.setRenderTarget(frame); renderer.render(scene, camera)
+    mShade.uniforms.inv.value.copy(camera.projectionMatrixInverse); mShade.uniforms.scale.value = camera.projectionMatrix.elements[5] * .5; mShade.uniforms.ratio.value = H / W; if (corners) draw(mShade, shade2); mFill.uniforms.map.value = shade2.texture; mFill.uniforms.step.value.set(1 / shade.width, 1 / shade.height); draw(mFill, shade); if (!corners) { renderer.setRenderTarget(shade); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.setClearColor(0, 1) } mFill.uniforms.map.value = rough.texture
+    const b = mBeam.uniforms
+    if (sun?.shadow.map && mist > 0) {
+    b.mist.value = mist; b.shadowMap.value = sun.shadow.map.texture; b.shadowMatrix.value.copy(sun.shadow.matrix); b.eye.value.copy(camera.position); b.sunDir.value.copy(sun.position).sub(sun.target.position).normalize()
+    b.inverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
+    draw(mBeam, beams) }
+    steady.blend(draw, animal); held.value = steady.texture()
+    if (sun?.shadow.map) { mSoft.uniforms.map.value = beams.texture; mSoft.uniforms.step.value.set(2 / W, 0); draw(mSoft, beams2)
+    mSoft.uniforms.map.value = beams2.texture; mSoft.uniforms.step.value.set(0, 2 / H); draw(mSoft, beams) }
+    draw(mPre, pre); draw(mBokeh, rough); mFill.uniforms.step.value.set(1 / rough.width, 1 / rough.height); draw(mFill, bokeh)
+    if (discScene) { const auto = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(bokeh); renderer.render(discScene, camera); renderer.autoClear = auto }
+    let from = pre
+    mips.forEach((t, i) => { mDown.uniforms.map.value = from.texture; mDown.uniforms.first.value = i ? 0 : 1; mDown.uniforms.pixel.value.set(1 / from.width, 1 / from.height); draw(mDown, t); from = t })
+    for (let i = 3; i >= 0; i--) { mUp.uniforms.map.value = (i === 3 ? mips[4] : ups[i + 1]).texture; mUp.uniforms.base.value = mips[i].texture; const t = mUp.uniforms.map.value.image; mUp.uniforms.pixel.value.set(1 / t.width, 1 / t.height); draw(mUp, ups[i]) }
+    Object.assign(mEnd.uniforms.speed, {value: speed}); mEnd.uniforms.fade.value = fade; mEnd.uniforms.exposure.value = exposure; mEnd.uniforms.grey.value = grey
+    draw(mEnd, null)
+  }
+  // Shaders are built by the graphics card in the background, so the picture never stands still for them.
+  // Asked for one by one while drawing, they hold everything up for many seconds on a first visit.
+  // With `pause` they are handed over a few per frame, so what is already on screen keeps moving.
+  async function warm(things, onPart = () => {}, pause = null) {
+    const had = new Set(renderer.info.programs), into = (t, job) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(t); job(); renderer.setRenderTarget(was) }
+    if (pause) {
+      const seen = new Set(), list = []; let start = performance.now(); things.traverse(o => { if (o.material && !seen.has(o.material)) { seen.add(o.material); list.push(o) } })
+      for (const o of list) { into(frame, () => renderer.compile(o, camera, scene)); if (performance.now() - start > 8) { await pause(); start = performance.now() } }
+    }
+    const kinds = new T.Group(), end = new T.Group(); for (const m of passes) (m === mEnd ? end : kinds).add(new T.Mesh(quad.geometry, m))
+    into(frame, () => { renderer.compile(things, camera, scene); renderer.compile(kinds, flat) }); into(null, () => renderer.compile(end, flat))
+    for (;;) { const list = renderer.info.programs.filter(p => !had.has(p)), done = list.filter(p => p.isReady()).length; onPart(list.length ? done / list.length : 1); if (done === list.length) return; await new Promise(r => setTimeout(r, 30)) }
+  }
+  // The first time something is drawn it costs far more than ever after. So each thing is drawn once
+  // where nobody sees it, one per frame, before any of it is shown. `shadows` draws the shadow it throws on the way, too.
+  async function rehearse(things, lights, sky, pause, {tell = () => {}, shadows = false} = {}) {
+    const eye = camera.clone(), all = lights, spot = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: frame.samples}), plain = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType})
+    const bare = scene.background, auto = renderer.shadowMap.autoUpdate, target = renderer.getRenderTarget()
+    eye.layers.set(5); for (const l of all) l.layers.enable(5)
+    let start = performance.now()
+    try {
+      for (const o of things) for (const t of [spot, plain]) {
+        const culled = o.frustumCulled, count = o.count, up = []; for (let p = o; p && p !== scene; p = p.parent) if (!p.visible) { p.visible = true; up.push(p) }
+        o.frustumCulled = false; if (count === 0) o.count = 1; o.layers.enable(5); renderer.shadowMap.autoUpdate = shadows; scene.background = sky
+        try { renderer.setRenderTarget(t); renderer.render(scene, eye) } finally { renderer.setRenderTarget(target); renderer.shadowMap.autoUpdate = auto; scene.background = bare; for (const p of up) p.visible = false; o.frustumCulled = culled; if (count === 0) o.count = 0; o.layers.disable(5) }
+        if (t === plain) tell(); if (performance.now() - start > 8) { await pause(); start = performance.now() }
+      }
+    } finally { for (const l of all) l.layers.disable(5); spot.dispose(); plain.dispose() }
+  }
+  // Hold the frame rate by moving resolution in small steps.
+  const pace = createPace()
+  function adapt(ms) { const q = pace(ms); if (q !== quality) { quality = q; stale = true } }
+  // The size is asked for on the way to a render(), so a new one is taken on here already.
+  return {renderer, focusAll() { common.sharp.value.set(0, 1e3) }, render, adapt, anew: pace.anew, warm, rehearse, forget: steady.forget, size: () => { fit(); return [W, H] }, quality: () => quality, hold(w, h) { fixed = [w, h]; stale = true; steady.forget() }, release() { fixed = null; stale = true; steady.forget() }}
+}

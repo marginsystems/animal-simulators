@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0d12">
+<meta name="description" content="It is 3 a.m. The tree is right there. Be a cat, alone with a Christmas tree.">
+<link rel="icon" href="data:,"><title>Cat Simulator</title>
+</head>
+<body data-screen="loading">
+<canvas id="world" aria-label="Cat Simulator game view"></canvas>
+<div id="shade"></div><div id="lidA"></div><div id="lidB"></div><div id="flash"></div><figure id="photo" hidden><img alt="Your cat's mug shot"><figcaption>Right-click or press and hold the picture to save it. <button id="shut">Back</button></figcaption></figure>
+<div id="corner"><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12" stroke-width="3"/></svg></button><button id="sound" aria-label="Turn sound off" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4Z" fill="currentColor"/><path class="wave" d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.5 7.5 0 0 1 0 10.4"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg></button></div>
+<main id="menu">
+  <h1><span>Cat</span><em>Simulator</em></h1>
+  <p id="story">It is 3 a.m. <br>The tree is right there.</p>
+  <div id="go"><button id="play" disabled><span id="label">Be the cat</span></button></div>
+  <div id="coats" role="radiogroup" aria-label="Choose your cat"></div><p id="coatName"></p>
+  <p id="keys"><span class="desk"><kbd>WASD</kbd> Prowl <kbd>Space</kbd> Jump <br><kbd>Hold click</kbd> Push, slowly. Let go: whack</span></p>
+</main>
+<a id="maker" href="https://mergestorm.ai/?utm_source=cat-simulator&amp;utm_medium=game&amp;utm_campaign=built-by" target="_blank" rel="noopener"><svg viewBox="64 64 384 384" width="18" height="18" fill="currentColor" aria-hidden="true"><rect x="103.685" y="79.639" width="336.635" height="32.005"/><rect x="71.68" y="143.816" width="288.545" height="32.005"/><rect x="103.685" y="207.993" width="192.363" height="32.005"/><rect x="151.775" y="272.002" width="176.277" height="32.005"/><rect x="215.952" y="336.179" width="96.182" height="32.005"/><rect x="264.043" y="400.356" width="32.005" height="32.005"/></svg><span>Built by <b>Mergestorm</b></span></a>
+<section id="hud" inert>
+  <div id="score"><b id="points">$0</b></div>
+  <div id="sleep"><span id="sleepText">Noise: all asleep</span><div id="meter"><i></i></div><b id="time">75</b></div>
+  <div id="dot"></div><div id="hint" role="status"></div>
+  <div id="fall"><strong id="fallName"></strong><dl><div><dt>Height</dt><dd id="fH"></dd></div><div><dt id="fTn">In the air</dt><dd id="fT"></dd></div><div><dt>Speed</dt><dd id="fV"></dd></div></dl><p id="fallPrice"></p></div>
+  <div id="swing"><span>Wait</span><div><i></i></div></div>
+  <div id="arrow"><svg viewBox="0 0 24 24"><path d="M12 3 4 20l8-4 8 4Z" fill="currentColor"/></svg><span>Basket</span></div>
+  <div id="stick"><i></i></div><button id="bJump">Jump</button><button id="bPaw">Paw</button>
+</section>
+<div id="paid"></div>
+<h2 id="verdict"></h2>
+<section id="over" inert><h2 id="charge"></h2><p id="sum"></p><p id="known"></p><div><button id="again"><span>Do it again</span></button><button id="save"><span>Save mug shot</span></button></div></section>
+<section id="rest" inert><h2>Paused</h2><div><button id="resume"><span>Keep going</span></button><button id="restart"><span>Restart</span></button></div></section>
+<script type="module" src="/src/main.js"></script>
+</body></html>

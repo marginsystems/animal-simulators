@@ -1,0 +1,58 @@
+// Eight coats. Each is a rule that says what colour a hair has at its root and at its tip, for any place on the cat.
+import * as T from 'three'
+import {mix, noise3, ss} from './util.js'
+const C = h => new T.Color(h), abs = Math.abs
+export const COATS = {
+  orange: {name: 'Orange tabby', base: C('#c4844a'), dark: C('#7c3b12'), pale: C('#f3d9b4'), white: C('#f7ead6'), nose: '#c9776a', rim: '#2c130d', eye: ['#d9a93a', '#8a8a2a'], tabby: 1, bib: .75, ear: '#d29a86', swatch: ['#d58a42', '#8a3f12']},
+  grey: {name: 'Grey tabby', base: C('#8a7d6b'), dark: C('#1f1a16'), pale: C('#d9cbb4'), white: C('#efe6d8'), nose: '#a5594a', rim: '#0e0a08', eye: ['#b9c94a', '#5c8a2a'], tabby: 1.25, bib: .45, ear: '#a98274', swatch: ['#94897a', '#2b2622']},
+  black: {name: 'Black', base: C('#1a1512'), dark: C('#0b0908'), pale: C('#241c17'), white: C('#1a1512'), nose: '#1c1614', rim: '#050404', eye: ['#f0b52a', '#c06a10'], tabby: .25, bib: 0, ear: '#3a2b27', swatch: ['#2a2320', '#0c0a09']},
+  tuxedo: {name: 'Tuxedo', base: C('#181412'), dark: C('#0a0808'), pale: C('#1c1714'), white: C('#f4eee2'), nose: '#c98479', rim: '#070505', eye: ['#cfd24a', '#6f9a2c'], tabby: 0, bib: 1, tux: 1, ear: '#5a423c', swatch: ['#17130f', '#f4eee2']},
+  calico: {name: 'Calico', base: C('#f3eadb'), dark: C('#17110e'), pale: C('#f6eee0'), white: C('#f6eee0'), nose: '#d58d82', rim: '#2a1712', eye: ['#d9bf3e', '#8f8a22'], tabby: 0, bib: 1, patch: 1, ear: '#d9a595', orange: C('#bd7a42'), swatch: ['#c9702a', '#17110e']},
+  tortie: {name: 'Tortoiseshell', base: C('#1c1410'), dark: C('#0d0908'), pale: C('#5a2f14'), white: C('#4a2814'), nose: '#4a2c26', rim: '#0a0605', eye: ['#e0a92e', '#a8701a'], tabby: 0, bib: 0, mottle: 1, ear: '#5a4038', orange: C('#92603a'), swatch: ['#a9581e', '#1c1410']},
+  siamese: {name: 'Siamese', base: C('#e6d6ba'), dark: C('#241712'), pale: C('#eee2ca'), white: C('#eadcc2'), nose: '#4a322b', rim: '#120b09', eye: ['#62b4ff', '#1f62e6'], tabby: 0, bib: 0, points: 1, ear: '#5a3f38', swatch: ['#e6d6ba', '#3a261d']},
+  white: {name: 'White', base: C('#efe8db'), dark: C('#e2d8c6'), pale: C('#f5efe4'), white: C('#f7f2e8'), nose: '#dc9a90', rim: '#5a3a34', eye: ['#6fbcff', '#2a6fe6'], eye2: ['#e3a834', '#a8691a'], tabby: 0, bib: 1, ear: '#e2ab9e', swatch: ['#f4eee2', '#7cbcf4']}
+}
+// How far a place is from the line of the lips.
+export const mouth = (x, y, z) => { const X = abs(x); if (z < 1.4 || y > -.9 || X > 1.3) return 9; const at = -1.56 - .28 * ss(0, .7, X) + .07 * ss(.8, 1.3, X); return Math.min(Math.hypot(Math.max(0, Math.abs(y + 1.33) - .3), X), Math.abs(y - at) + .25 * ss(.7, 1.3, X)) }
+const band = (x, w) => ss(w, w * .35, abs(x))
+// part: 0 head, 1 body, 2 tail, 3 ear, 4 leg (paws seen from inside). `long` runs along a tail or leg, 0 at the body.
+export function dyer(coat) {
+  const c = COATS[coat] || COATS.orange, t = new T.Color()
+  return (part, long = 0) => (p, n, rand, a, b) => {
+    const {x, y, z} = p, X = abs(x), wob = noise3(x * .9 + 9, y * .9, z * .9 + 3) - .5, fine = noise3(x * 3 + 5, y * 3, z * 3) - .5; let dark = 0, pale = 0, white = 0
+    const l = typeof long === 'function' ? long(p) : long
+    if (part === 0) {
+      const dn = Math.hypot(x, y + .69, z - 4.1), ex = X - 1.9, ey = y - .44, eye = Math.hypot(ex, ey * 1.1)
+      if (c.tabby) {
+        const top = ss(1.35, 2.2, y - .15 * (z < 0 ? z : 0)), back = z - 2.2
+        // The M on the brow, running on over the crown as stripes.
+        const w = .19 + .1 * ss(2, -2, z), sx = X + wob * .35 + fine * .22
+        dark = Math.max(band(sx - .32 - .12 * ss(2.6, 1.6, y), w * 1.05), band(sx - 1.02 - .22 * ss(3, 1.4, y), w * 1.1), band(sx - 1.86 + .16 * back, w * 1.15), band(sx - 2.7 + .1 * back, w)) * top * ss(3.4, 2.6, z)
+        // From the corner of the eye across the cheek, twice.
+        const side = ss(2.75, 3.25, X + .12 * y), u = y + .28 * z + wob * .55 + fine * .25; dark = Math.max(dark, side * band(u - .72, .24), side * band(u + .55, .26) * ss(3, .8, z), ss(3, 3.4, X) * band(u + 1.75, .24) * ss(2, 0, z), ss(-.8, -2, z) * band(((y * .9 + z * .3) % 1.5 + 1.5) % 1.5 - .75, .3))
+        dark = Math.max(dark, band(ex + 1.25 + ey * .25, .15) * ss(-.9, -.2, ey) * ss(.4, -.1, ey) * .8)
+        dark *= Math.min(1, c.tabby) * (.55 + .45 * ss(.12, .5, rand + dark * .3))
+        pale = Math.max(ss(1.95, 1.4, eye) * ss(-.3, .3, Math.abs(ey) - .35 * ex) * .6, ss(1.2, .5, Math.hypot(X - 1.2, (y + .75) * 1.2)) * .3)
+      }
+      const chin = ss(-1.05 + wob * .5, -1.6 + wob * .5, y - .22 * Math.max(0, z - 1.7)); white = chin * ss(1.5, 2.6, z + .4) * (X < 2.6 ? 1 : ss(3.3, 2.4, X)); white = Math.max(white, ss(-2.4, -3.2, y) * ss(-2.5, .5, z)) * Math.min(1, c.bib * 1.35)
+      if (c.tabby) white = Math.max(white, ss(1.75, 1.2, Math.hypot(X - .75, (y + 1.42) * 1.15, (z - 3.5) * .8)) * .85)
+      if (c.tux) { const blaze = ss(.34 + .55 * ss(1, -1.4, y), .1 + .5 * ss(1, -1.4, y), X + wob * .3 + fine * .1) * ss(2.8, 1.4, y) * ss(.5, 1.8, z); white = Math.max(ss(1.9, 1.5, Math.hypot(X - .65, (y + 1.55) * 1.05, (z - 3.2) * .7) + wob * .4), ss(-1.4, -2, y + wob * .7) * ss(-1.5, 0, z), blaze) }
+      if (c.points) { dark = ss(3.6, 1.5, dn + wob * .9 + .35 * Math.max(0, y - 1)) ; dark = Math.max(dark, ss(2.3, 1.2, eye + wob * .4) * .75) }
+      if (c.patch) { white = 1; const m = noise3(x * .33 + 2.2, y * .3 + 1, z * .3 + 5) + fine * .1; dark = ss(.02, .1, x - .3 + wob * .6) * ss(.3, .9, y + .25 * wob) ; pale = 0; const o = ss(-.05, -.25, x - wob * .5 + .35) * ss(-.35, .1, y - .1 + wob); a.copy(c.white).lerp(c.orange, o).lerp(c.dark, dark * (m > .2 ? 1 : 0)); b.copy(a); a.multiplyScalar(.62); return }
+      if (c.mottle) { const m = noise3(x * .9 + 40, y * .7 + 3, z * .7) * .5 + noise3(x * 3.4, y * 1.6 + 8, z * 1.6) * .35 + noise3(x * 9, y * 4, z * 4) * .2, o = ss(.50, .68, m + (x > 0 ? .05 : -.05) * ss(2.5, 0, Math.abs(y - 1)) + (rand - .5) * .22) * .85; a.copy(c.base).lerp(c.orange, o); b.copy(a).multiplyScalar(1.15); a.multiplyScalar(.5); return }
+    } else if (part === 3) { dark = c.points ? 1 : c.tabby ? .35 + .4 * ss(.55, 1, l) : 0; pale = c.tabby * .3 * ss(.3, 0, l); if (c.patch || c.mottle) { a.copy(x > 0 ? c.dark : c.orange); b.copy(a); a.multiplyScalar(.6); return } }
+    else {
+      if (c.tabby) { const u = part === 1 ? (y * .55 + z * .35 + Math.sin(X * .5) * 1.2 + wob * 1.6) / 2.3 : l * (part === 2 ? 7 : 6) + wob * .35; dark = ss(.3, .16, abs(u - Math.floor(u) - .5)) * Math.min(1, c.tabby) * (part === 1 ? ss(2.2, 4.4, X + Math.max(0, -z) * .7) : 1); if (part === 2) dark = Math.max(dark, ss(.86, .95, l)); if (part === 4) { const v = l * 5.2 + wob * 1.1 + fine * .5; dark = ss(.30, .15, abs(v - Math.floor(v) - .5)) * ss(.88, .74, l) * (.62 + .36 * ss(.2, .7, rand + noise3(x * 2, y * 2, z * 1.2) * .5)) * ss(-.95, .1, n.y + .4); pale = ss(.72, .95, l) * .55 + ss(-.2, -.8, n.y) * .5 } }
+      if (part === 1) { white = ss(3.6 + wob * 2, 2.2 + wob * 2, X * (y > 14 ? 1 : 1.2)) * ss(0, 3, z) * Math.min(1, c.bib * 1.1) * ss(4, 9, y) ; if (y < 5.5 + wob * 2 && z > 1) white = Math.max(white, c.bib >= .7 ? 1 : 0) }
+      if (part === 4) white = c.bib >= .9 ? ss(.70, .82, l + wob * .12) : c.bib >= .7 && c.tabby ? ss(.86, .93, l + wob * .04) * .9 : 0
+      if (c.points) dark = part === 1 ? ss(7, 2, y + wob * 2) : part === 2 ? 1 : ss(.1, .7, l)
+      if (c.patch) { const m = noise3(x * .16 + 7, y * .16 + l * 3, z * .16 + 1), q = noise3(x * .18 + 27, y * .18 + 9 + l * 4, z * .18), front = part === 1 ? ss(2, 4.5, X + Math.max(0, -z)) : part === 4 ? ss(.52, .40, l + wob * .3) : 1; a.copy(c.white).lerp(c.orange, ss(.52, .56, m) * front).lerp(c.dark, ss(.58, .62, q) * front); b.copy(a); a.multiplyScalar(.62); return }
+      if (c.mottle) { const m = noise3(x * .45 + 40, y * .4 + l * 3, z * .3) * .5 + noise3(x * 2.4, y * 1.1 + 8, z * .8) * .35 + noise3(x * 6, y * 3, z * 2) * .2; a.copy(c.base).lerp(c.orange, ss(.54, .70, m + (rand - .5) * .22) * .85); b.copy(a).multiplyScalar(1.15); a.multiplyScalar(.5); return }
+    }
+    // Ticked hair: pale near the skin, dark at the tip. That is what makes a tabby look soft.
+    t.copy(c.base).lerp(c.pale, Math.min(1, pale)).lerp(c.dark, dark * .92); a.copy(t); b.copy(t); a.lerp(c.pale, .22 * (1 - dark)).multiplyScalar(.7); if (c.tabby && rand > .72) b.lerp(c.dark, .5); else if (c.tabby && rand < .22) b.lerp(c.pale, .45 * (1 - dark))
+    if (white > 0) { a.lerp(t.copy(c.white).multiplyScalar(.7), white); b.lerp(c.white, white) }
+    if (part === 4 && z > -.3) { const g = X / (1 + .05 * z), f = ss(.17, .03, Math.min(g, abs(g - .7))) * ss(-.3, .5, z) * ss(-.5, 0, n.y + .3); a.multiplyScalar(1 - .72 * f); b.multiplyScalar(1 - .62 * f) } // the gaps between the toes
+    if (part === 0) { const h = Math.hypot(X - .26, y + .74, (z - 4.05) * .6); if (h < .34) { a.setRGB(.01, .006, .005); b.copy(a) } const m = ss(.02, .16, mouth(x, y, z)); if (m < 1) { a.multiplyScalar(.45 + .55 * m); b.multiplyScalar(.5 + .5 * m) } const pad = ss(.62, .3, Math.hypot(X - .95, (y + 1.32) * 1.3)) * ss(.52, .62, noise3(X * 5.2 + 3, y * 6.5, 4)); if (pad > 0) b.multiplyScalar(1 - .6 * pad) }
+  }
+}
