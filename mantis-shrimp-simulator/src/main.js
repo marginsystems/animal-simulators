@@ -349,7 +349,7 @@ async function rehearse() {
   const list = [fx.cav, glass.lines, glass.walls, ...glass.unseen]; { const met = new Set(); for (const i of prey.list) i.owner?.traverse(o => { if (o.isMesh && !met.has(o.material)) { met.add(o.material); list.push(o) } }) } for (const g of [...late, hand.group, fin.outside, fin.bowl]) g.traverse(o => { if (o.isMesh) list.push(o) })
   const pause = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); if (!FILM) await soon(26); busy = true // first the control for slow devices has its look, and what follows must not confuse it
   for (const o of list) { if (game.screen !== 'menu') await new Promise(r => setTimeout(r, 120)); await lens.rehearse([o], [sun, sky, fill, warm], null, pause) }
-  arrive(); busy = false
+  arrive(); lens.anew(); busy = false
   for (const g = glass.practise(); ;) { const t = performance.now(); let r; do r = g.next(); while (!r.done && performance.now() - t < 7); if (r.done) break; await pause() }
 }
 const ready = (async () => {

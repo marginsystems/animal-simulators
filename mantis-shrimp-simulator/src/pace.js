@@ -20,7 +20,7 @@ export function createPace() {
   // Perhaps that something else was only the start of the game. When frames take clearly less or more than then, it may look again.
   const rested = ms => { rest = Math.max(0, rest - ms); if (rest && (usual < stuck * .75 || usual > stuck * 2)) { rest = 0; tired = 1 } }
   // Takes the length of one frame, gives back how sharp to draw, .35 to 1.
-  return ms => {
+  const pace = ms => {
     ms = Math.min(ms, LONGEST)
     if (watch) { // just changed: the first frames do not count, then it looks whether it helped
       seen++; time += ms
@@ -44,4 +44,8 @@ export function createPace() {
     else if (calm > 120) base = 0
     return quality
   }
+  // The game calls this when the picture itself has become much heavier or lighter, for instance when the room appears around
+  // an animal that stood alone. Frames from before then say nothing about whether fewer pixels help, so it compares afresh.
+  pace.anew = () => { watch = seen = time = sum = top = second = slow = calm = heavy = load = full = base = rest = 0; rising = jumped = false; tired = 1 }
+  return pace
 }

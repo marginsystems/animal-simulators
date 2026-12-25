@@ -181,5 +181,5 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
   const pace = createPace()
   function adapt(ms) { const q = pace(ms); if (q !== quality) { quality = q; stale = true } }
   // The size is asked for on the way to a render(), so a new one is taken on here already.
-  return {renderer, render, adapt, warm, rehearse, forget: steady.forget, size: () => { fit(); return [W, H] }, quality: () => quality, hold(w, h) { fixed = [w, h]; stale = true; steady.forget() }}
+  return {renderer, render, adapt, anew: pace.anew, warm, rehearse, forget: steady.forget, size: () => { fit(); return [W, H] }, quality: () => quality, hold(w, h) { fixed = [w, h]; stale = true; steady.forget() }}
 }
