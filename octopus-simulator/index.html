@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#04090c">
+<meta name="description" content="The aquarium is closed. The sea is fifty metres away. Be the octopus.">
+<link rel="icon" href="data:,"><title>Octopus Simulator</title>
+</head>
+<body data-screen="loading">
+<canvas id="world" aria-label="Game view"></canvas>
+<main id="menu"><h1><span>Octopus</span><em>Simulator</em></h1><p id="story"><span id="night">The aquarium is closed.</span> <br><span id="sea">The sea is fifty metres away.</span></p>
+<button id="play" class="main" disabled><span>Slip out</span></button>
+<p id="keys" class="keys"><span><b>WASD</b> Crawl</span><span><b>Mouse</b> Look</span><span><b>Hold Space</b> Disappear</span></p>
+<p id="keysTouch" class="keys"><span><b>Left thumb</b> Crawl</span><span><b>Hold the eye</b> Disappear</span></p>
+<a id="maker" href="https://mergestorm.ai/?utm_source=octopus-simulator&amp;utm_medium=game&amp;utm_campaign=built-by" target="_blank" rel="noopener"><svg viewBox="64 64 384 384" width="18" height="18" fill="currentColor" aria-hidden="true"><rect x="103.685" y="79.639" width="336.635" height="32.005"/><rect x="71.68" y="143.816" width="288.545" height="32.005"/><rect x="103.685" y="207.993" width="192.363" height="32.005"/><rect x="151.775" y="272.002" width="176.277" height="32.005"/><rect x="215.952" y="336.179" width="96.182" height="32.005"/><rect x="264.043" y="400.356" width="32.005" height="32.005"/></svg><span>Built by <b>Mergestorm</b></span></a></main>
+<section id="hud" inert>
+<div id="water"><i></i><span>Water</span></div>
+<div id="goal"><b id="far">17 m</b><span>to the drain</span></div>
+<div id="seen"><b id="percent">0%</b><span>invisible</span></div>
+<div id="fact"><b id="factBig"></b><strong id="factTitle"></strong><p id="factText"></p></div>
+<div id="hint"></div>
+<div id="hold"><kbd>Space</kbd><span>Hold to disappear</span></div>
+<div id="stick"><i></i></div><button id="eye" aria-label="Hold to disappear"><i></i><span>Hold</span></button>
+<div id="count"></div>
+</section>
+<section id="end" inert><div id="mark"><b>Octopus</b> <em>Simulator</em></div><div id="words"><h2 id="endTitle"></h2><p id="endText"></p><dl id="numbers"></dl><div class="row"><button id="reveal" class="main">Show me</button><button id="again">Again</button></div><p id="endFact"></p></div></section>
+<section id="pause" inert><h2>Paused</h2><div class="row"><button id="resume" class="main">Go on</button><button id="restart">Start over</button></div></section>
+<nav id="corner"><button id="pauseButton" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><button id="sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 10l4 4M21 10l-4 4"/></svg></button></nav>
+<script type="module" src="/src/main.js"></script>
+</body></html>

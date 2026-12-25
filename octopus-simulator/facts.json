@@ -1,0 +1,208 @@
+[
+ {
+  "id": "inky-lid",
+  "title": "The Lid Left Ajar",
+  "big": "2016",
+  "text": "In 2016 the aquarium in Napier, New Zealand, revealed that Inky, a common New Zealand octopus, had escaped. After maintenance work, his tank lid had been left slightly open.",
+  "short": "In 2016 Inky the octopus got out of an aquarium in New Zealand. The lid had been left slightly open.",
+  "source_name": "RNZ",
+  "url": "https://www.rnz.co.nz/news/regional/301319/escaped-octopus-'didn't-even-leave-us-a-message'",
+  "quote": "On the day of Inky's escape, maintenance work was being done and the lid to the octopus' tank had been left slightly open.",
+  "confidence": "high"
+ },
+ {
+  "id": "inky-route",
+  "title": "Fifty Metres to Freedom",
+  "big": "50 m",
+  "text": "It is a true story. In 2016 a New Zealand aquarium told the world that Inky had got out. Staff think he took a 50-metre drainpipe to the sea.",
+  "short": "A true story: in 2016 Inky got out of a New Zealand aquarium, probably down a drain.",
+  "source_name": "The Guardian",
+  "url": "https://www.theguardian.com/world/2016/apr/13/the-great-escape-inky-the-octopus-legs-it-to-freedom-from-new-zealand-aquarium",
+  "quote": "One theory is that Inky slid across the aquarium floor – a journey of three or four metres – and then, sensing freedom was at hand, into a drainpipe that led directly to the sea.",
+  "confidence": "high"
+ },
+ {
+  "id": "inky-gone",
+  "title": "Gone Without a Message",
+  "big": "150 mm",
+  "text": "Next day, staff found a trail to a drain hole just 150 millimetres wide. They checked the pipework, but Inky had already gone.",
+  "source_name": "RNZ",
+  "url": "https://www.rnz.co.nz/news/regional/301319/escaped-octopus-'didn't-even-leave-us-a-message'",
+  "quote": "He said the next day staff found his trail and checked the pipework which Inky had climbed down - but he was already gone.",
+  "confidence": "high"
+ },
+ {
+  "id": "three-hearts",
+  "title": "Three Hearts, One Pauses",
+  "big": "3 hearts",
+  "text": "Two hearts pump blood past the gills; the third feeds the body. Octopus hearts pause for a few moments during swimming, perhaps because jetting raises the pressure.",
+  "source_name": "Live Science",
+  "url": "https://www.livescience.com/how-many-hearts-does-an-octopus-have",
+  "quote": "octopus hearts stop for a few moments when they swim, and no one is certain why",
+  "confidence": "high"
+ },
+ {
+  "id": "blue-blood",
+  "title": "Blue Blood",
+  "big": "Blue",
+  "text": "Octopus blood carries oxygen with haemocyanin, a protein containing copper instead of iron. That makes the blood look blue.",
+  "source_name": "Natural History Museum, London",
+  "url": "https://www.nhm.ac.uk/discover/octopuses-keep-surprising-us-here-are-eight-examples-how.html",
+  "quote": "the blue blood is because the protein, haemocyanin, which carries oxygen around the octopus’s body, contains copper rather than iron",
+  "confidence": "high"
+ },
+ {
+  "id": "taste-touch",
+  "title": "Arms That Taste",
+  "big": "Taste by touch",
+  "text": "Octopus suckers can taste what they touch. Special receptors in them detect chemicals that barely dissolve in water, probably helping the arm tell a crab from a rock.",
+  "source_name": "Harvard Gazette",
+  "url": "https://news.harvard.edu/gazette/story/2020/10/octopus-suction-cups-hold-its-taste-and-touch-sensors/",
+  "quote": "these sensors, called chemotactile receptors, use these molecules to help the animal figure out what it’s touching and whether that object is prey",
+  "confidence": "high",
+  "line": "It can taste the floor. With its suckers."
+ },
+ {
+  "id": "suckers",
+  "title": "Two Thousand Suckers",
+  "big": "2,240",
+  "text": "A mature female giant Pacific octopus is often said to have about 2,240 suckers, 280 on each arm. Males have fewer, and published counts vary.",
+  "source_name": "Loveland Living Planet Aquarium",
+  "url": "https://livingplanetaquarium.org/animal/giant-pacific-octopus/",
+  "quote": "Mature females have 280 suckers on each arm (2,240 suckers total). Males have fewer",
+  "confidence": "medium"
+ },
+ {
+  "id": "arm-neurons",
+  "title": "Brains in the Arms",
+  "big": "500 million",
+  "text": "A common octopus has around 500 million neurons, about as many as a dog. Roughly two thirds are estimated to be in its arms, not its head.",
+  "source_name": "Natural History Museum, London",
+  "url": "https://www.nhm.ac.uk/discover/octopuses-keep-surprising-us-here-are-eight-examples-how.html",
+  "quote": "has around 500 million. About two thirds are in its arms.",
+  "confidence": "high"
+ },
+ {
+  "id": "colour-blind",
+  "title": "The Colour-Blind Painter",
+  "big": "1 receptor",
+  "text": "Most octopuses seem colour-blind, with one type of light receptor, yet they match colours. One debated idea: their odd pupils blur colours differently, giving clues.",
+  "source_name": "UC Berkeley News",
+  "url": "https://news.berkeley.edu/?p=57764",
+  "quote": "cephalopods have eyes containing only one type of light receptor, which basically means they see only black and white",
+  "confidence": "high",
+  "line": "Most octopuses seem to be colour-blind. They match colours anyway."
+ },
+ {
+  "id": "fast-change",
+  "title": "Faster Than a Blink",
+  "big": "0.1 s",
+  "text": "The fastest octopus colour changes may take under a tenth of a second, one researcher says. The brain signals muscles that stretch tiny colour sacs called chromatophores.",
+  "source_name": "Live Science",
+  "url": "https://www.livescience.com/how-do-octopuses-change-color",
+  "quote": "I think the fastest [transitions] are under 100 milliseconds (0.1 seconds), which is faster than a blink of an eye.",
+  "confidence": "medium",
+  "line": "The fastest changes may take under a tenth of a second."
+ },
+ {
+  "id": "papillae",
+  "title": "Smooth, Then Spiky",
+  "big": "Shape-shifting skin",
+  "text": "Octopuses can change texture as well as colour. They raise small bumps and flaps called papillae, then smooth them flat again.",
+  "source_name": "National Geographic",
+  "url": "https://www.nationalgeographic.com/animals/article/octopuses-squid-cuttlefish-cephalopod-camouflage-color-shape-changing",
+  "quote": "small bumps, flaps, branches, and ridges called papillae , which can be ruffled upwards or smoothed out to create different skin textures too",
+  "confidence": "high",
+  "line": "It changes texture too: bumps go up, bumps lie flat again."
+ },
+ {
+  "id": "skin-light",
+  "title": "Skin That Senses Light",
+  "big": "No eyes needed",
+  "text": "Pieces of skin from a California two-spot octopus react to light without eyes or brain. This might help with camouflage, but that is not proven.",
+  "source_name": "Journal of Experimental Biology (via PMC)",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4448664",
+  "quote": "light causes chromatophores to expand in excised pieces of Octopus bimaculoides skin",
+  "confidence": "high"
+ },
+ {
+  "id": "squeeze",
+  "title": "The Impossible Squeeze",
+  "big": "2 stiff parts",
+  "text": "An octopus is almost all soft. Only its beak and the cartilage around its brain are stiff, so it can squeeze through surprisingly small holes.",
+  "source_name": "Smithsonian Magazine",
+  "url": "https://www.smithsonianmag.com/smart-news/octopuses-are-the-ultimate-escape-artists-now-scientists-know-how-the-creatures-contort-themselves-to-squeeze-through-tiny-holes-180989846/",
+  "quote": "These creatures have only two stiffer body parts: a cartilaginous shell that protects their brains and a beak",
+  "confidence": "high"
+ },
+ {
+  "id": "out-of-water",
+  "title": "On Borrowed Breath",
+  "big": "20–30 min",
+  "text": "Some small shore octopuses may survive 20 to 30 minutes in air if kept moist. Tests on red octopuses found no sign that they breathed air.",
+  "source_name": "Onthank Lab, Walla Walla University",
+  "url": "https://gab.wallawalla.edu/~kirt.onthank/can-octopuses-breathe-air.html",
+  "quote": "Small intertidal species may survive 20–30 minutes if kept moist, while larger species may tolerate shorter periods.",
+  "confidence": "medium"
+ },
+ {
+  "id": "level-pupil",
+  "title": "Always On the Level",
+  "big": "Horizontal",
+  "text": "An octopus usually keeps its slit pupils horizontal, even when its body tilts. Balance organs called statocysts control this.",
+  "source_name": "Frontiers in Physiology",
+  "url": "https://www.frontiersin.org/articles/10.3389/fphys.2019.01637/full",
+  "quote": "The octopus usually keeps the pupil horizontal, a reaction mediated by the statocysts",
+  "confidence": "high"
+ },
+ {
+  "id": "short-life",
+  "title": "A Short, Bright Life",
+  "big": "1–2 years",
+  "text": "The common octopus lives only one to two years on average in the wild. Lifespans vary between species.",
+  "source_name": "National Geographic",
+  "url": "https://www.nationalgeographic.com/animals/invertebrates/facts/common-octopus",
+  "quote": "Average Life Span In The Wild : 1 to 2 years",
+  "confidence": "high"
+ },
+ {
+  "id": "lost-arm",
+  "title": "The Arm Left Behind",
+  "big": "1 hour+",
+  "text": "The octopus Abdopus aculeatus can shed an arm and regrow it. In the lab, shed arms that were stimulated kept moving for more than an hour.",
+  "source_name": "Society for Integrative and Comparative Biology",
+  "url": "https://sicb.org/?p=21919",
+  "quote": "Stimulated arms continued to move for more than one hour, attaching to surfaces at the base and repeatedly curling at the tip.",
+  "confidence": "high"
+ },
+ {
+  "id": "knows-you",
+  "title": "It Remembers You",
+  "big": "8 octopuses",
+  "text": "Eight giant Pacific octopuses met two people: one fed them, one poked them with a bristly stick. After two weeks, they reacted differently to each person.",
+  "source_name": "Journal of Applied Animal Welfare Science (abstract, Center for Zoo Animal Welfare)",
+  "url": "https://czaw.org/resources/octopuses-enteroctopus-dofleini-recognize-individual-humans/",
+  "quote": "were significantly different in response to the 2 humans",
+  "confidence": "high"
+ },
+ {
+  "id": "jar",
+  "title": "Jar Open, Crab Gone",
+  "big": "54 s",
+  "text": "Ozy, an octopus in Wellington, New Zealand, twisted open a glass jar and grabbed the crab inside in 54 seconds. It appeared to be a record.",
+  "source_name": "Scientific American",
+  "url": "https://www.scientificamerican.com/blog/octopus-chronicles/speedy-octopus-sets-record-for-jar-opening/",
+  "quote": "Ozy managed to twist open a glass jar and nab his crab in 54 seconds flat—what appears to be a record time",
+  "confidence": "high"
+ },
+ {
+  "id": "jet",
+  "title": "Built-In Jet Engine",
+  "big": "Jet power",
+  "text": "Octopuses swim by squirting jets of water from their bodies. It disrupts their breathing, so they generally prefer to crawl.",
+  "source_name": "Live Science",
+  "url": "https://www.livescience.com/how-many-hearts-does-an-octopus-have",
+  "quote": "Octopuses swim by squirting jets of water from their bodies.",
+  "confidence": "high"
+ }
+]

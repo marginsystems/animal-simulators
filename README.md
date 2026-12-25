@@ -24,6 +24,14 @@ You punch at 80 km/h. The aquarium is made of glass. Be a mantis shrimp and brea
 
 **[Play it free](https://openwebarcade.com/games/mantis-shrimp-simulator)** · [Source and science](mantis-shrimp-simulator) · [Watch it](mantis-shrimp-simulator/docs/demo.mp4)
 
+### [Octopus Simulator](https://openwebarcade.com/games/octopus-simulator)
+
+The aquarium is closed. The sea is 50 metres away. Slip out, turn invisible, pour yourself down the drain.
+
+<a href="https://openwebarcade.com/games/octopus-simulator"><img src="octopus-simulator/docs/demo.webp" width="720" alt="Octopus Simulator"></a>
+
+**[Play it free](https://openwebarcade.com/games/octopus-simulator)** · [Source and science](octopus-simulator) · [Watch it](octopus-simulator/docs/demo.mp4)
+
 Older relatives with a repository of their own: [Spider Simulator](https://github.com/marginsystems/spider-simulator) and [Cockroach Simulator](https://github.com/marginsystems/cockroach-simulator).
 
 ## Run one yourself

@@ -1,0 +1,14 @@
+{
+  "title": "Octopus Simulator",
+  "summary": "The aquarium is closed. The sea is 50 metres away. Slip out, turn invisible, pour yourself down the drain.",
+  "description": "You are an octopus on its way out. Squeeze through a port in the glass, crawl across a dark aquarium hall and climb whatever you like. When the night guard's torch comes round, hold one key: your skin takes on the colour and pattern of what lies under you, in a wave that runs from the eye to the tips of the arms. How invisible you were is measured, not claimed: the game draws the hall from the guard's eyes with and without you and compares the two. At the end you get the picture he saw. Can you find the octopus? After an octopus called Inky, who left a New Zealand aquarium in 2016 and is thought to have reached the sea through a drainpipe. The animal, the hall, the sea and every sound are worked out in code when the page opens. There is no model, picture or sound file, only fonts. Made with AI agents.",
+  "developer": "Margin Systems",
+  "developer_url": "https://github.com/marginsystems",
+  "engine": "three-js",
+  "genre": "arcade",
+  "license": "mit",
+  "controls": "WASD or arrows to crawl, up walls as well. Mouse to look. Hold Space or the left button to disappear. P or Escape pauses, R starts over, M for sound. On touchscreens: left thumb crawls, right thumb looks, hold the eye button to disappear.",
+  "cover": "cover.jpg",
+  "source_url": "https://github.com/marginsystems/animal-simulators/tree/main/octopus-simulator",
+  "license_url": "https://github.com/marginsystems/animal-simulators/blob/main/LICENSE"
+}
