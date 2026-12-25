@@ -1,0 +1,31 @@
+{
+  "asset": "moonlit_golf",
+  "provider": "Poly Haven",
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/moonlit_golf",
+  "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/moonlit_golf_4k.hdr",
+  "file": "moonlit_golf_4k.hdr",
+  "width": 4096,
+  "height": 2048,
+  "sha256": "66452c13b77cd8dbdd44b8ff9837d304c64d5d095ef3c93b31465024a2fb0d07",
+  "title": "Moonlit Golf",
+  "author": "Greg Zaal",
+  "licenseUrl": "https://polyhaven.com/license",
+  "moonPixelXY": [
+    2269,
+    556
+  ],
+  "moonDirectionXYZ": [
+    1.95,
+    4.7,
+    -6.05
+  ],
+  "sampleYawRadians": 1.598772437307729,
+  "sampleYScale": 1.1793505127136892,
+  "linearTint": [
+    0.85,
+    1.5,
+    2.6
+  ],
+  "radianceLimit": 64
+}

@@ -4,6 +4,7 @@ import * as T from 'three'
 import {V, at, dice, join, lathe, paint, rbox, tube} from './util.js'
 import {field, lit, plain} from './light.js'
 import {noiseGLSL} from './util.js'
+import {windowSky} from './night.js'
 
 export const TREE = {x: -1.15, z: -1.45}
 export const BASKET = {x: 1.75, z: 1.55, r: .27}
@@ -74,12 +75,8 @@ export function createRoom(scene, {phone = false} = {}) {
     g.computeVertexNormals(); const m = new T.Mesh(g, cloth); m.position.set(wm + s * .92, 1.24, z0 + .1); m.castShadow = m.receiveShadow = true; group.add(m)
   }
   add(at(new T.CylinderGeometry(.012, .012, 2.4, 12), wm, 2.35, z0 + .1, 0, 0, Math.PI / 2), BRASS, .3, 1); for (const s of [-1, 1]) add(at(new T.SphereGeometry(.03, 16, 12), wm + s * 1.2, 2.35, z0 + .1), BRASS, .3, 1)
-  // The night outside: a deep blue sky, a moon behind thin cloud, dark firs with snow on them.
-  const night = new T.Mesh(new T.PlaneGeometry(9, 6), new T.ShaderMaterial({uniforms: {time: field.time, power: {value: 1}}, vertexShader: 'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 q;uniform float time,power;${noiseGLSL}
-    void main(){float y=q.y+1.2;vec3 c=mix(vec3(.10,.19,.42),vec3(.018,.045,.14),smoothstep(-.5,3.2,y));vec2 m=q-vec2(1.35,1.55);float d=length(m);c+=vec3(.75,.9,1.2)*(1.6*smoothstep(.2,.185,d)*(.8+.2*vn(m*18.))+.22*exp(-d*1.7))*(.75+.25*fbm(q*2.+time*.01));
-    for(int i=0;i<3;i++){float k=float(i),x=q.x*(1.5+k*.6)+k*3.7,id=floor(x),f=fract(x)-.5,hh=.2+.75*h21(vec2(id,k))-k*.3,s=(hh-(y+.25))*.42;float t=smoothstep(.0,.02,s*(.75+.25*abs(sin(y*30.)))-abs(f));vec3 fir=mix(vec3(.02,.035,.07),vec3(.34,.44,.66),.32*vn(vec2(q.x*30.,q.y*18.+k)))*(.35+.2*k);c=mix(c,fir,t);}
-    c=mix(c,vec3(.24,.34,.56)*(.8+.3*vn(q*4.)),smoothstep(.02,-.05,y+.32+.06*sin(q.x*2.)));gl_FragColor=vec4(c*power,1.);}`}))
-  night.position.set(1, 1.7, -6.2); group.add(night)
+  const {night, nightReady} = windowSky()
+  group.add(night)
   // Snow, only outside: drops of light that fall and wander.
   const flakes = phone ? 260 : 620, sg = new T.InstancedBufferGeometry(), quad = new T.PlaneGeometry(1, 1); sg.index = quad.index; sg.setAttribute('position', quad.attributes.position)
   const seeds = new Float32Array(flakes * 4); for (let i = 0; i < seeds.length; i++) seeds[i] = r(); sg.setAttribute('seed', new T.InstancedBufferAttribute(seeds, 4)); sg.instanceCount = flakes
@@ -156,5 +153,5 @@ export function createRoom(scene, {phone = false} = {}) {
   // The hallway beyond the door, dark until somebody gets up.
   const hall = new T.Mesh(new T.PlaneGeometry(9, 5), new T.MeshBasicMaterial({color: 0})); hall.position.set(DOOR.x, 1.6, z1 + 1.1); hall.rotation.y = Math.PI; group.add(hall)
   scene.add(group)
-  return {group, floor, mirror, night, roof, hall, leaf, guest, figure, beam, shine}
+  return {group, floor, mirror, night, nightReady, roof, hall, leaf, guest, figure, beam, shine}
 }

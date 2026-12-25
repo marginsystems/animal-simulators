@@ -30,7 +30,7 @@ import {pieces} from './pieces.js'
 const $ = s => document.querySelector(s), STEP = 1 / 120, coarse = matchMedia('(pointer:coarse)').matches, phone = new URLSearchParams(location.search).get('phone') === '1' || coarse
 const store = {get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} }}
 const pause = () => new Promise(r => setTimeout(r))
-const scene = new T.Scene(), camera = new T.PerspectiveCamera(42, 1, .02, 14), audio = createAudio(); scene.background = new T.Color('#010204')
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(42, 1, .02, 14), audio = createAudio(new URLSearchParams(location.search).get('muted') === '1'); scene.background = new T.Color('#010204')
 
 // Moon through the window, fire from the side. In the portraits the second one plays the tree.
 const moon = new T.DirectionalLight('#7ea6ff', 1.5), fire = new T.SpotLight('#ff8a3c', 6, 7, 1.15, .8, 1.6), fill = new T.SpotLight('#ffb067', 0, 5, .5, .8, 1.4)
@@ -44,7 +44,7 @@ const room = createRoom(scene, {phone}), tree = createTree(scene, {x: -1.15, z: 
 const festive = createFestive(scene, tree, {phone})
 const spots = new Float32Array(tree.bulbs.length * 4); tree.bulbs.forEach((b, i) => spots.set([b.x, b.y, b.z, tree.lots[i]], i * 4))
 const grow = {value: .7}
-const lens = createLens($('#world'), scene, camera, {sun: moon, samples: phone ? 2 : 4, dpr: phone ? 1.5 : 1.75, reach: 4.5, haze: [.42, .6, 1], bloom: .07, bloomFrom: [1, 4], discs: {spots, matrix: {value: tree.group.matrixWorld}, power: tree.power, strength: {value: 45}, grow}}), {renderer} = lens
+const lens = createLens($('#world'), scene, camera, {sun: moon, samples: 4, dpr: phone ? 1.5 : 1.75, reach: 4.5, haze: [.42, .6, 1], bloom: .07, bloomFrom: [1, 4], discs: {spots, matrix: {value: tree.group.matrixWorld}, power: tree.power, strength: {value: 45}, grow}}), {renderer} = lens
 
 // --- the cat ---
 const root = new T.Group(), cat = createCat({phone, tick: pause}); root.scale.setScalar(.01); scene.add(root); const paws = new T.Group(); scene.add(paws)
@@ -181,6 +181,7 @@ function setLights() {
   props.look.keyAt.value.copy(fire.position); props.look.keyC.value.copy(fire.color).multiplyScalar(fire.intensity)
   moon.color.set(dawn ? '#ffc59a' : '#7ea6ff'); moon.intensity = dawn ? 3.2 : view.mode === 'menu' ? .8 : 1.5; field.sky.value.setRGB(...(dawn ? [.34, .30, .31] : view.mode === 'menu' ? [.075, .072, .085] : [.085, .125, .21])); field.ground.value.setRGB(...(view.mode === 'menu' ? [.30, .165, .085] : [.05, .028, .016])); room.night.material.uniforms.power.value = dawn ? 3.2 : 1
   { const k = view.dawn ?? 1; if (k < 1) { const e = k * k * (3 - 2 * k); field.glowPower.value *= e; moon.intensity *= e; field.ember.value.w *= e; field.sky.value.multiplyScalar(.25 + .75 * e); tree.power.value = e; room.night.material.uniforms.power.value *= e } else if (view.mode === 'menu') tree.power.value = 1 }
+  field.moonPower.value = moon.intensity / 1.5
   const up = game.phase === 'awake' && view.mode === 'play' ? ss(0, 1.2, ALARM - game.alarm) : 0; field.hall.value.w = up * 1.1; room.hall.material.color.setRGB(2.4 * up, 1.7 * up, .95 * up)
 }
 function follow(dt) {
@@ -232,7 +233,7 @@ function look(dt) {
     to.copy(eye).add(tmp); if (g.shake > 0) { to.x += Math.sin(g.real * 61) * .02 * g.shake; to.y += Math.sin(g.real * 73) * .025 * g.shake }
     const size = low ? 45 : w ? Math.atan((g.watch.broken ? .15 : g.watch.reach * 3.4) / Math.max(.1, view.at.distanceTo(eye))) * 114.6 : g.watchTree > 0 ? 56 : 46; view.zoom = damp(view.zoom || 58, clamp(size, 13, 58), 5, dt || .1); lookFrom(eye, to, view.zoomed ? 24 : lerp(tall ? 66 : 58, view.zoom * (tall ? 1.25 : 1), view.follow))
     // Focus: on what is held, pushed or watched, else a comfortable distance.
-    let d = view.follow > .4 && view.at ? view.at.distanceTo(eye) : g.paw.target && g.paw.hold ? g.paw.target.body.p.distanceTo(eye) : 0; if (!d) { const c = g.mode === 'tree' ? .45 : g.choose()?.body.p.distanceTo(eye) || 1.7; d = c } if (view.follow > .4 && !w) d = g.ending ? view.at.distanceTo(eye) : 2; view.d = damp(view.d || d, d, 7, dt || .1); const wide = ss(.7, 1.4, view.d); aim.near = view.d * lerp(.55, .42, wide); aim.far = view.d * 1.6 + 2.2 * wide; aim.aperture = lerp(1.4, .55, wide); if (g.mode === 'tree' && !w && view.follow < .4) { aim.near = Math.min(view.d * .55, .24); aim.far = Math.max(view.d * 1.5, .95); aim.aperture = .75 } if (!w && view.follow < .4) { const paws = Math.max(g.gait.fly, g.gait.hang, ss(-.3, -.6, g.pitch)); aim.near = lerp(aim.near, Math.min(aim.near, .15), paws); if (g.paw.out > 0) aim.near = lerp(aim.near, Math.min(aim.near, .10), g.paw.out) } aim.exposure = 2.15 * (low ? 1 + .4 * ss(1.1, 2.2, view.at.x) : 1) // by the mantelpiece the lights of the tree are far away
+    let d = view.follow > .4 && view.at ? view.at.distanceTo(eye) : g.paw.target && g.paw.hold ? g.paw.target.body.p.distanceTo(eye) : 0; if (!d) { const c = g.mode === 'tree' ? .45 : g.choose()?.body.p.distanceTo(eye) || 1.7; d = c } if (view.follow > .4 && !w) d = g.ending ? view.at.distanceTo(eye) : 2; view.d = damp(view.d || d, d, 7, dt || .1); const wide = ss(.7, 1.4, view.d); aim.near = view.d * lerp(.55, .42, wide); aim.far = view.d * 1.6 + 2.2 * wide; aim.aperture = lerp(1.4, .55, wide); if (g.mode === 'tree' && !w && view.follow < .4) { aim.near = Math.min(view.d * .55, .24); aim.far = Math.max(view.d * 1.5, .95); aim.aperture = .75 } if (!w && view.follow < .4) { const paws = Math.max(g.gait.fly, g.gait.hang, ss(-.3, -.6, g.pitch)); aim.near = lerp(aim.near, Math.min(aim.near, .10), paws); if (g.paw.out > 0) aim.near = lerp(aim.near, Math.min(aim.near, .10), g.paw.out) } aim.exposure = 2.15 * (low ? 1 + .4 * ss(1.1, 2.2, view.at.x) : 1) // by the mantelpiece the lights of the tree are far away
   }
   camera.updateMatrixWorld()
 }
@@ -262,8 +263,8 @@ function showPaws() {
     else { const w = Math.sin(view.t * 1.6 + i) * .004; p.userData.wrist.flare.value = 1.7; flex(p, .12, .2, .8); leg(p, shoulder.set(SPOT.x + s * .044, .190, SPOT.z + .008), tmp.set(SPOT.x + s * ((view.photo ? .092 : lerp(.072, .092, ss(.46, .85, camera.aspect))) + w), .312, SPOT.z + .050), {size: .0088, up: tmp3.set(0, 0, -1)}) }
   })
   else if (view.mode === 'menu') cat.paws.forEach((p, i) => { // two paws on the edge of the table, the legs up to the shoulders behind them
-    const s = SIDES[i], knead = Math.max(0, Math.sin(game.real * 1.7 + i * 3.14)) * .0025, lean = act.lean || 0, out = i ? 0 : act.bend * 2; flex(p, lerp(.02, .34, ss(0, .3, out)), .03, lerp(1.1, 2.4, out), 1 - ss(0, .3, out)) // leaning on the elbow, more so when it reaches
-    tmp.set(PEEK.x + s * .046 + .003, .4288 + .0017 * out + knead, PEEK.z + .066 + i * .006); if (!i) tmp.add(act.paw); else tmp.x -= .040 * lean
+    const s = SIDES[i], knead = .5 + .5 * Math.sin(game.real * 1.7 + i * Math.PI), lean = act.lean || 0, out = i ? 0 : act.bend * 2; flex(p, lerp(.02, .34, ss(0, .3, out)), .03, lerp(1.1, 2.4, out), (1 - ss(0, .3, out)) * (.7 + .3 * knead)) // leaning on the elbow, more so when it reaches
+    tmp.set(PEEK.x + s * .046 + .003, .4298 + .0017 * out - .0012 * knead, PEEK.z + .066 + i * .006); if (!i) tmp.add(act.paw); else tmp.x -= .040 * lean
     leg(p, shoulder.set(PEEK.x + s * .036 - .050 * lean, .4300 - .012 * (i ? lean : out * .5), PEEK.z - .050), tmp, {size: .0086, roll: -s * .10 - out * .34})
   })
   { // what rests on the table darkens the wood under it, and on the menu the bauble is mirrored in it
@@ -274,11 +275,12 @@ function showPaws() {
   root.visible = view.mode !== 'play'; if (cat.body) { const lie = view.mode === 'alibi'; cat.body.visible = view.mode !== 'stare'; cat.body.rotation.x = lie ? Math.PI / 2 : 0; cat.body.position.set(0, lie ? 24.5 : 0, lie ? -22.5 : 0); cat.body.scale.set(lie ? 1.22 : 1, 1, lie ? .70 : 1); if (view.mode === 'ride') { cat.body.scale.set(.93, 1.03, .80); cat.body.position.y = -.4 } if (!lie) cat.lids.wink.value = 0 } if (!on) return
   const cy = Math.cos(g.yaw), sy = Math.sin(g.yaw), w = g.paw, k = view.peep || 0; cat.paws.forEach((p, i) => {
     const s = SIDES[i], me = w.side === s, out = me ? w.out : 0, busy = Math.min(1, out * 4), f = g.gait.paw(g, i), blot = blots[i]; blot.visible = false
-    flex(p, lerp(f.bend, w.bend, busy), lerp(f.splay, w.open * .5, busy), .8)
+    const load = f.ground * (1 - busy) * ss(.019, .002, f.up)
+    flex(p, lerp(f.bend, w.bend, busy), lerp(f.splay, w.open * .5, busy), .8, load)
     { const beside = s * lerp(.042, .022 - .115 * .8 * k * (me ? 1 : 0), busy), behind = lerp(.06, -.045, busy); shoulder.set(g.eye.x + beside * cy + behind * sy, g.eye.y - lerp(.15, g.mode === 'tree' ? .125 : .205, busy), g.eye.z - beside * sy + behind * cy) } // one that reaches comes up from under the chin, wherever the head leans
-    const x = f.x + (me ? 0 : s * .13 * k), py = Math.cos(f.yaw), sp = Math.sin(f.yaw); tmp.set(g.p.x + x * py - f.z * sp, g.p.y + f.y, g.p.z - x * sp - f.z * py); const rise = f.ground > 0 ? g.footing(foot.copy(tmp)) : 0; tmp.lerp(foot, f.ground); tmp.x = clamp(tmp.x, ROOM.x0 + .05, ROOM.x1 - .05); tmp.z = clamp(tmp.z, ROOM.z0 + .05, ROOM.z1 - .05); if (!(out > .02 || inView(tmp, .06))) { p.visible = false; return }
+    const x = f.x + (me ? 0 : s * .13 * k), py = Math.cos(f.yaw), sp = Math.sin(f.yaw); tmp.set(g.p.x + x * py - f.z * sp, g.p.y + f.y - .003 * load, g.p.z - x * sp - f.z * py); const rise = f.ground > 0 ? g.footing(foot.copy(tmp)) : 0; tmp.lerp(foot, f.ground); tmp.x = clamp(tmp.x, ROOM.x0 + .05, ROOM.x1 - .05); tmp.z = clamp(tmp.z, ROOM.z0 + .05, ROOM.z1 - .05); if (!(out > .02 || inView(tmp, .06))) { p.visible = false; return }
     { const dark = .72 * f.ground * (1 - busy) * ss(.034, 0, f.up); if (dark > .02) { blot.visible = true; blot.material.uniforms.dark.value = dark; blot.position.set(tmp.x + .006 * cy, g.p.y + rise + .0016, tmp.z - .006 * sy); blot.rotation.y = f.yaw } }
-    tone(p, lerp(.72, .4, busy), lerp(1.05, g.mode === 'tree' ? 1.25 : 1.5, busy), lerp(g.mode === 'tree' ? .72 : 1, .76, busy), g.mode === 'tree' ? .5 : lerp(1.2, 2.1, busy)) // the player looks at the paw that does something, so it gets some light, and its leg stays out of the way
+    tone(p, lerp(.72, .4, busy), lerp(1.05, g.mode === 'tree' ? 1.25 : 1.5, busy), lerp(g.mode === 'tree' ? .72 : 1, .76, busy), g.mode === 'tree' ? .5 : lerp(1.08, 1.58, busy)) // the player looks at the paw that does something, so it gets some light, and its leg stays out of the way
     if (busy > 0) { tmp2.copy(w.at).addScaledVector(tmp3.copy(w.at).sub(shoulder).normalize(), lerp(-.021, 0, w.flat)); if (w.target && w.flat > 0) tmp2.addScaledVector(tmp3.copy(w.at).sub(w.target.body.p).setY(0).normalize(), .007 * w.flat); tmp.lerp(tmp2, busy) }
     leg(p, shoulder, tmp, {size: lerp(.0105, .0135, busy), roll: lerp(-s * f.roll, s * w.roll, busy), casts: false, claws: lerp(f.claws, w.swipe > 0 ? 1 : w.hold ? ss(.5, 1.4, w.t) * .6 : 0, busy)})
   })
@@ -301,19 +303,19 @@ const FRAME = V(.28, .42, .312), selfie = new T.WebGLRenderTarget(phone ? 192 : 
 function sit() {
   if (sat === coat || !cat.body) return; sat = coat; const f = cat.face, was = {gaze: f.gaze.clone(), pupil: f.pupil, open: cat.lids.open.value, wink: cat.lids.wink.value, squint: cat.lids.squint.value, strip: mug.strip.visible}, others = scene.children.filter(o => o !== root && !o.isLight && o.visible), eyes = HEAD.y * .01 + .004, far = .40, n = .05, k = n / far, up = FRAME.y - FRAME.z
   others.forEach(o => { o.visible = false }); root.visible = cat.body.visible = cat.head.visible = true; mug.strip.visible = false; pose({x: 0, y: 0, z: 0}, 0, 0, 0, 0); cat.body.rotation.x = 0; cat.body.position.set(0, 0, 0); cat.body.scale.set(1, 1, 1); wrist.tuck.value = 0; f.gaze.set(0, 0, 1); cat.E.gaze.value.copy(f.gaze); cat.E.pupil.value = .85; cat.lids.open.value = 1; cat.lids.wink.value = cat.lids.squint.value = 0
-  fire.position.set(-.35, .72, .85); fire.target.position.set(0, .2, 0); fire.color.set('#fff'); fire.intensity = 3; fire.angle = .6; fire.distance = 5; fire.shadow.needsUpdate = true; fill.position.set(.8, .7, -.5); fill.target.position.set(0, .2, 0); fill.color.set('#fff'); fill.angle = .5; fill.distance = 5; fill.intensity = 2; moon.intensity = 0; field.glowPower.value = field.ember.value.w = field.hall.value.w = 0; field.sky.value.setRGB(.34, .34, .36); field.ground.value.setRGB(.24, .20, .18)
+  fire.position.set(-.35, .72, .85); fire.target.position.set(0, .2, 0); fire.color.set('#fff'); fire.intensity = 3; fire.angle = .6; fire.distance = 5; fire.shadow.needsUpdate = true; fill.position.set(.8, .7, -.5); fill.target.position.set(0, .2, 0); fill.color.set('#fff'); fill.angle = .5; fill.distance = 5; fill.intensity = 2; moon.intensity = field.moonPower.value = 0; field.glowPower.value = field.ember.value.w = field.hall.value.w = 0; field.sky.value.setRGB(.34, .34, .36); field.ground.value.setRGB(.24, .20, .18)
   selfieCam.position.set(0, eyes, .046 + far); selfieCam.projectionMatrix.makePerspective(-FRAME.x / 2 * k, FRAME.x / 2 * k, up * k, -FRAME.z * k, n, 3); selfieCam.projectionMatrixInverse.copy(selfieCam.projectionMatrix).invert(); furScreen.value.set(selfie.width, selfie.height); cat.seat(); scene.updateMatrixWorld(); cat.before(cat.head)
   const alpha = renderer.getClearAlpha(), back = scene.background; scene.background = null; renderer.setClearAlpha(0); renderer.setRenderTarget(selfie); renderer.clear(); renderer.render(scene, selfieCam); renderer.setRenderTarget(null); renderer.setClearAlpha(alpha); scene.background = back
   others.forEach(o => { o.visible = true }); mug.strip.visible = was.strip; f.gaze.copy(was.gaze); cat.E.gaze.value.copy(was.gaze); cat.E.pupil.value = was.pupil; cat.lids.open.value = was.open; cat.lids.wink.value = was.wink; cat.lids.squint.value = was.squint; moonFor = ''; props.look.selfie.value = selfie.texture; props.look.catFrame.value.copy(FRAME)
 }
-// The waxed floor shows the room upside down: one more small picture, from below.
-const mirrorTarget = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), under = new T.PerspectiveCamera(), flip = new T.Matrix4().makeScale(1, -1, 1), clip = new T.Plane(), clip4 = new T.Vector4(), cq = new T.Vector4()
+// The waxed floor shows the room upside down: a second full-resolution view from below.
+const mirrorTarget = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), under = new T.PerspectiveCamera(), flip = new T.Matrix4().makeScale(1, -1, 1), clip = new T.Plane(), clip4 = new T.Vector4(), cq = new T.Vector4()
 function mirror() {
-  const [w, h] = lens.size(), W = Math.max(2, w >> 2), H = Math.max(2, h >> 2); if (mirrorTarget.width !== W || mirrorTarget.height !== H) mirrorTarget.setSize(W, H)
+  const [w, h] = lens.size(); if (mirrorTarget.width !== w || mirrorTarget.height !== h) mirrorTarget.setSize(w, h)
   // Seen from under the floor, through a frame that is upside down as well.
   eye.copy(camera.position); eye.y *= -1; to.set(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position); to.y *= -1; tmp.set(0, 1, 0).applyQuaternion(camera.quaternion); tmp.y *= -1; under.up.copy(tmp); under.position.copy(eye); under.lookAt(to); under.near = camera.near; under.far = camera.far; under.projectionMatrix.copy(camera.projectionMatrix); under.updateMatrixWorld()
   clip.setFromNormalAndCoplanarPoint(UP, tmp.set(0, .002, 0)).applyMatrix4(under.matrixWorldInverse); clip4.set(clip.normal.x, clip.normal.y, clip.normal.z, clip.constant); const p = under.projectionMatrix, e = p.elements; cq.set((Math.sign(clip4.x) + e[8]) / e[0], (Math.sign(clip4.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); clip4.multiplyScalar(2 / clip4.dot(cq)); e[2] = clip4.x; e[6] = clip4.y; e[10] = clip4.z + 1; e[14] = clip4.w
-  const auto = renderer.shadowMap.autoUpdate, hide = [room.floor, self, ...cat.fur, room.group.children.find(o => o.userData.rug), paws].filter(Boolean), was = hide.map(o => o.visible); hide.forEach(o => { o.visible = false }); renderer.shadowMap.autoUpdate = false; const n = tree.needles.geometry.instanceCount; tree.needles.geometry.instanceCount = n >> (phone ? 2 : 1); room.mirror.mirrorOn.value = 0
+  const auto = renderer.shadowMap.autoUpdate, hide = [room.floor, self, room.group.children.find(o => o.userData.rug)].filter(Boolean), was = hide.map(o => o.visible); hide.forEach(o => { o.visible = false }); renderer.shadowMap.autoUpdate = false; const n = tree.needles.geometry.instanceCount; tree.needles.geometry.instanceCount = n >> (phone ? 2 : 1); room.mirror.mirrorOn.value = 0
   renderer.setRenderTarget(mirrorTarget); renderer.render(scene, under); renderer.setRenderTarget(null); hide.forEach((o, i) => { o.visible = was[i] }); renderer.shadowMap.autoUpdate = auto; tree.needles.geometry.instanceCount = n; room.mirror.mirrorMap.value = mirrorTarget.texture; room.mirror.mirrorSize.value.set(w, h); room.mirror.mirrorOn.value = 1
 }
 
@@ -345,8 +347,10 @@ function draw() {
 // --- hands ---
 function lock() { try { $('#world').requestPointerLock?.()?.catch?.(() => {}) } catch {} }
 const isPlay = () => game.screen === 'play', stop = () => { if (isPlay()) { game.press('paw', false); game.way(0, 0); keys.clear(); setScreen('pause'); if (document.pointerLockElement) document.exitPointerLock() } }, resume = () => { setScreen('play'); if (!coarse) lock() }, keys = new Set()
-const mute = () => { audio.wake(); const on = audio.toggle(); $('#sound').setAttribute('aria-pressed', on); $('#sound').setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
+const soundButton = on => { $('#sound').setAttribute('aria-pressed', on); $('#sound').setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
 const steer = () => { const k = (a, b) => keys.has(a) || keys.has(b) ? 1 : 0; game.way(k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) }
+soundButton(audio.on)
+const mute = () => soundButton(audio.toggle())
 addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && isPlay()) e.preventDefault(); if (e.repeat) return; keys.add(e.code); audio.wake()
   if (e.code === 'KeyM') mute(); else if (e.code === 'KeyP' || e.code === 'Escape') { if (isPlay()) stop(); else if (game.screen === 'pause') resume() } else if (e.code === 'KeyR' && ['play', 'pause', 'over'].includes(game.screen)) begin()
@@ -393,6 +397,7 @@ const ready = (async () => {
   menu(); later.forEach(o => { o.visible = false }); view.dawn = 0; await lens.warm(root); view.alone = true; mark('cat shaders'); start(); await pause()
   if (!FILM) await soon(26); busy = true // first the control for slow devices has its look, and the building that follows must not confuse it
   await Promise.all(['700 40px Barlow', '500 40px Barlow', '800 40px Fraunces'].map(f => document.fonts.load(f))); mug.chart()
+  await room.nightReady
   for (const o of later) await lens.warm(o, undefined, FILM ? null : pause); mark('room shaders'); later.forEach(o => { o.visible = true }); mug.show(false); survey(); moonFor = ''; view.alone = false; mark('room'); { dog = await createDog({phone, tick: pause});  dog.root.rotation.y = -.10; dog.root.visible = false; mug.group.add(dog.root); dog.root.visible = true; await lens.warm(dog.root); dog.root.visible = false; dog.root.traverse(o => o.userData.thin?.(phone ? .45 : .6)) } mark('ready'); busy = false; lens.anew(); $('#play').disabled = false; if (FILM) view.dawn = 1
 })()
 

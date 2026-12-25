@@ -4,7 +4,7 @@
 import * as T from 'three'
 import {bounceGLSL, field} from './light.js'
 import {EYE, K, lidGLSL, lids} from './lids.js'
-import {detail} from './util.js'
+import {detail, noise3, ss} from './util.js'
 
 function strand(SEG) {
   const g = new T.InstancedBufferGeometry(), p = [], index = []
@@ -20,7 +20,7 @@ export const wrist = {tuck: {value: 0}}, newWrist = () => ({bend: {value: 0}, sp
 // The same in script, for what sits on the toes: where a point of the paw comes to lie. `k` is how much longer the leg is than drawn.
 export function wristed(v, w, k = 1) {
   const a = w.bend.value, s = Math.min(5.4, Math.max(0, v.z + 6.9)), t = a * s / 5.4, rest = v.z + 6.9 - s, r = 5.4 / (a || 1), d = (v.z + 12) / 3.2, y = v.y - w.sag.value * Math.exp(-d * d)
-  return v.set(v.x * (1 + w.splay.value * Math.min(1, Math.max(0, (v.z + .6) / 2.6))), (Math.abs(a) > .001 ? r * (1 - Math.cos(t)) : 0) + rest * Math.sin(t) + y * Math.cos(t), ((Math.abs(a) > .001 ? r * Math.sin(t) : s) + rest * Math.cos(t) - y * Math.sin(t) - 6.9) / k)
+  return v.set(v.x * (1 + w.splay.value * ss(-.6, 2, v.z)), (Math.abs(a) > .001 ? r * (1 - Math.cos(t)) : 0) + rest * Math.sin(t) + y * Math.cos(t), ((Math.abs(a) > .001 ? r * Math.sin(t) : s) + rest * Math.cos(t) - y * Math.sin(t) - 6.9) / k)
 }
 export const wristGLSL = `uniform float bend,splay,sag,thin,flare;
 // sag is the elbow: the middle of the leg hangs lower than its ends.
@@ -43,7 +43,7 @@ vec3 tucked(vec3 p){float x=abs(p.x),k=max(smoothstep(12.5,7.5,p.y)*smoothstep(-
 export const tonedGLSL = `vec3 toned(vec3 c,float k){return mix(c,dot(c,vec3(.30,.55,.15))*vec3(1.15,1.,.81),k);}`
 const n4 = v => v.toFixed(4), EYE_AT = `vec3(sign(root.x)*${n4(EYE.x)},${n4(EYE.y)},${n4(EYE.z)})`
 const vertex = (shadow, face, paw) => `
-attribute vec3 root,normalDir,lean,tintA,tintB;attribute vec3 shape;
+attribute vec3 root,normalDir,lean,tintA,tintB;attribute vec3 shape;attribute float tuft;
 uniform vec2 screen;uniform vec3 breeze;uniform float puff${shadow ? '' : ',wider'};
 varying vec3 vA,vB,vT,vN,vW;varying float vt,vRand,vCover,vRoot;
 #include <common>
@@ -55,24 +55,40 @@ void main(){
   vec3 seat=root,up=normalDir,comb=lean;${face ? `float sink=lidSink(root);seat.z-=sink;up=normalize(mix(normalDir,vec3(0.,0.,1.),min(.6,sink*1.6)));{vec3 e=root-${EYE_AT};float o=1.-open*(root.x>0.?1.-wink:1.),down=o*o*smoothstep(${n4(2.15 * K)},${n4(1.6 * K)},length(e))*smoothstep(${n4(.35 * K)},${n4(.9 * K)},e.y)*step(0.,e.z);comb=mix(comb,vec3(comb.x*.4,-1.1*length(comb),.25),down);len*=1.-.1*down;}` : ''}
   vec3 dir=normalize(up*(.75+puff)+comb),tip=normalize(up*(.16+puff)+comb*1.35+breeze*(.4+shape.z));
   vec3 c=seat+len*(dir*t+(tip-dir)*t*t*.5),tangent=normalize(dir+(tip-dir)*t);
-  vec3 nd=up;${paw === 'legs' ? 'c+=tucked(root)-root;' : paw ? '{float own=mix(length(modelMatrix[0].xyz)/length(modelMatrix[2].xyz),1.,.75);vec3 h=wristSwing(c-seat,root.z);h.z*=own;c=wristed(seat)+h;tangent=wristTurn(tangent,root.z);tangent.z*=own;nd=wristTurn(nd,root.z);}' : ''}
+  vec3 nd=up;${paw === 'legs' ? 'c+=tucked(root)-root;' : paw ? `
+  // Reaching changes the length of the foreleg. Keep the nap over the toes the same length and angle.
+  float unscale=length(modelMatrix[0].xyz)/length(modelMatrix[2].xyz);
+  float own=mix(1.,unscale,.25+.75*smoothstep(-8.,-4.,root.z));
+  vec3 h=wristSwing(c-seat,root.z);h.z*=own;c=wristed(seat)+h;
+  tangent=wristTurn(tangent,root.z);tangent.z*=own;nd=wristTurn(nd,root.z);nd.z*=unscale;` : ''}
   vec4 world=modelMatrix*vec4(c,1.);vec3 tw=normalize(mat3(modelMatrix)*tangent);
   vec3 eye=${shadow ? 'vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])' : 'normalize(cameraPosition-world.xyz)'};
   vec3 side=normalize(cross(tw,eye)+1e-6);float scale=length(modelMatrix[0].xyz),w=shape.y*scale*pow(max(1.-t,0.),.7);vCover=1.;
   ${shadow ? 'float dot1=2.2*(-(viewMatrix*world).z)/(projectionMatrix[0][0]*screen.x);w=max(w*1.9,dot1);' : `w*=wider;
   // Never thinner than a pixel. A hair finer than that covers fewer samples instead, so it thins out with distance.
-  float fine=w,dist=-(viewMatrix*world).z;w=max(w,dist*2./(projectionMatrix[1][1]*screen.y));vCover=fine/w;`}
-  world.xyz+=side*position.x*w*.5;vW=world.xyz;vT=tw;vt=t;{float longer=smoothstep(.25,1.2,shape.x);vRand=mix(.5,shape.z,mix(.4,1.,longer));vRoot=mix(.55,.2,longer);}vN=normalize(mat3(modelMatrix)*nd);vA=tintA;vB=tintB;${face && !shadow ? 'vec3 ls=lidShade(root)*(1.+.25*lidOn(root));vA*=ls;vB*=ls;' : ''}
+  float fine=w,dist=-(viewMatrix*world).z;
+  #ifdef SOFT_WHISKER
+    dist*=1.7;
+  #endif
+  w=max(w,dist*2./(projectionMatrix[1][1]*screen.y));vCover=fine/max(w,1e-7);`}
+  float longer=smoothstep(.25,1.2,shape.x);
+  vRand=clamp(.5+(shape.z-.5)*mix(.34,.72,longer)+(tuft-.5)*.54,0.,1.);
+  vRoot=mix(.52,.21,longer);
+  world.xyz+=side*position.x*w*.5;vW=world.xyz;vT=tw;vt=t;vN=normalize(mat3(modelMatrix)*nd);vA=tintA;vB=tintB;${face && !shadow ? 'vec3 ls=lidShade(root)*(1.+.25*lidOn(root));vA*=ls;vB*=ls;' : ''}
   gl_Position=projectionMatrix*viewMatrix*world;
   ${shadow ? '' : `vec3 transformedNormal=normalize(mat3(viewMatrix)*vN);vec4 worldPosition=world;
   #include <shadowmap_vertex>`}
 }`
 export const furLight = `
-vec3 strandLight(vec3 T,vec3 N,vec3 V,vec3 L,vec3 c,vec3 albedo,float deep,float gloss,float t){
+vec3 strandLight(vec3 T,vec3 N,vec3 V,vec3 L,vec3 c,vec3 albedo,float deep,float gloss,float t,float grain){
   float TL=dot(T,L),TV=dot(T,V),sinL=sqrt(max(0.,1.-TL*TL)),sinV=sqrt(max(0.,1.-TV*TV)),wrap=clamp(dot(N,L)*.72+.28,0.,1.);
   vec3 col=albedo*c*RECIPROCAL_PI*mix(wrap,sinL*wrap,.5)*deep*1.25;
-  float aim=max(0.,sinL*sinV-TL*TV),shift=max(0.,sinL*sinV-(TL+.12)*TV),facing=smoothstep(-.25,.35,dot(N,L));
-  col+=c*gloss*(.016*pow(aim,90.)+albedo*.16*pow(shift,22.))*facing*deep;
+  // Tilt the sharp cuticle reflection and the broad, pigmented reflection in opposite directions.
+  // Rotating the angle keeps both lobes bounded even when looking straight along a strand.
+  float ca=sinL*sinV-TL*TV,sa=TL*sinV+TV*sinL;
+  float surface=clamp(.99756*ca-.06976*sa,0.,1.),inside=clamp(.98769*ca+.15643*sa,0.,1.);
+  float sharp=mix(62.,106.,grain),facing=smoothstep(-.25,.35,dot(N,L));
+  col+=c*gloss*(.020*pow(surface,sharp)+albedo*.12*pow(inside,sharp*.24))*facing*deep*(.84+.16*t);
   float behind=pow(max(0.,dot(-V,L)),3.)*pow(max(0.,1.-max(dot(N,V),0.)),1.5);return col+(albedo*.9+.008)*c*behind*smoothstep(.25,1.,t)*.5;
 }`
 const fragment = paw => `
@@ -95,13 +111,13 @@ void main(){
   vec3 T=normalize(vT),N=normalize(vN),V=normalize(cameraPosition-vW),albedo=mix(vA,vB,smoothstep(.25,.85,vt))*(.70+.60*vRand);float hue=max(albedo.r,1e-4),own=calm*smoothstep(.64,.34,(hue-albedo.b)/hue)*smoothstep(.02,.15,hue);
   float deep=mix(vRoot,1.,smoothstep(0.,.7,vt));vec3 ambient=toned(bounce(vW,normalize(N+T*.35)),own)*lift;
   vec3 col=albedo*ambient*deep*RECIPROCAL_PI*1.6+ambient*.012*gloss*pow(max(1.-abs(dot(T,V)),0.),2.)*deep;
-  ${paw === true ? 'col+=strandLight(T,N,V,keyAt,toned(key,own),albedo,deep,gloss,vt);' : ''}
+  ${paw === true ? 'col+=strandLight(T,N,V,normalize(keyAt),toned(key,own),albedo,deep,gloss,vt,vRand);' : ''}
   #if NUM_DIR_LIGHTS > 0
     vec3 L=normalize((vec4(directionalLights[0].direction,0.)*viewMatrix).xyz);float s=1.;
     #if NUM_DIR_LIGHT_SHADOWS > 0
       DirectionalLightShadow d=directionalLightShadows[0];s=hairShade(directionalShadowMap[0],d.shadowMapSize,d.shadowBias,2.,vDirectionalShadowCoord[0]);
     #endif
-    col+=strandLight(T,N,V,L,toned(directionalLights[0].color,own)*s,albedo,deep,gloss,vt);
+    col+=strandLight(T,N,V,L,toned(directionalLights[0].color,own)*s,albedo,deep,gloss,vt,vRand);
   #endif
   #if NUM_SPOT_LIGHTS > 0
     IncidentLight hit;vec3 at=(viewMatrix*vec4(vW,1.)).xyz;
@@ -112,11 +128,18 @@ void main(){
         #if defined(USE_SHADOWMAP) && UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS
         k=hairShade(spotShadowMap[i],spotLightShadows[i].shadowMapSize,spotLightShadows[i].shadowBias,spotLightShadows[i].shadowRadius*1.4,vSpotLightCoord[i]);
         #endif
-        col+=strandLight(T,N,V,normalize((vec4(hit.direction,0.)*viewMatrix).xyz),toned(hit.color,own)*k,albedo,deep,gloss,vt);}
+        col+=strandLight(T,N,V,normalize((vec4(hit.direction,0.)*viewMatrix).xyz),toned(hit.color,own)*k,albedo,deep,gloss,vt,vRand);}
     }
     #pragma unroll_loop_end
   #endif
-  gl_FragColor=vec4(col,clamp(vCover*1.5+least+(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.25,0.,1.)*fade);
+  #ifdef SOFT_WHISKER
+    float cover=clamp(vCover*1.9,0.,1.)*(1.-.75*vt*vt);
+  #else
+    float dither=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+    float cover=min(1.,vCover*1.5+least)*(1.-.58*smoothstep(.70,1.,vt));
+    cover=clamp(cover+dither*.22,0.,1.);
+  #endif
+  gl_FragColor=vec4(col,cover*fade);
 }`
 const looks = {}
 function material(face, paw) {
@@ -132,7 +155,21 @@ export function fur(count, fill, random, {face = false, seg = detail.hair, cast 
   // Shuffled, so that any first part of the list is an even, thinner coat: that is what casts shadows and what a phone may drop.
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); for (const k in D) { const d = D[k]; for (let c = 0; c < 3; c++) { const t = d[i * 3 + c]; d[i * 3 + c] = d[j * 3 + c]; d[j * 3 + c] = t } } }
   for (const k in D) g.setAttribute(k, new T.InstancedBufferAttribute(D[k].subarray(0, n * 3), 3)); for (const k of ['tintA', 'tintB']) g.setAttribute(k, new T.InstancedBufferAttribute(new Float32Array(n * 3), 3)); g.instanceCount = n
-  const m = material(face, paw); let look = m.look; if (least !== .12) { look = m.look.clone(); if (soft) Object.assign(look, {alphaToCoverage: false, transparent: true, vertexShader: look.vertexShader.replace('w=max(w,dist*2./(projectionMatrix[1][1]*screen.y))', 'w=max(w,dist*3.4/(projectionMatrix[1][1]*screen.y))'), fragmentShader: look.fragmentShader.replace(/clamp\(vCover\*1.5[^;]*;/, 'clamp(vCover*1.9,0.,1.)*(1.-.75*vt*vt));')}); Object.assign(look.uniforms, field, {screen, breeze, turn, least: {value: least}}) } const o = new T.Mesh(g, look); o.customDepthMaterial = m.cast; o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false
+  // Neighbours form little locks with shared colour and sheen. Sample once in the unbent coat,
+  // at finer spacing across the paw than along it, so the markings follow every reach.
+  const tufts = new Uint8Array(n), foot = paw === true
+  for (let i = 0; i < n; i++) {
+    const j = i * 3
+    tufts[i] = Math.round(255 * noise3(D.root[j] * (foot ? 4 : 2), D.root[j + 1] * (foot ? 4 : 1.4), D.root[j + 2] * (foot ? 1.7 : 2)))
+  }
+  g.setAttribute('tuft', new T.InstancedBufferAttribute(tufts, 1, true))
+  const m = material(face, paw); let look = m.look
+  if (soft || least !== .12) {
+    look = m.look.clone()
+    if (soft) Object.assign(look, {alphaToCoverage: false, transparent: true, defines: {SOFT_WHISKER: 1}})
+    Object.assign(look.uniforms, field, {screen, breeze, turn, least: {value: least}})
+  }
+  const o = new T.Mesh(g, look); o.customDepthMaterial = m.cast; o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false
   // Further off fewer hairs do: `part` says how many of them are drawn, `wide` how much thicker they are for it.
   o.userData.part = o.userData.wide = 1; o.onBeforeRender = (a, b, c, d, m) => { if (m.uniforms.wider.value !== o.userData.wide) { m.uniforms.wider.value = o.userData.wide; m.uniformsNeedUpdate = true } }; o.onBeforeShadow = () => { g.instanceCount = Math.ceil(n * .28 * Math.min(1, o.userData.part * 1.4)) }; o.onAfterShadow = () => { g.instanceCount = Math.ceil(n * o.userData.part) }; o.userData.thin = (k, wide = 1) => { o.userData.part = k; o.userData.wide = wide; g.instanceCount = Math.ceil(n * k) }
   const p = new T.Vector3(), q = new T.Vector3(), a = new T.Color(), b = new T.Color()

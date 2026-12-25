@@ -54,8 +54,8 @@ function room(c) {
 }
 const flat = []; for (const [n, d] of TUNE) { flat.push(n); for (let i = 1; i < d; i++) flat.push(-1) }
 function bar(c, wet, music, t, beat) { const i = beat % 64, w = flat[i % flat.length], b = Math.floor(beat / 64) % 4; if (i % 2 === 0) pluck(c, music, t, BASS[(i / 2 | 0) % 16] + (i % 4 ? 12 : 0), .16); if (w > 0 && i < flat.length && b !== 3) celesta(c, music, t, w - (b === 1 ? 12 : 0), .11); if (R() < .02) hiss(c, wet, {f0: 1500 + R() * 2600, d: .02, v: .10 * R(), q: 3, t}) }
-export function createAudio() {
-  let ctx = null, master, wet, music, on = true, timer, next = 0, beat = 0, tense = 0, quiet = false
+export function createAudio(muted = false) {
+  let ctx = null, master, wet, music, on = !muted, timer, next = 0, beat = 0, tense = 0, quiet = false
   const tape = [], log = (what, ...a) => { if (FILM) tape.push([api.now, what, a]) }
   const boot = () => {
     ctx = new (window.AudioContext || window.webkitAudioContext)(); ({master, wet, music} = room(ctx))
@@ -63,8 +63,8 @@ export function createAudio() {
   }
   function score() { if (!on || ctx.state !== 'running') { next = ctx.currentTime + .1; return } while (next < ctx.currentTime + .25) { bar(ctx, wet, music, next, beat++); next += BEAT * (1 - tense * .28) } }
   const api = {
-    now: 0, get on() { return on }, wake() { if (!ctx) boot(); if (on) ctx.resume() },
-    toggle() { on = !on; if (ctx) { master.gain.setTargetAtTime(on ? .85 : 0, ctx.currentTime, .05); if (on) ctx.resume() } return on },
+    now: 0, get on() { return on }, wake() { if (!on) return; if (!ctx) boot(); ctx.resume() },
+    toggle() { on = !on; if (on && !ctx) boot(); if (ctx) { master.gain.setTargetAtTime(on ? .85 : 0, ctx.currentTime, .05); if (on) ctx.resume() } return on },
     set tense(v) { tense = v; log('!tense', v) }, hush(v) { quiet = !!v; log('!hush', v); if (ctx) music.gain.setTargetAtTime(v ? .05 : .42, ctx.currentTime, .3) },
     play(name, ...a) { api.later(0, name, ...a) },
     later(wait, name, ...a) { log(name, wait, ...a); if (on && ctx?.state === 'running') cues[name](ctx, wet, ctx.currentTime + wait, ...a) },

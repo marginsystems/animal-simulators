@@ -1,6 +1,6 @@
 # Remix Cat Simulator
 
-Cat Simulator is a 3D browser game. It is 3 a.m., the player is a cat, alone with a Christmas tree: push things off tables, climb the tree and swat it until it falls, then get to the basket and look innocent. It is built with Three.js, plain JavaScript and Vite. Every animal, thing and sound is made in code, and fonts are the only files.
+Cat Simulator is a 3D browser game. It is 3 a.m., the player is a cat, alone with a Christmas tree: push things off tables, climb the tree and swat it until it falls, then get to the basket and look innocent. It is built with Three.js, plain JavaScript and Vite. The animals and sound are made in code. Keep the night panorama in `public/skies/` and regenerate the room light if you change the static room.
 
 ## Start here
 
@@ -10,7 +10,7 @@ Use Node.js 22.12 or newer. The game is one folder of a repository that holds mo
 npm ci
 npm run dev      # http://localhost:5199, or the next free port: use the address it prints
 npm test         # checks this guide against the code, one second
-npm run build    # writes the finished game to dist/, about 1 MB
+npm run build    # writes the finished game to dist/, including the 4K night panorama
 npx vite preview # serves dist/ at the address it prints
 ```
 
@@ -86,7 +86,7 @@ In the room one unit is one metre and +Y is up. The animals are drawn in centime
 ### The animal
 
 - **Coats** are `COATS` in `src/coats.js`: `base`, `dark`, `pale` and `white` are colours of the fur, `eye` is the iris inside and outside, `swatch` the button on the menu. `tabby` gives stripes, `bib` a white chest, `points` a dark face and paws. A new entry gets its button by itself. `dyer()` gives every hair its colour: `part` is 0 for the head, 1 the body, 2 the tail, 3 an ear, 4 a leg; `l` runs along a tail or a leg from 0 at the body to 1; `ex` and `ey` count from the middle of the eye.
-- **The shape** is in `src/cat.js`. `headAt`, `noseAt`, `bodyAt` and `pawAt` say how far a point is from the skin. They melt simple forms together: `egg(x, y, z, a, b, c)`, `limb(...)` and `ball(...)`, joined by `melt(d, form, softness)` and cut by `carve(...)`, all from `src/sdf.js`. A longer muzzle is one more egg in `headAt` near `(0, -1.4, 4)`. X is mirrored with `abs(x)`. Fur grows on whatever comes out. If a form is cut off flat, make the box in its `mesh(...)` call larger.
+- **The shape** is in `src/cat.js`. `headAt`, `noseAt`, `bodyAt` and `pawAt` (in `src/paws.js`) say how far a point is from the skin. They melt simple forms together: `egg(x, y, z, a, b, c)`, `limb(...)` and `ball(...)`, joined by `melt(d, form, softness)` and cut by `carve(...)`, all from `src/sdf.js`. A longer muzzle is one more egg in `headAt` near `(0, -1.4, 4)`. X is mirrored with `abs(x)`. Fur grows on whatever comes out. If a form is cut off flat, make the box in its `mesh(...)` call larger.
 - **Eyes and lids**: `EYE` in `src/lids.js` has their place and size. The skin, the fur and the eyeball share `lidAt`, which exists twice, in GLSL and in JavaScript: change both.
 - **Ears**: `W = 22, H = 4.0` is the height, `Math.pow(1 - max(0, v), .66)` the outline, where a smaller power is rounder.
 - **What it does on the menu** is `perform()` in `src/main.js`, by seconds: two taps, the long push, the look, the flick.

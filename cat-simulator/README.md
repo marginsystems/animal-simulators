@@ -28,16 +28,15 @@ The damage in dollars is the score. A perfect alibi doubles it. There are eight 
 
 ![Eight cats with their paws on a table: orange tabby, grey tabby, black, tuxedo, calico, tortoiseshell, Siamese, and white with one blue and one amber eye](docs/coats.jpg)
 
-## Made without a single model, picture or sound file
+## How the cat is made
 
-Everything is worked out when the page opens. The only files are fonts, and the whole game is under 400 KB to download.
+The animals, fur, furniture and sounds are built in code. Open the game with `?muted=1` to start silently, including after a reload.
 
-- **The cat** is a few dozen smooth shapes melted into each other (`sdf.js`, `cat.js`), turned into a mesh, with about 250,000 strands of
-  fur grown on it (`fur.js`). A coat is a function of where you are on the cat (`coats.js`).
+- **The cat** is a few dozen smooth shapes melted into each other (`sdf.js`, `cat.js`), turned into a mesh, with over 300,000 strands of fur on desktop (`fur.js`). A coat is a function of where you are on the cat (`coats.js`).
 - **The eyes** have a slit pupil behind a cornea that bends light, and the tree in them is the tree in the room. The skin, the fur and the
   eyeball share one rule for where the lids are (`lids.js`), so a slow blink closes all three.
 - **Your own paws** walk under you: one stays where it is while the other swings, in time with the steps you hear. They step round when
-  you turn, keep to the ledge and go round the glass (`gait.js`, `legs.js`).
+  you turn, keep to the ledge and go round the glass (`gait.js`, `legs.js`). The toes spread under load, with pads and curved claws that follow the wrist (`paws.js`).
 - **The tree** is a spring until you push it too far. Then it is a falling rod (`tree.js`). Its lamps light the room by a formula, and
   every bauble shows the room bent round it, cat included (`props.js`).
 - **Things that fall** follow a small physics of their own (`bodies.js`). Height, time and speed on the card are read from it.
@@ -60,6 +59,12 @@ made up.
 Made with AI agents.
 
 No tree was hurt. The dog has been released.
+
+## Room light and asset credit
+
+The cat and its reflection sample a Blender Cycles bake of the light coming through the window. The fire, tree lamps and hallway remain live. See `blender/room.py` and `src/probes.js`.
+
+The 4096 × 2048 panorama is [Moonlit Golf](https://polyhaven.com/a/moonlit_golf) by Greg Zaal, provided by Poly Haven under [CC0](https://polyhaven.com/license). The original HDR and its [source and alignment](public/skies/moonlit_golf/sky.json) ship with the game. The window shader grades the moonlight in linear colour.
 
 ## Licence
 

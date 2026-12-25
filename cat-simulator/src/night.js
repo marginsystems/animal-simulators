@@ -1,0 +1,60 @@
+// Greg Zaal's Moonlit Golf (Poly Haven, CC0). See public/skies/moonlit_golf/sky.json.
+// The sky is part of the room so its light passes through the window into the interior
+// environment capture. Eyes, ornaments and the waxed floor all see that same window.
+import * as T from 'three'
+import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
+
+export function windowSky() {
+  // Align the photographed moon with the shadow-casting light in main.js.
+  // Scaling the elevation before normalising preserves a level horizon.
+  const yaw = 2 * Math.PI * (2269.5 / 4096 - .5) - Math.atan2(-6.05, 1.95)
+  const height = Math.tan((.5 - 556.5 / 2048) * Math.PI) * Math.hypot(6.05, 1.95) / 4.7
+  const c = Math.cos(yaw), s = Math.sin(yaw)
+  const uniforms = {
+    orientation: {value: new T.Matrix3().set(c, 0, -s, 0, height, 0, s, 0, c)},
+    panorama: {value: null},
+    power: {value: 1}
+  }
+  const night = new T.Mesh(new T.BoxGeometry(2, 2, 2), new T.ShaderMaterial({
+    side: T.BackSide, depthWrite: false, uniforms,
+    vertexShader: `
+      uniform mat3 orientation;
+      varying vec3 ray;
+      void main(){
+        ray=orientation*position;
+        // The camera turns but never moves closer to the moon.
+        gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;
+      }`,
+    fragmentShader: `
+      #include <common>
+      uniform sampler2D panorama;
+      uniform float power;
+      varying vec3 ray;
+      void main(){
+        vec2 uv=equirectUv(normalize(ray));
+        // Keep the mip level continuous across the panorama seam.
+        vec2 dx=dFdx(uv),dy=dFdy(uv);
+        dx.x-=floor(dx.x+.5);
+        dy.x-=floor(dy.x+.5);
+        vec3 sky=textureGrad(panorama,uv,dx,dy).rgb*vec3(.85,1.5,2.6);
+        gl_FragColor=vec4(min(sky,vec3(64.))*power,1.);
+      }`
+  }))
+  night.frustumCulled = false
+  night.renderOrder = 1000
+  night.visible = false
+  const nightReady = new HDRLoader().loadAsync('./skies/moonlit_golf/moonlit_golf_4k.hdr').then(texture => {
+    if (texture.image.width !== 4096 || texture.image.height !== 2048) {
+      texture.dispose()
+      throw new Error('Expected the full 4096 × 2048 Moonlit Golf panorama')
+    }
+    texture.mapping = T.EquirectangularReflectionMapping
+    texture.wrapS = T.RepeatWrapping
+    texture.minFilter = T.LinearMipmapLinearFilter
+    texture.generateMipmaps = true
+    texture.needsUpdate = true
+    uniforms.panorama.value = texture
+    night.visible = true
+  }).catch(error => console.warn('Window panorama unavailable', error))
+  return {night, nightReady}
+}

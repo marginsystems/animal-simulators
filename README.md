@@ -6,7 +6,7 @@
 
 Browser games in which you are a real animal with a bad idea. Made with [Three.js](https://threejs.org), free to play, open source.
 
-There is not one model, picture or sound file in the games. Every shape, coat, movement and sound is worked out in code when the page opens. Fonts are the only files.
+Animal shapes, coats, movement and sounds are worked out in code. Cat Simulator also uses a photographic night sky and baked room lighting. See the game’s README for asset credits.
 
 ### [Cat Simulator](https://openwebarcade.com/games/cat-simulator)
 

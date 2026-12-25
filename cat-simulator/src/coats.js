@@ -1,5 +1,6 @@
 // Eight coats. Each is a rule that says what colour a hair has at its root and at its tip, for any place on the cat.
 import * as T from 'three'
+import {gaps} from './paws.js'
 import {mix, noise3, ss} from './util.js'
 const C = h => new T.Color(h), abs = Math.abs
 export const COATS = {
@@ -16,13 +17,24 @@ export const COATS = {
 // The line where the lips meet: down from the nose, then out to both sides and up at the ends.
 export const lips = X => -1.48 - .46 * Math.sin(Math.min(1, X / .62) * Math.PI / 2) + .36 * Math.pow(Math.max(0, X - .62) / .8, 1.7)
 export const mouth = (x, y, z) => { const X = abs(x); if (z < 1.4 || y > -.9 || X > 1.45) return 9; return Math.min(Math.hypot(Math.max(0, Math.abs(y + 1.33) - .3), X), Math.abs(y - lips(X)) + .25 * ss(.8, 1.4, X)) }
-// The gaps between the toes, and how they run back over the paw: 1 in the middle of one, 0 beside it.
-export const gaps = (x, y, z) => { const X = abs(x), mid = ss(.16, .03, X) * ss(.45, 1.25, z), out = ss(.16, .03, abs(X - .77 - .04 * (z - .6))) * ss(.05, .85, z); return Math.max(mid, out) * ss(-.9, -.5, y) }
 const band = (x, w) => ss(w, w * .35, abs(x))
 // part: 0 head, 1 body, 2 tail, 3 ear, 4 leg (paws seen from inside). `long` runs along a tail or leg, 0 at the body.
 export function dyer(coat) {
   const c = COATS[coat] || COATS.orange, t = new T.Color()
-  return (part, long = 0) => (p, n, rand, a, b) => {
+  return (part, long = 0) => {
+    const dye = pigment(part, long)
+    if (part !== 4) return dye
+    // Retain the folds even under calico and tortoiseshell markings.
+    return (p, n, rand, a, b) => {
+      dye(p, n, rand, a, b)
+      if (p.z < -.3) return
+      const crease = gaps(p.x, p.y, p.z)
+      const shade = 1 - .16 * ss(.52, -.68, p.y)
+      a.multiplyScalar(shade * (1 - .79 * crease))
+      b.multiplyScalar(shade * (1 - .59 * crease))
+    }
+  }
+  function pigment(part, long) { return (p, n, rand, a, b) => {
     const {x, y, z} = p, X = abs(x), wob = noise3(x * .9 + 9, y * .9, z * .9 + 3) - .5, fine = noise3(x * 3 + 5, y * 3, z * 3) - .5; let dark = 0, pale = 0, white = 0
     const l = typeof long === 'function' ? long(p) : long
     if (part === 0) {
@@ -56,7 +68,6 @@ export function dyer(coat) {
     // Ticked hair: pale near the skin, dark at the tip. That is what makes a tabby look soft.
     t.copy(c.base).lerp(c.pale, Math.min(1, pale)).lerp(c.dark, dark * .92); a.copy(t); b.copy(t); a.lerp(c.pale, .22 * (1 - dark)).multiplyScalar(.7); if (c.tabby && rand > .72) b.lerp(c.dark, part === 4 ? .28 : .5); else if (c.tabby && rand < .22) b.lerp(c.pale, (part === 4 ? .18 : .45) * (1 - dark))
     if (white > 0) { a.lerp(t.copy(c.white).multiplyScalar(.7), white); b.lerp(c.white, white) }
-    if (part === 4 && z > -1) { const f = gaps(x, y, z); a.multiplyScalar(1 - .72 * f); b.multiplyScalar(1 - .62 * f) }
-    if (part === 0) { const h = Math.hypot(X - .26, y + .74, (z - 4.05) * .6); if (h < .34) { const k = .30 + .70 * ss(.10, .34, h); a.multiplyScalar(k); b.multiplyScalar(k) } const m = ss(.02, .16, mouth(x, y, z)); if (m < 1) { a.multiplyScalar(.45 + .55 * m); b.multiplyScalar(.5 + .5 * m) } const pad = ss(.62, .3, Math.hypot(X - .95, (y + 1.32) * 1.3)) * ss(.52, .62, noise3(X * 5.2 + 3, y * 6.5, 4)); if (pad > 0) b.multiplyScalar(1 - .6 * pad) }
-  }
+    if (part === 0) { const h = Math.hypot(X - .26, y + .74, (z - 4.05) * .6); if (h < .34) { const k = .30 + .70 * ss(.10, .34, h); a.multiplyScalar(k); b.multiplyScalar(k) } const m = ss(.02, .16, mouth(x, y, z)); if (m < 1) { a.multiplyScalar(.45 + .55 * m); b.multiplyScalar(.5 + .5 * m) } }
+  }}
 }
