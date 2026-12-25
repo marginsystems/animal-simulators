@@ -147,12 +147,12 @@ export function createGame({tree, props, on}) {
     g.inBasket = g.p.y < .1 && Math.hypot(g.p.x - BASKET.x, g.p.z - BASKET.z) < BASKET.r + .1
   }
   g.simulate = raw => {
-    g.real += raw; const want = g.screen !== 'play' ? 1 : g.watch ? (g.watch.special ? .13 : .17) : g.cut > 0 ? .3 : g.watchTree > 0 ? g.treeDown ? .5 : tree.state.angle < .55 ? .55 : .30 : g.teeter ? .34 : 1; g.slow = damp(g.slow, want, want < g.slow ? 26 : 7, raw); let dt = raw * g.slow; if (g.freeze > 0) { g.freeze -= raw; dt *= .04 } g.time += dt
+    g.real += raw; const want = g.screen !== 'play' ? 1 : g.hold ? .006 : g.watch ? (g.watch.special ? .13 : .17) : g.cut > 0 ? .3 : g.watchTree > 0 ? g.treeDown ? .5 : tree.state.angle < .55 ? .55 : .30 : g.teeter ? .34 : 1; g.slow = damp(g.slow, want, want < g.slow ? 26 : 7, raw); let dt = raw * g.slow; if (g.freeze > 0) { g.freeze -= raw; dt *= .04 } g.time += dt
     if (g.screen === 'play') {
       if (g.bot) bot(dt); eyeAt(); move(dt); eyeAt(); aim(); pawStep(dt)
       if (g.phase === 'night') { if ((g.left -= dt) <= 0) { g.left = 0; wake('time') } g.noise = Math.max(0, g.noise - dt * .75); if (g.noise >= 99.5) wake('noise') }
       else if (!g.ending) { const was = Math.ceil(g.alarm * 1.6); g.alarm -= dt; if (g.alarm < ALARM - 1.6 && Math.ceil(g.alarm * 1.6) !== was) on.sound('step', lerp(1.1, .35, g.alarm / ALARM)); if (g.alarm <= 0) finish(g.inBasket && g.still > .35); else if (g.inBasket && g.still > 1.6 && g.alarm < ALARM - 2.5) finish(true) }
-      else if ((g.ending.t += raw) > 3.6 && g.screen === 'play') { g.screen = 'over'; on.over() }
+      else if ((g.ending.t += raw) > (g.ending.innocent ? 4.2 : 3.6) && g.screen === 'play') { g.screen = 'over'; on.over() }
       if (g.watch && (g.fell || g.watch.broken) || g.watch && !g.fell && g.watchAge > 5) { if ((g.watchHold = (g.watchHold ?? .9) - raw) < 0) { g.watch = null; g.fell = null } } if (g.watch) g.watchAge = (g.watchAge || 0) + raw
       if (g.watchTree > 0 && g.treeDown) { g.watchTree -= raw * .52; if (g.watchTree <= 0 && g.aftermath) { g.aftermath = false; g.cut = 2.1 } }
       // The wreck, then the face of whoever did it, then the bill, then the people.
@@ -170,7 +170,7 @@ export function createGame({tree, props, on}) {
   g.look = (dx, dy) => { g.yaw = wrap(g.yaw - dx); g.pitch = clamp(g.pitch - dy, -1.35, 1.35) }
   g.facing = facing; g.eyeAt = eyeAt; g.count = count; g.wake = wake; g.choose = choose
   g.reset = () => {
-    Object.assign(g, {time: 0, left: ROUND, score: 0, total: 0, noise: 0, phase: 'night', alarm: 0, bill: [], slow: 1, watch: null, fell: null, ending: null, mode: 'walk', h: 0, yaw: .955, pitch: -.29, bob: 0, lean: 0, leanTo: 0, still: 0, shake: 0, perch: 'table', treeDown: false, cut: 0, wakeIn: 0, freeze: 0, aftermath: false, alert: 0, teeter: false, treeFall: null, watchTree: 0, fizz: undefined, fizzed: false, riding: false, slaps: 0, jumped: false, kl: 0, kr: 0, ku: 0, kd: 0, crouch: 0, inBasket: false, plan: null, why: ''}); g.p.set(.53, PERCHES.table.y, .045); g.v.set(0, 0, 0); keys.x = keys.y = 0; Object.assign(g.paw, {hold: false, t: 0, target: null, out: 0, swipe: 0, creep: 0, lost: 0}); eyeAt(); g.paw.at.copy(g.eye).add(V(.05, -.14, -.1)); tree.reset(); props.reset()
+    Object.assign(g, {hold: false, time: 0, left: ROUND, score: 0, total: 0, noise: 0, phase: 'night', alarm: 0, bill: [], slow: 1, watch: null, fell: null, ending: null, mode: 'walk', h: 0, yaw: .955, pitch: -.29, bob: 0, lean: 0, leanTo: 0, still: 0, shake: 0, perch: 'table', treeDown: false, cut: 0, wakeIn: 0, freeze: 0, aftermath: false, alert: 0, teeter: false, treeFall: null, watchTree: 0, fizz: undefined, fizzed: false, riding: false, slaps: 0, jumped: false, kl: 0, kr: 0, ku: 0, kd: 0, crouch: 0, inBasket: false, plan: null, why: ''}); g.p.set(.53, PERCHES.table.y, .045); g.v.set(0, 0, 0); keys.x = keys.y = 0; Object.assign(g.paw, {hold: false, t: 0, target: null, out: 0, swipe: 0, creep: 0, lost: 0}); eyeAt(); g.paw.at.copy(g.eye).add(V(.05, -.14, -.1)); tree.reset(); props.reset()
   }
   // --- the bot plays with the same buttons a person has ---
   function bot(dt) {

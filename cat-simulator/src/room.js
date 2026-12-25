@@ -123,7 +123,7 @@ export function createRoom(scene, {phone = false} = {}) {
     float wv=.55+.45*sin(q.x*900.)*sin(q.y*900.);diffuseColor.rgb=c*(.55+.5*vn(q*220.)+.25*fbm(q*5.))*mix(1.,wv,.25);`}))
   rug.position.set(.7, .006, .05); rug.receiveShadow = true; group.add(rug)
   // The basket: wicker rings, and a cushion. This is where the innocent live.
-  const wick = []; for (let k = 0; k < 9; k++) { const n = 64, pts = Array.from({length: n}, (_, i) => { const a = i / n * Math.PI * 2, rr = BASKET.r + .03 + k * .004 + .007 * Math.sin(a * 16 + k * Math.PI), front = 1 - .45 * Math.max(0, Math.cos(a - 3.7)) ** 3 * (k / 8); return V(Math.cos(a) * rr, (.015 + k * .019) * front, Math.sin(a) * rr) }); wick.push(paint(tube(pts, .0095, 190, 6, true), ['#7a4f26', '#8d6233', '#6b4320'][k % 3], .7)) }
+  const wick = []; for (let k = 0; k < 9; k++) { const n = 64, pts = Array.from({length: n}, (_, i) => { const a = i / n * Math.PI * 2, rr = BASKET.r + .03 + k * .004 + .007 * Math.sin(a * 16 + k * Math.PI), front = 1 - .27 * Math.max(0, Math.cos(a - 3.7)) ** 3 * (k / 8); return V(Math.cos(a) * rr, (.015 + k * .019) * front, Math.sin(a) * rr) }); wick.push(paint(tube(pts, .0095, 190, 6, true), ['#7a4f26', '#8d6233', '#6b4320'][k % 3], .7)) }
   const basket = new T.Mesh(join(wick), plain()); basket.position.set(BASKET.x, 0, BASKET.z); basket.castShadow = basket.receiveShadow = true; group.add(basket)
   const pad = new T.Mesh(new T.SphereGeometry(BASKET.r + .02, 40, 20).scale(1, .24, 1), lit(new T.MeshStandardMaterial({color: '#c9b79a', roughness: 1}), {key: 'pad', colour: 'diffuseColor.rgb*=.7+.5*vn(wp.xz*140.)*vn(wp.zx*37.);'})); pad.position.set(BASKET.x, .045, BASKET.z); pad.receiveShadow = true; group.add(pad)
   // Door frame to the hall, and pictures on the wall.

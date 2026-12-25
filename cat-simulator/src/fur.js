@@ -31,17 +31,18 @@ ${shadow ? '' : '#include <shadowmap_pars_vertex>'}
 ${face ? lidGLSL : ''}${paw ? wristGLSL : ''}
 void main(){
   float t=position.y,len=shape.x;
-  ${face ? `float lid=lidAt(root);if(lid<.03){gl_Position=vec4(2.,2.,2.,1.);return;}len*=mix(.35,1.,smoothstep(.05,.45,lid));` : ''}
-  vec3 dir=normalize(normalDir*(.75+puff)+lean),tip=normalize(normalDir*(.16+puff)+lean*1.35+breeze*(.4+shape.z));
-  vec3 c=root+len*(dir*t+(tip-dir)*t*t*.5),tangent=normalize(dir+(tip-dir)*t);
-  vec3 nd=normalDir;${paw ? 'c=wristed(c);tangent=wristTurn(tangent,root.z);nd=wristTurn(nd,root.z);' : ''}
+  ${face ? `float lid=lidAt(root),shut0=1.-open*(root.x>0.?1.-wink:1.);if(lid<.03+.05*shut0*shut0){gl_Position=vec4(2.,2.,2.,1.);return;}len*=mix(.35,1.,smoothstep(.05,.45,lid));{vec3 e=root-vec3(sign(root.x)*1.9,.44,1.42);len*=1.+1.3*shut0*smoothstep(1.75,1.35,length(e))*smoothstep(.12,.4,lid);}` : ''}
+  vec3 seat=root,up=normalDir,comb=lean;${face ? 'float sink=lidSink(root);seat.z-=sink;up=normalize(mix(normalDir,vec3(0.,0.,1.),min(.6,sink*1.6)));{vec3 e=root-vec3(sign(root.x)*1.9,.44,1.42);float o=1.-open*(root.x>0.?1.-wink:1.),down=o*o*smoothstep(2.15,1.6,length(e))*smoothstep(.35,.9,e.y)*step(0.,e.z);comb=mix(comb,vec3(comb.x*.4,-1.1*length(comb),.25),down);len*=1.-.1*down;}' : ''}
+  vec3 dir=normalize(up*(.75+puff)+comb),tip=normalize(up*(.16+puff)+comb*1.35+breeze*(.4+shape.z));
+  vec3 c=seat+len*(dir*t+(tip-dir)*t*t*.5),tangent=normalize(dir+(tip-dir)*t);
+  vec3 nd=up;${paw ? 'c=wristed(c);tangent=wristTurn(tangent,root.z);nd=wristTurn(nd,root.z);' : ''}
   vec4 world=modelMatrix*vec4(c,1.);vec3 tw=normalize(mat3(modelMatrix)*tangent);
   vec3 eye=${shadow ? 'vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])' : 'normalize(cameraPosition-world.xyz)'};
   vec3 side=normalize(cross(tw,eye)+1e-6);float scale=length(modelMatrix[0].xyz),w=shape.y*scale*pow(max(1.-t,0.),.7);vCover=1.;
   ${shadow ? 'float dot1=2.2*(-(viewMatrix*world).z)/(projectionMatrix[0][0]*screen.x);w=max(w*1.9,dot1);' : `
   // Never thinner than a pixel. A hair finer than that covers fewer samples instead, so it thins out with distance.
   float fine=w,dist=-(viewMatrix*world).z;w=max(w,dist*2./(projectionMatrix[1][1]*screen.y));vCover=fine/w;`}
-  world.xyz+=side*position.x*w*.5;vW=world.xyz;vT=tw;vt=t;vRand=shape.z;vN=normalize(mat3(modelMatrix)*nd);vA=tintA;vB=tintB;
+  world.xyz+=side*position.x*w*.5;vW=world.xyz;vT=tw;vt=t;vRand=shape.z;vN=normalize(mat3(modelMatrix)*nd);vA=tintA;vB=tintB;${face && !shadow ? 'vec3 ls=lidShade(root);vA*=ls;vB*=ls;' : ''}
   gl_Position=projectionMatrix*viewMatrix*world;
   ${shadow ? '' : `vec3 transformedNormal=normalize(mat3(viewMatrix)*vN);vec4 worldPosition=world;
   #include <shadowmap_vertex>`}

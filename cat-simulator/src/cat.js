@@ -5,7 +5,7 @@ import {V, clamp, damp, dice, mix, noise3, ss, tube} from './util.js'
 import {ball, carve, egg, limb, melt, mesh, scatter} from './sdf.js'
 import {fur, wrist, wristGLSL} from './fur.js'
 import {COATS, dyer, mouth} from './coats.js'
-import {EYE, NOSE, lidAt, lidGLSL, lids} from './lids.js'
+import {EYE, NOSE, SINK, lidAt, lidGLSL, lids} from './lids.js'
 import {bounceGLSL, field, lit} from './light.js'
 import {noiseGLSL} from './util.js'
 
@@ -52,7 +52,7 @@ const beanAt = (x, y, z) => { let d = egg(x, y + .98, z + .75, .72, .28, .6); d 
 const bending = m => { const old = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = s => { old(s); Object.assign(s.uniforms, wrist); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + wristGLSL).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=wristTurn(objectNormal,position.z);').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=wristed(transformed);') }; m.customProgramCacheKey = () => key + 'wrist'; return m }
 function skin(face) {
   return lit(new T.MeshStandardMaterial({vertexColors: true, roughness: .9}), {key: 'skin' + face, uniforms: lids, head: face ? 'varying float vLid;varying vec3 vHead;' + lidGLSL : '',
-    vertex: face ? 'varying vec3 vHead;//headvHead=position;' : '', colour: face ? 'float e=lidAt(vHead);if(e<0.)discard;diffuseColor.rgb=mix(rimTint,diffuseColor.rgb,smoothstep(.02,.075,e));' : '', gloss: face ? 'float e=lidAt(vHead);roughnessFactor=mix(.28,.95,smoothstep(.03,.12,e));' : ''})
+    vertex: face ? lidGLSL + 'varying vec3 vHead;//headvHead=position;transformed.z-=lidSink(position);' : '', colour: face ? 'float e=lidAt(vHead);if(e<0.)discard;diffuseColor.rgb=mix(rimTint,diffuseColor.rgb,smoothstep(.02,.075,e-.05*(1.-open*(vHead.x>0.?1.-wink:1.))));diffuseColor.rgb*=lidShade(vHead);' : '', gloss: face ? 'float e=lidAt(vHead);roughnessFactor=mix(.28,.95,smoothstep(.03,.12,e));' : ''})
 }
 export function createCat({phone = false, tick = async () => {}} = {}) {
   const r = dice(5), many = n => Math.round(n * (phone ? .36 : 1)), wide = phone ? 1.7 : 1, dyes = [], cat = {coat: 'orange', parts: {}}
@@ -189,6 +189,8 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
   // What the face does by itself. `look` is a direction in the head's own space.
   const face = {look: V(0, 0, 1), gaze: V(0, 0, 1), pupil: .6, wish: .6, blink: 0, next: 2, slow: 0, squint: 0, ears: [0, 0], t: 0, want: V(0, 0, 1)}
   cat.face = face; cat.E = E; cat.lids = lids
+  // The shader sinks a shut lid, and the eyeball behind it has to follow in the same picture. So this is called before every picture, not every step.
+  cat.seat = () => cat.eyes?.forEach((e, i) => { const shut = 1 - lids.open.value * (i ? 1 - lids.wink.value : 1); e.position.z = EYE.z - (SINK + .04) * shut ** 3 })
   cat.live = (dt, random) => {
     face.t += dt; const k = 1 - Math.exp(-dt * 14); face.gaze.lerp(face.want, k).normalize(); E.gaze.value.copy(face.gaze)
     face.pupil = damp(face.pupil, face.wish, 3, dt); E.pupil.value = face.pupil
