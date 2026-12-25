@@ -2,6 +2,7 @@
 // distance clock as the pad sounds. Between them we keep the support in
 // room coordinates, even when the player turns, brakes or hits a wall.
 import {clamp, lerp, ss} from './util.js'
+import {stance} from './jump.js'
 
 export const STEP = .22
 const MIN_PACE = .08
@@ -49,10 +50,10 @@ export function stride(phase) {
   return {ahead: FRONT + (swing - t) * 2 * STEP, up: .042 * lift, curl, swing}
 }
 
-const rest = (g, side) => {
+const rest = (g, side, landing = false) => {
   const c = Math.cos(g.yaw), s = Math.sin(g.yaw)
-  return {x: (g.p.x ?? 0) + side * WIDTH * c - REST * s,
-    z: g.p.z - side * WIDTH * s - REST * c, yaw: g.yaw}
+  const {x, z} = landing ? stance(side > 0 ? 1 : 0, g.landing.lead) : {x: side * WIDTH, z: REST}
+  return {x: (g.p.x ?? 0) + x * c - z * s, z: g.p.z - x * s - z * c, yaw: g.yaw}
 }
 
 // Take a wider step around the supporting leg during tight pivots.
@@ -83,7 +84,8 @@ export function createFeet() {
     const x = g.p.x ?? 0, z = g.p.z
     const dx = x - (last?.x ?? x), dz = z - (last?.z ?? z)
     const distance = Math.hypot(dx, dz), pace = g.pace || 0
-    const targets = [rest(g, -1), rest(g, 1)]
+    const landing = g.landing && last?.mode === 'air'
+    const targets = [rest(g, -1, landing), rest(g, 1, landing)]
     if (g.mode === 'air' && last?.mode === 'walk') {
       departure = [0, 1].map(i => paw({...g, p: last}, i))
     } else if (g.mode !== 'air') departure = null

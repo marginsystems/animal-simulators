@@ -4,6 +4,7 @@ import * as T from 'three'
 import {V, clamp, damp, lerp, ss} from './util.js'
 import {BASKET, DOOR, PERCHES, ROOM, RUG, SOLID} from './room.js'
 import {random} from './film.js'
+import {absorb, gather, pushOff, touchDown} from './jump.js'
 import {advanceStep} from './footfalls.js'
 import {climbRadius} from './climb.js'
 import {beginReach, newPaw, reach, release, swat} from './stroke.js'
@@ -21,13 +22,14 @@ export function createGame({tree, props, on}) {
   const keys = {x: 0, y: 0}, look = V(), dir = V(), a = V(), b = V(), c = V()
   const facing = out => out.set(-Math.sin(g.yaw) * Math.cos(g.pitch), Math.sin(g.pitch), -Math.cos(g.yaw) * Math.cos(g.pitch))
   const groundAt = (x, z, y) => { let best = 0, on = null; for (const k in PERCHES) { const s = PERCHES[k]; if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && s.y <= y + .06 && s.y > best) { best = s.y; on = k } } return [best, on] }
-  const eyeAt = () => { if (g.mode === 'tree') { const R = climbRadius(g.h); a.set(Math.cos(g.ang) * R, g.h, Math.sin(g.ang) * R); tree.toWorld(a, g.eye) } else g.eye.set(g.p.x, g.p.y + EYE_UP - g.crouch * .06, g.p.z); facing(dir); g.eye.addScaledVector(dir, g.lean); return g.eye }
+  const eyeAt = () => { if (g.mode === 'tree') { const R = climbRadius(g.h); a.set(Math.cos(g.ang) * R, g.h, Math.sin(g.ang) * R); tree.toWorld(a, g.eye) } else g.eye.set(g.p.x, g.p.y + EYE_UP, g.p.z); g.eye.y -= g.crouch * .06; facing(dir); g.eye.addScaledVector(dir, g.lean); return g.eye }
   g.crouch = 0
+  g.launch = g.landing = g.air = null
   // Moves a paw to where it can be put down: on the ledge, this side of a wall, and beside what is standing there. Returns how thick the rug is under it.
-  g.footing = q => {
-    const y = g.p.y, s = g.perch && PERCHES[g.perch], ex = q.x - g.p.x, ez = q.z - g.p.z; let k = 1
-    for (const o of SOLID) { if (o[3] < y + .04 || o[2] > y + .06) continue; const cut = (e, p, lo, hi) => Math.abs(e) < 1e-6 ? p > lo && p < hi ? [-1e9, 1e9] : [1, 0] : [(lo - p) / e, (hi - p) / e].sort((m, n) => m - n), [a0, a1] = cut(ex, g.p.x, o[0] - .02, o[1] + .02), [b0, b1] = cut(ez, g.p.z, o[4] - .02, o[5] + .02), into = Math.max(a0, b0); if (into >= 0 && into <= Math.min(a1, b1)) k = Math.min(k, into) }
-    q.x = clamp(g.p.x + ex * k, (s ? s.x0 : ROOM.x0) + .022, (s ? s.x1 : ROOM.x1) - .022); q.z = clamp(g.p.z + ez * k, (s ? s.z0 : ROOM.z0) + .022, (s ? s.z1 : ROOM.z1) - .022)
+  g.footing = (q, support = g) => {
+    const y = support.p.y, s = support.perch && PERCHES[support.perch], ex = q.x - support.p.x, ez = q.z - support.p.z; let k = 1
+    for (const o of SOLID) { if (o[3] < y + .04 || o[2] > y + .06) continue; const cut = (e, p, lo, hi) => Math.abs(e) < 1e-6 ? p > lo && p < hi ? [-1e9, 1e9] : [1, 0] : [(lo - p) / e, (hi - p) / e].sort((m, n) => m - n), [a0, a1] = cut(ex, support.p.x, o[0] - .02, o[1] + .02), [b0, b1] = cut(ez, support.p.z, o[4] - .02, o[5] + .02), into = Math.max(a0, b0); if (into >= 0 && into <= Math.min(a1, b1)) k = Math.min(k, into) }
+    q.x = clamp(support.p.x + ex * k, (s ? s.x0 : ROOM.x0) + .022, (s ? s.x1 : ROOM.x1) - .022); q.z = clamp(support.p.z + ez * k, (s ? s.z0 : ROOM.z0) + .022, (s ? s.z1 : ROOM.z1) - .022)
     const beside = (p, r) => { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz), R = r + .021; if (d < R && d > 1e-5) { q.x = p.x + dx / d * R; q.z = p.z + dz / d * R } }
     for (const it of props.list) { const o = it.body.shape, p = it.body.p; if (!it.broken && o.r && Math.abs(p.y - y - (o.h ?? 2 * o.r) / 2) < .05) beside(p, o.r) }
     if (y < .1 && !tree.state.gone) beside(tree.group.position, .12)
@@ -47,20 +49,71 @@ export function createGame({tree, props, on}) {
     g.goal = best
   }
   function jump() {
-    if (g.screen !== 'play' || g.mode === 'air' || g.ending || g.ride) return // it holds on for dear life
-    facing(dir); aim(); const t = g.goal; let to
-    if (g.mode === 'tree') { tree.push(-dir.x * .75, -dir.z * .75, g.h); tree.shake(g.eye, .1); on.sound('rustle'); g.p.copy(g.eye); g.p.y -= EYE_UP; to = t && !t.tree ? t.at : V(clamp(g.p.x + dir.x * 1.3, -2.7, 2.6), 0, clamp(g.p.z + dir.z * 1.3, -2.3, 2.4)) }
-    else to = t ? t.at : V(clamp(g.p.x - Math.sin(g.yaw) * .75, -2.8, 2.7), 0, clamp(g.p.z - Math.cos(g.yaw) * .75, -2.4, 2.4))
+    if (g.screen !== 'play' || g.launch || g.mode === 'air' || g.ending || g.ride) return
+    // Commit to what was under the reticle at the press, even if the
+    // player looks down at the paws during the crouch.
+    aim()
+    const t = g.goal, direction = facing(V()), treeStart = g.mode === 'tree'
+    const from = treeStart ? g.eye : g.p
+    const dx = treeStart ? direction.x * 1.3 : -Math.sin(g.yaw) * .75
+    const dz = treeStart ? direction.z * 1.3 : -Math.cos(g.yaw) * .75
+    const to = t ? t.at : V(clamp(from.x + dx, treeStart ? -2.7 : -2.8, treeStart ? 2.6 : 2.7),
+      0, clamp(from.z + dz, treeStart ? -2.3 : -2.4, 2.4))
     if (!t) to.y = groundAt(to.x, to.z, g.p.y)[0]
-    // A true throw: rise a little above the higher of the two places, then fall.
-    const land = t?.tree ? to.y - EYE_UP : to.y, top = Math.max(g.p.y, land) + (t ? .14 : .16), vy = Math.sqrt(2 * G * (top - g.p.y)), time = vy / G + Math.sqrt(2 * (top - land) / G)
-    g.v.set((to.x - g.p.x) / time, vy, (to.z - g.p.z) / time); if (t?.tree) { const k = Math.max(0, 1 - .3 / Math.hypot(to.x - g.p.x, to.z - g.p.z)); g.v.x *= k; g.v.z *= k }
-    g.mode = 'air'; g.air = {to, t, time, at: 0}; g.perch = null; g.paw.hold = false; on.sound('hop'); g.jumped = true
+    gather(g, to, t, direction)
   }
-  function drop(x, z) { const y = groundAt(x, z, g.p.y - .1)[0], top = g.p.y + .05, vy = Math.sqrt(2 * G * .05), time = vy / G + Math.sqrt(2 * (top - y) / G); g.v.set((x - g.p.x) / time, vy, (z - g.p.z) / time); g.mode = 'air'; g.air = {to: V(x, y, z), t: null, time, at: 0}; g.perch = null; on.sound('hop') }
+  function launch() {
+    const {target: t, to, dir, lead, stepOff} = g.launch
+    g.launch = null
+    g.crouch = 0
+    if (g.mode === 'tree') {
+      tree.push(-dir.x * .75, -dir.z * .75, g.h)
+      tree.shake(g.eye, .1)
+      on.sound('rustle')
+      g.p.copy(eyeAt())
+      g.p.y -= EYE_UP
+    }
+    const land = t?.tree ? to.y - EYE_UP : to.y
+    const top = Math.max(g.p.y, land) + (stepOff ? .05 : t ? .14 : .16)
+    const vy = Math.sqrt(2 * G * (top - g.p.y))
+    const time = vy / G + Math.sqrt(2 * (top - land) / G)
+    g.v.set((to.x - g.p.x) / time, vy, (to.z - g.p.z) / time)
+    if (t?.tree) {
+      const k = Math.max(0, 1 - climbRadius(to.y) / Math.hypot(to.x - g.p.x, to.z - g.p.z))
+      g.v.x *= k
+      g.v.z *= k
+    }
+    const support = {p: to, perch: t?.perch ?? groundAt(to.x, to.z, land)[1]}
+    const start = g.mode === 'walk' ? {p: g.p.clone(), perch: g.perch} : null
+    g.air = {to, t, time, at: 0, lead, rise: land - g.p.y, support, start}
+    g.mode = 'air'
+    g.perch = null
+    on.sound('hop')
+    if (!stepOff) g.jumped = true
+  }
+  function drop(x, z) {
+    gather(g, V(x, groundAt(x, z, g.p.y - .1)[0], z), null, facing(V()), true)
+  }
   function land() {
-    const {t} = g.air; if (t?.tree && !tree.state.gone) { g.mode = 'tree'; g.h = g.p.y + EYE_UP; g.ang = Math.atan2(g.p.z - tree.group.position.z, g.p.x - tree.group.position.x); const s = Math.hypot(g.v.x, g.v.z) || 1; tree.push(g.v.x / s * .62, g.v.z / s * .62, g.h); tree.shake(g.eye, .15); on.sound('rustle', 1.6); noise(3); g.v.set(0, 0, 0); return }
-    const [y, k] = groundAt(g.p.x, g.p.z, g.p.y + .1); g.p.y = y; g.perch = k; g.mode = 'walk'; g.step = STEP; g.crouch = 1; g.v.set(0, 0, 0); on.sound('pad', 2)
+    if (g.air.t?.tree && !tree.state.gone) {
+      g.mode = 'tree'
+      g.h = g.p.y + EYE_UP
+      g.ang = Math.atan2(g.p.z - tree.group.position.z, g.p.x - tree.group.position.x)
+      const speed = Math.hypot(g.v.x, g.v.z) || 1
+      tree.push(g.v.x / speed * .62, g.v.z / speed * .62, g.h)
+      tree.shake(g.eye, .15)
+      on.sound('rustle', 1.6)
+      noise(3)
+    } else {
+      const [y, k] = groundAt(g.p.x, g.p.z, g.p.y + .1)
+      g.p.y = y
+      g.perch = k
+      g.mode = 'walk'
+      g.step = STEP
+      on.sound('pad', 1.1 + .9 * ss(1.5, 4.4, -g.v.y))
+    }
+    touchDown(g)
+    g.v.set(0, 0, 0)
   }
 
   // --- the paw ---
@@ -71,7 +124,7 @@ export function createGame({tree, props, on}) {
   }
   function hold(down) {
     const w = g.paw
-    if (g.screen !== 'play' || g.ending || g.ride || g.mode === 'air') return
+    if (g.screen !== 'play' || g.ending || g.ride || g.launch || g.mode === 'air') return
     if (w.swing) {
       // Buffer a quick second tap without cutting off the first impact.
       if (down) w.queued = 'hold'
@@ -106,7 +159,7 @@ export function createGame({tree, props, on}) {
   function pawStep(dt) {
     const w = g.paw
     g.teeter = w.touching = false
-    if (g.ending || g.ride || g.mode === 'air' || (w.hold && g.watch)) {
+    if (g.ending || g.ride || g.launch || g.mode === 'air' || (w.hold && g.watch)) {
       w.hold = false
       w.swing = w.target = w.queued = null
       w.swipe = 0
@@ -179,25 +232,50 @@ export function createGame({tree, props, on}) {
   // --- the end ---
   function wake(why) { if (g.phase !== 'night') return; g.phase = 'awake'; g.alarm = ALARM; g.noise = 100; g.why = why; on.wake(why) }
   // It has climbed out of the wreck: on its feet, on the floor, here.
-  g.put = (x, z, yaw) => { g.p.set(x, 0, z); g.v.set(0, 0, 0); g.air = null; g.perch = null; g.mode = 'walk'; g.h = 0; g.riding = false; g.yaw = yaw; g.pitch = -.12 }
+  g.put = (x, z, yaw) => { g.launch = g.air = g.landing = null; g.crouch = 0; g.p.set(x, 0, z); g.v.set(0, 0, 0); g.perch = null; g.mode = 'walk'; g.h = 0; g.riding = false; g.yaw = yaw; g.pitch = -.12 }
   function finish(innocent) { g.ending = {innocent, t: 0}; g.paw.hold = false; if (innocent) { g.total = g.score * 2 } else g.total = g.score; on.finish(innocent) }
 
   function move(dt) {
     let x = keys.x, y = keys.y; if (g.ending || g.cut > 0 || g.ride) x = y = 0; const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len }
-    g.pace = 0; g.crouch = damp(g.crouch, 0, 7, dt); g.lean = damp(g.lean, g.leanTo || 0, 5, dt); if (len > .1) g.still = 0; else g.still += dt
+    g.pace = 0; g.lean = damp(g.lean, g.leanTo || 0, g.launch ? 26 : 5, dt); if (len > .1) g.still = 0; else g.still += dt
+    if (g.launch) {
+      if (g.ending || g.ride) { g.launch = null; g.crouch = 0 }
+      else { if (pushOff(g, dt)) launch(); return }
+    }
+    if (g.landing) { absorb(g, dt); eyeAt() }
     if (g.mode === 'tree') {
       // Keep one secure grip while the other paw is reaching or swatting.
       if (g.paw.hold || g.paw.out > .1) y = 0
       const up = g.pitch > -.5 ? y : -y * .8
       g.h = clamp(g.h + up * .46 * dt, .1, 1.98)
       g.ang += x * dt * 1.5
-      g.p.copy(g.eye); g.p.y -= EYE_UP
+      g.p.copy(g.eye); g.p.y -= EYE_UP - g.crouch * .06
       if (Math.abs(y) + Math.abs(x) > .2) { if ((g.step -= dt) < 0) { g.step = .34; on.sound('rustle', .5); tree.shake(g.eye, .05); noise(.25) } tree.push(Math.cos(g.ang) * dt * .16 * len, Math.sin(g.ang) * dt * .16 * len, g.h) }
-      if (g.h < .16 && up < 0 || tree.state.resting) { g.mode = 'air'; g.riding = false; g.v.set(Math.cos(g.ang) * .7, .3, Math.sin(g.ang) * .7); g.air = {to: null, t: null, at: 0} } return
+      if (g.h < .16 && up < 0 || tree.state.resting) {
+        g.mode = 'air'
+        g.riding = false
+        g.v.set(Math.cos(g.ang) * .7, .3, Math.sin(g.ang) * .7)
+        g.landing = null
+        g.crouch = 0
+        g.air = {to: null, t: null, at: 0, lead: g.leg}
+      }
+      return
     }
     if (g.mode === 'air') {
-      g.v.y -= G * dt; g.p.addScaledVector(g.v, dt); g.p.x = clamp(g.p.x, ROOM.x0 + .12, ROOM.x1 - .14); g.p.z = clamp(g.p.z, ROOM.z0 + .1, ROOM.z1 - .1); g.air.at += dt; const t = g.air.t, [y2] = groundAt(g.p.x, g.p.z, g.p.y + .05)
-      if (t?.tree ? g.air.at >= g.air.time : g.v.y < 0 && g.p.y <= y2) land(); return
+      const air = g.air
+      if (air.t?.tree && tree.state.gone) { air.t = null; air.time = undefined }
+      // Integrate the parabola exactly. Stop at a scheduled catch rather
+      // than overshooting a narrow ledge by up to a full simulation tick.
+      const step = air.time > air.at ? Math.min(dt, air.time - air.at) : dt
+      g.p.addScaledVector(g.v, step)
+      g.p.y -= .5 * G * step * step
+      g.v.y -= G * step
+      g.p.x = clamp(g.p.x, ROOM.x0 + .12, ROOM.x1 - .14)
+      g.p.z = clamp(g.p.z, ROOM.z0 + .1, ROOM.z1 - .1)
+      air.at += step
+      const [y2] = groundAt(g.p.x, g.p.z, g.p.y + .05)
+      if (air.t?.tree ? air.at >= air.time : g.v.y < 0 && g.p.y <= y2 + 1e-7) land()
+      return
     }
     const sp = 1.25 * (g.perch && g.perch !== 'sofa' ? .6 : 1) * (g.paw.hold ? .35 : 1), cy = Math.cos(g.yaw), sy = Math.sin(g.yaw), wx = (x * cy - y * sy) * sp, wz = (-x * sy - y * cy) * sp; g.v.x = damp(g.v.x, wx, 10, dt); g.v.z = damp(g.v.z, wz, 10, dt); let nx = g.p.x + g.v.x * dt, nz = g.p.z + g.v.z * dt
     const blocked = (px, pz) => px < ROOM.x0 + .12 || px > ROOM.x1 - .14 || pz < ROOM.z0 + .12 || pz > ROOM.z1 - .12 || SOLID.some(s => px > s[0] - .07 && px < s[1] + .07 && pz > s[4] - .07 && pz < s[5] + .07 && s[3] > g.p.y + .05 && s[2] < g.p.y + .27) || !tree.state.gone && Math.hypot(px - tree.group.position.x, pz - tree.group.position.z) < .22 || props.list.some(it => it.gift && it.body.p.y < .4 && Math.hypot(px - it.body.p.x, pz - it.body.p.z) < it.reach + .04 && g.p.y < .1 && Math.hypot(px - it.body.p.x, pz - it.body.p.z) < Math.hypot(g.p.x - it.body.p.x, g.p.z - it.body.p.z))
@@ -234,7 +312,7 @@ export function createGame({tree, props, on}) {
   g.look = (dx, dy) => { g.yaw = wrap(g.yaw - dx); g.pitch = clamp(g.pitch - dy, -1.35, 1.35) }
   g.facing = facing; g.eyeAt = eyeAt; g.count = count; g.wake = wake; g.choose = choose
   g.reset = () => {
-    Object.assign(g, {hold: false, time: 0, left: ROUND, score: 0, total: 0, noise: 0, phase: 'night', alarm: 0, bill: [], slow: 1, watch: null, fell: null, ending: null, mode: 'walk', h: 0, yaw: .955, pitch: -.29, gait: createGait(), step: STEP, leg: 0, lean: 0, leanTo: 0, still: 0, shake: 0, perch: 'table', treeDown: false, cut: 0, wakeIn: 0, freeze: 0, aftermath: false, alert: 0, teeter: false, treeFall: null, watchTree: 0, ride: false, fizz: undefined, fizzed: false, riding: false, slaps: 0, jumped: false, kl: 0, kr: 0, ku: 0, kd: 0, crouch: 0, inBasket: false, plan: null, why: ''}); g.p.set(.53, PERCHES.table.y, .045); g.v.set(0, 0, 0); keys.x = keys.y = 0; g.paw = newPaw(); eyeAt(); g.paw.at.copy(g.eye).add(V(.05, -.14, -.1)); tree.reset(); props.reset()
+    Object.assign(g, {hold: false, time: 0, left: ROUND, score: 0, total: 0, noise: 0, phase: 'night', alarm: 0, bill: [], slow: 1, watch: null, fell: null, ending: null, mode: 'walk', h: 0, yaw: .955, pitch: -.29, gait: createGait(), step: STEP, leg: 0, lean: 0, leanTo: 0, still: 0, shake: 0, perch: 'table', treeDown: false, cut: 0, wakeIn: 0, freeze: 0, aftermath: false, alert: 0, teeter: false, treeFall: null, watchTree: 0, ride: false, fizz: undefined, fizzed: false, riding: false, slaps: 0, jumped: false, kl: 0, kr: 0, ku: 0, kd: 0, crouch: 0, launch: null, landing: null, air: null, edge: 0, inBasket: false, plan: null, why: ''}); g.p.set(.53, PERCHES.table.y, .045); g.v.set(0, 0, 0); keys.x = keys.y = 0; g.paw = newPaw(); eyeAt(); g.paw.at.copy(g.eye).add(V(.05, -.14, -.1)); tree.reset(); props.reset()
   }
   // --- the bot plays with the same buttons a person has ---
   function bot(dt) {

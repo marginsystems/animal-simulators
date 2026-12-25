@@ -3,6 +3,7 @@
 import {clamp, damp, lerp, ss} from './util.js'
 
 import {createFeet, phases} from './footfalls.js'
+import {forepaw} from './jump.js'
 import {createClimb} from './climb.js'
 export {STEP, phases, stride} from './footfalls.js'
 export {HELD, RUNG, rung} from './climb.js'
@@ -29,7 +30,10 @@ export function createGait() {
     climb.live(g, dt)
     to('walk', g.mode === 'walk' ? ss(.04, .35, g.pace || 0) : 0, 12)
     to('fly', g.mode === 'air' ? 1 : 0, g.mode === 'walk' ? 30 : 14)
-    to('hang', g.mode === 'tree' ? 1 : 0, 12)
+    // Reach the grip before the catch. The camera uses this same blend
+    // when looking down between the forelegs.
+    if (g.air?.t?.tree) G.hang = ss(.137, .005, g.air.time - g.air.at)
+    else to('hang', g.mode === 'tree' ? 1 : 0, 16)
     G.faced ??= [g.yaw, g.yaw]
     for (const i of [0, 1]) {
       const d = g.yaw - G.faced[i]
@@ -42,34 +46,36 @@ export function createGait() {
     to('dip', -.0038 * G.walk * Math.sin(beat * 2) - .004 * Math.abs(support) * G.hang, 26)
   }
   G.paw = (g, i) => {
-    const s = i ? 1 : -1, p = feet.paw(g, i), C = climb.paw(g, i)
-    const falls = ss(.8, -.8, g.v.y)
-    // Reach on the way down, then let the forelegs take the landing in
-    // quick succession. A branch catch keeps the wrists high instead.
-    const left = g.air?.time - g.air?.at
-    const land = g.mode === 'walk' ? 1 : !g.air?.t?.tree && Number.isFinite(left)
-      ? ss(.13 + s * .012, .002, left) * falls : 0
-    const ground = (1 - G.fly * (1 - land)) * (1 - G.hang)
-    const mix = (walk, jump, tree) => lerp(lerp(walk, jump, G.fly), tree, G.hang)
-    const load = ss(.015, 0, p.up)
-    const tuck = ss(.24, .74, G.fly) * (1 - land)
-    const reach = clamp((p.z - .12) / .12, -1, 1)
-    const forward = mix(.025 * reach * G.walk, .022 * falls, .018 * (1 - C.grip))
-    const sag = mix(.55 + .94 * p.curl + .34 * (1 - reach), .72, .65 + .95 * C.grip)
-    const y = .014 + p.up
-    const flat = Math.atan2(.10 - y, Math.max(.04, p.z + .06 - forward))
-    return {
-      yaw: g.yaw, forward, sag, load, climb: C, hang: G.hang,
-      x: mix(lerp(p.x, s * .040, tuck), s * lerp(.050, .040, land), C.x),
-      y: mix(lerp(y, .014, tuck), lerp(lerp(.105, .084, falls) + s * .005, .014, land), C.y),
-      z: mix(lerp(p.z, .15, tuck), lerp(lerp(.17, .249, falls) - s * .012, .15, land), C.z),
-      bend: mix(flat - .78 * p.curl, lerp(-.18, .28, falls), C.bend),
-      curl: p.curl * (1 - G.fly),
-      splay: mix(-.068 * p.curl, lerp(.025, .18, falls) * (1 - land), C.splay),
-      claws: mix(0, (g.air?.t?.tree ? .76 : .24) * falls * (1 - land), C.claws),
-      roll: mix(.014 + .22 * p.curl, .12, C.roll),
-      ground, up: p.up
+    const p = feet.paw(g, i)
+    const C = climb.paw(g.air?.t?.tree ? {h: g.air.to.y} : g, i)
+    const crouch = g.crouch || 0
+    const stretch = clamp((p.z - .12) / .12, -1, 1)
+    const lift = g.launch ? ss(i === g.launch.lead ? .64 : .76, 1, g.launch.at / g.launch.time) : 0
+    const landing = g.mode === 'walk' && g.landing
+    const follow = landing && i !== landing.lead ? ss(.032, 0, landing.at) : 0
+    const brace = landing ? ss(.16, 0, landing.at) : 0
+    const up = p.up + .015 * follow + .009 * lift
+    const curl = p.curl + .18 * lift
+    const y = .014 + up
+    const forward = .025 * stretch * G.walk + .027 * brace - .022 * crouch * (g.launch ? 1 : -.45)
+    const walk = {
+      x: p.x, y, z: p.z, up, forward, curl,
+      bend: Math.atan2(.10 - y, Math.max(.04, p.z + .06 - forward)) - .78 * curl,
+      sag: .55 + .94 * curl + .34 * (1 - stretch) + .87 * crouch - .13 * brace,
+      splay: -.068 * curl + .16 * brace + .079 * crouch,
+      claws: 0, roll: .014 + .22 * curl,
+      ground: 1, load: ss(.015, 0, up) * (1 - lift) *
+        (landing ? ss(i === landing.lead ? 0 : .022, .051, landing.at) : 1)
     }
+    const f = g.mode === 'air' && g.air ? forepaw(g, i, walk) : walk
+    if (G.hang > .00001) {
+      for (const k of ['x', 'y', 'z', 'bend', 'splay', 'claws', 'roll']) f[k] = lerp(f[k], C[k], G.hang)
+      f.sag = lerp(f.sag, .65 + .95 * C.grip + .35 * crouch, G.hang)
+      f.forward = lerp(f.forward, .018 * (1 - C.grip), G.hang)
+      f.ground *= 1 - G.hang
+      f.curl *= 1 - G.hang
+    }
+    return {...f, yaw: g.yaw, climb: C, hang: G.hang}
   }
   return G
 }

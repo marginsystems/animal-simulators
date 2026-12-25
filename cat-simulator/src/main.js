@@ -229,7 +229,10 @@ function look(dt) {
     // Looking down between the arms, draw the head back just enough to see
     // the high grip too. Move along the sight line to keep the aim centred.
     const back = .036 * g.gait.hang * ss(-.3, -.77, g.pitch) * (1 - g.paw.out)
-    eye.addScaledVector(tmp, -back)
+    // Rock back over the hindquarters, then carry the head slightly
+    // past the pads as the elbows flex. Keep the reticle on its heading.
+    const rock = g.crouch * (g.launch ? -.024 : .013) * (1 - (view.follow || 0))
+    eye.addScaledVector(tmp, rock - back)
     // A cat watches what it has pushed all the way to the floor.
     const w = g.watch
     { // While it pushes, it leans its head to the other side to see the edge.
@@ -243,7 +246,7 @@ function look(dt) {
     to.copy(eye).add(tmp); if (g.shake > 0) { to.x += Math.sin(g.real * 61) * .02 * g.shake; to.y += Math.sin(g.real * 73) * .025 * g.shake }
     const size = low ? 45 : w ? Math.atan((g.watch.broken ? .15 : g.watch.reach * 3.4) / Math.max(.1, view.at.distanceTo(eye))) * 114.6 : g.watchTree > 0 ? 56 : 46; view.zoom = damp(view.zoom || 58, clamp(size, 13, 58), 5, dt || .1); lookFrom(eye, to, view.zoomed ? 24 : lerp(tall ? 66 : 58, view.zoom * (tall ? 1.25 : 1), view.follow))
     // Focus: on what is held, pushed or watched, else a comfortable distance.
-    let d = view.follow > .4 && view.at ? view.at.distanceTo(eye) : g.paw.target && g.paw.hold ? g.paw.target.body.p.distanceTo(eye) : 0; if (!d) { const c = g.mode === 'tree' ? .45 : g.choose()?.body.p.distanceTo(eye) || 1.7; d = c } if (view.follow > .4 && !w) d = g.ending ? view.at.distanceTo(eye) : 2; view.d = damp(view.d || d, d, 7, dt || .1); const wide = ss(.7, 1.4, view.d); aim.near = view.d * lerp(.55, .42, wide); aim.far = view.d * 1.6 + 2.2 * wide; aim.aperture = lerp(1.4, .55, wide); if (g.mode === 'tree' && !w && view.follow < .4) { aim.near = Math.min(view.d * .55, .24); aim.far = Math.max(view.d * 1.5, .95); aim.aperture = .75 } if (!w && view.follow < .4) { const paws = Math.max(g.gait.fly, g.gait.hang, ss(-.3, -.6, g.pitch)); aim.near = lerp(aim.near, Math.min(aim.near, .10), paws); if (g.paw.out > 0) aim.near = lerp(aim.near, Math.min(aim.near, .10), g.paw.out) } aim.exposure = 2.15 * (low ? 1 + .4 * ss(1.1, 2.2, view.at.x) : 1) // by the mantelpiece the lights of the tree are far away
+    let d = view.follow > .4 && view.at ? view.at.distanceTo(eye) : g.paw.target && g.paw.hold ? g.paw.target.body.p.distanceTo(eye) : 0; if (!d) { const c = g.mode === 'tree' ? .45 : g.choose()?.body.p.distanceTo(eye) || 1.7; d = c } if (view.follow > .4 && !w) d = g.ending ? view.at.distanceTo(eye) : 2; view.d = damp(view.d || d, d, 7, dt || .1); const wide = ss(.7, 1.4, view.d); aim.near = view.d * lerp(.55, .42, wide); aim.far = view.d * 1.6 + 2.2 * wide; aim.aperture = lerp(1.4, .55, wide); if (g.mode === 'tree' && !w && view.follow < .4) { aim.near = Math.min(view.d * .55, .24); aim.far = Math.max(view.d * 1.5, .95); aim.aperture = .75 } if (!w && view.follow < .4) { const paws = Math.max(g.gait.fly, g.gait.hang, g.launch || g.landing ? ss(0, .55, g.crouch) : 0, ss(-.3, -.6, g.pitch)); aim.near = lerp(aim.near, Math.min(aim.near, .10), paws); if (g.paw.out > 0) aim.near = lerp(aim.near, Math.min(aim.near, .10), g.paw.out) } aim.exposure = 2.15 * (low ? 1 + .4 * ss(1.1, 2.2, view.at.x) : 1) // by the mantelpiece the lights of the tree are far away
   }
   camera.updateMatrixWorld()
 }
@@ -288,8 +291,17 @@ function showPaws() {
     const load = f.ground * (1 - busy) * f.load
     { const beside = s * lerp(.046, .022 - .115 * .8 * k * (me ? 1 : 0), busy) + g.gait.sway * (1 - busy), behind = lerp(.06 - f.forward, -.045, busy); shoulder.set(g.eye.x + beside * cy + behind * sy, g.eye.y - lerp(.15 - .008 * f.curl - g.crouch * .018, g.mode === 'tree' ? .125 : .205, busy), g.eye.z - beside * sy + behind * cy) } // one that reaches comes up from under the chin, wherever the head leans
     tmp.set(g.p.x + f.x * cy - f.z * sy, g.p.y + f.y - .0025 * load, g.p.z - f.x * sy - f.z * cy)
-    const rise = f.ground > 0 ? g.footing(foot.copy(tmp)) : 0
-    tmp.lerp(foot, f.ground)
+    // Constrain an incoming paw to the actual ledge before contact. It
+    // must see the same rim, rug and nearby props as the first stance.
+    // On short drops the two corrections can overlap. Sample both
+    // surfaces from the free paw before blending, so rug height adds once.
+    const contact = f.plant ?? f.ground
+    const rise = contact > 0 ? g.footing(foot.copy(tmp), f.plant ? g.air.support : g) : 0
+    if (f.peel > 0) {
+      g.footing(tmp2.copy(tmp), g.air.start)
+      tmp.lerp(tmp2, f.peel)
+    }
+    if (contact > 0) tmp.lerp(foot, contact)
     tmp.x = clamp(tmp.x, ROOM.x0 + .05, ROOM.x1 - .05)
     tmp.z = clamp(tmp.z, ROOM.z0 + .05, ROOM.z1 - .05)
     if (perch.visible) tmp.lerp(perch.target(foot, f.climb), f.hang)
@@ -304,7 +316,7 @@ function showPaws() {
     const size = lerp(.0105, .0116, busy)
     const flat = soleBend(shoulder, tmp, size, -.79 * f.curl)
     const grip = .36 * f.climb.grip * f.hang * (1 - busy)
-    flex(p, lerp(lerp(f.bend, flat, f.ground), w.bend, busy),
+    flex(p, lerp(lerp(f.bend, flat, f.level || f.ground), w.bend, busy),
       lerp(f.splay, w.open * .42, busy), lerp(f.sag, .66 + .85 * w.curl, busy),
       load + grip + busy * w.pressure * .47)
     leg(p, shoulder, tmp, {size, roll: lerp(-s * f.roll, s * w.roll, busy), casts: false, claws: lerp(f.claws, w.swipe > 0 ? ss(.04, .50, w.swipe) * .86 : w.target?.bauble ? .46 * w.pressure : 0, busy)})
