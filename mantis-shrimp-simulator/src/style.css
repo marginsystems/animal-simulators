@@ -78,3 +78,10 @@ body:has(#toast.on) :is(#hint,#vision){opacity:0}
 @media (min-width:821px) and (max-width:1040px) and (min-height:471px) and (orientation:landscape){#panel,#spring,.arcade :is(#panel,#spring){bottom:78px}}
 /* On low screens the spring card would cover the animal when it swims on the left. The ring shows the same. */
 @media (max-height:470px) and (orientation:landscape){.lefty #spring{opacity:0}}
+/* Words must be readable over a white shell and over bright sand: the clock gets the dark glass that the cards have, the running time a dark edge. */
+#tick{text-shadow:0 0 2px #04141a,0 0 3px #04141a,0 0 6px #04141a,0 0 10px #04141ad9,0 0 18px #04141a99}
+#clock{background:#0b1a1ead;border-radius:9px;padding:5px 9px 5px;margin:-5px 0 0 -6px}#clock b{min-width:2.5em}#clock i{display:block;line-height:1.15}
+@media (min-width:821px) and (min-height:471px) and (orientation:landscape){#clock{padding:7px 13px 8px;margin:-4px 0 0 -9px}#pane{background:#0b1a1ead;border-radius:8px;padding:6px 12px 7px;top:14px}}
+@media (orientation:portrait){.coarse #toast{bottom:150px}}
+@media (orientation:portrait){#shade{background:linear-gradient(180deg,#02090c00 34%,#02090ca6 56%,#02090cd9 80%)}}@media (orientation:portrait) and (max-height:600px){#shade{background:linear-gradient(180deg,#02090c00 22%,#02090ca6 48%,#02090cd9 78%)}}
+@media (max-height:470px) and (orientation:landscape){.arcade.coarse #clock{margin-top:0}.coarse :is(#panel,#spring),.arcade.coarse :is(#panel,#spring){top:71px}}
