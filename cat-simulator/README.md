@@ -32,7 +32,7 @@ The damage in dollars is the score. A perfect alibi doubles it. There are eight 
 
 Everything is worked out when the page opens. The only files are fonts, and the whole game is under 400 KB to download.
 
-- **The cat** is a few dozen smooth shapes melted into each other (`sdf.js`, `cat.js`), turned into a mesh, with about 200,000 strands of
+- **The cat** is a few dozen smooth shapes melted into each other (`sdf.js`, `cat.js`), turned into a mesh, with about 250,000 strands of
   fur grown on it (`fur.js`). A coat is a function of where you are on the cat (`coats.js`).
 - **The eyes** have a slit pupil behind a cornea that bends light, and the tree in them is the tree in the room. The skin, the fur and the
   eyeball share one rule for where the lids are (`lids.js`), so a slow blink closes all three.

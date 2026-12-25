@@ -2,6 +2,7 @@
 // floor in front of the tree: the whole tree comes down towards us, with a cat round the top of it.
 import * as T from 'three'
 import {wrist} from './fur.js'
+import {flex, leg} from './legs.js'
 import {LEGS} from './lowview.js'
 import {PERCHES, ROOM, SOLID} from './room.js'
 import {REST} from './tree.js'
@@ -22,7 +23,7 @@ export function rideSpot(base, lean, things = []) {
   }
   return best || {x: 0, y: .9, z: .9}
 }
-const UP = V(0, 1, 0), M = new T.Matrix4(), q = new T.Quaternion(), yaw = new T.Quaternion(), a = V(), b = V(), c = V(), HEAD = V(0, 27.8, 3.3), LONG = V(-1.6, 31.6, -.6), neck = V()
+const UP = V(0, 1, 0), M = new T.Matrix4(), q = new T.Quaternion(), yaw = new T.Quaternion(), a = V(), b = V(), c = V(), HEAD = V(0, 27.8, 3.3), LONG = V(-1.6, 31.6, -.6), neck = V(), up = V()
 export function createRide({cat, root, tree}) {
   const R = {back: 1, t: 0, down: 0, spot: null, nod: 0, up: 0, look: V(), eye: V(), head: V()}
   // The top of the tree makes room for a cat: no needles, no boughs and no wire where it sits, only the trunk that it holds on to.
@@ -41,8 +42,12 @@ export function createRide({cat, root, tree}) {
       const t = PERCHES.table, m = .05, on = R.head.x > t.x0 - m && R.head.x < t.x1 + m && R.head.z > t.z0 - m && R.head.z < t.z1 + m, up = Math.max(0, (on ? t.y : 0) + .068 - R.head.y); R.up = damp(R.up, up, up > R.up ? 60 : 8, 1 / 60); root.position.y += R.up; R.head.y += R.up; root.updateMatrixWorld(true) }
     R.eye.set(s.x, s.y, s.z); M.lookAt(R.eye, R.head, UP); q.setFromRotationMatrix(M); cat.head.position.copy(neck); cat.head.quaternion.copy(root.quaternion).invert().multiply(q); cat.head.rotateX(R.nod + shiver * .5); cat.head.rotateZ(.16 + shiver)
   }
-  R.hands = () => cat.paws.forEach((p, i) => { const s = i ? 1 : -1; a.set(s * 2.2, 16.5, -1.5); b.set(-s * 1.0 - 3.0, 21.5 + i * 2.2, 11.5); root.localToWorld(a); root.localToWorld(b); c.copy(b).sub(a).normalize(); wrist.tuck.value = 1; p.visible = true; p.scale.setScalar(.0096); p.position.copy(b); p.scale.z = Math.min(.0096, b.distanceTo(a) / 18.6); // the leg ends inside the chest, not on the other side of it
-    M.lookAt(c, V(), a.set(0, 0, 1).applyQuaternion(root.quaternion)); p.quaternion.setFromRotationMatrix(M); p.userData.claws.forEach(o => { o.visible = true; o.position.z = o.userData.z }) })
+  // Arms and legs round the trunk, all claws in it.
+  R.hands = () => {
+    wrist.tuck.value = 1; up.set(0, 0, 1).applyQuaternion(root.quaternion)
+    cat.paws.forEach((p, i) => { const s = i ? 1 : -1; root.localToWorld(a.set(s * 2.2, 16.5, -1.5)); root.localToWorld(b.set(-s * 1.0 - 3.0, 21.5 + i * 2.2, 11.5)); flex(p, 0, .1, .8); leg(p, a, b, {up, claws: 1}) })
+    cat.hind.forEach((p, i) => { const s = i ? 1 : -1; root.localToWorld(a.set(s * 5.2, 5.5, -1)); root.localToWorld(b.set(s * 1.4 - 3.0, 4.5 + i * 1.6, 11.5)); flex(p, 0, .1, .8); leg(p, a, b, {up, claws: 1, size: .0108}) })
+  }
   // The whole tree at first, the cat at the end.
   R.aim = (to, tall) => { const near = ss(.55, REST, tree.state.angle), h = R.down > 0 ? ss(0, 1.1, R.down) : 0; tree.toWorld(a.set(0, lerp(1.12, 1.55, near), 0), to); to.lerp(b.copy(R.head).lerp(root.position, .22 * h), .25 + .45 * near + .28 * h); return lerp(tall ? 54 : 44, (tall ? 25 : 18) * R.back, near * .45 + h * .55) }
   return R

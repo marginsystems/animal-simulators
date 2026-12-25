@@ -3,7 +3,7 @@
 // root and another at its tip, as a cat's has, and strands on the eyelids come and go with the lids.
 import * as T from 'three'
 import {bounceGLSL, field} from './light.js'
-import {lidGLSL, lids} from './lids.js'
+import {EYE, K, lidGLSL, lids} from './lids.js'
 import {detail} from './util.js'
 
 function strand(SEG) {
@@ -15,16 +15,30 @@ function strand(SEG) {
 export const screen = {value: new T.Vector2(1280, 720)}, castSize = {value: new T.Vector2(1024, 1024)}
 export const turn = {value: 0}
 export const breeze = {value: new T.Vector3()}
-// A wrist that bends and toes that spread, for the paws. Shared with the skin under the fur.
-export const wrist = {tuck: {value: 0}, bend: {value: 0}, splay: {value: 0}, sag: {value: 0}}
+// A wrist that bends and toes that spread. Each paw has its own, shared with the skin under its fur.
+export const wrist = {tuck: {value: 0}}, newWrist = () => ({bend: {value: 0}, splay: {value: 0}, sag: {value: 0}})
+// The same in script, for what sits on the toes: where a point of the paw comes to lie. `k` is how much longer the leg is than drawn.
+export function wristed(v, w, k = 1) {
+  const a = w.bend.value, s = Math.min(5.4, Math.max(0, v.z + 6.9)), t = a * s / 5.4, rest = v.z + 6.9 - s, r = 5.4 / (a || 1), d = (v.z + 10) / 4, y = v.y - w.sag.value * Math.exp(-d * d)
+  return v.set(v.x * (1 + w.splay.value * Math.min(1, Math.max(0, (v.z + .6) / 2.6))), (Math.abs(a) > .001 ? r * (1 - Math.cos(t)) : 0) + rest * Math.sin(t) + y * Math.cos(t), ((Math.abs(a) > .001 ? r * Math.sin(t) : s) + rest * Math.cos(t) - y * Math.sin(t) - 6.9) / k)
+}
 export const wristGLSL = `uniform float bend,splay,sag;
 // sag is the elbow: the middle of the leg hangs lower than its ends.
 float elbow(float z){float d=(z+10.)/4.;return sag*exp(-d*d);}
-vec3 wristed(vec3 p){p.y-=elbow(p.z);float k=smoothstep(-6.5,-2.2,p.z),a=bend*k;vec2 q=vec2(p.z+4.2,p.y);p.x*=1.+splay*smoothstep(-.6,2.,p.z);float c=cos(a),s=sin(a);return vec3(p.x,q.x*s+q.y*c,q.x*c-q.y*s-4.2);}
-vec3 wristTurn(vec3 n,float z){n=normalize(vec3(n.x,n.y,n.z-n.y*elbow(z)*(z+10.)*-.125));float a=bend*smoothstep(-6.5,-2.2,z),c=cos(a),s=sin(a);return vec3(n.x,n.z*s+n.y*c,n.z*c-n.y*s);}`
+// The wrist bends along an arc, five centimetres of it, so the leg keeps its thickness there.
+// A leg that reaches far is made longer by its matrix. That holds for the leg alone: the paw takes it back.
+vec3 wristed(vec3 p){
+  float k=length(modelMatrix[2].xyz)/length(modelMatrix[0].xyz),slim=mix(1.,inversesqrt(max(k,1.)),smoothstep(-6.5,-12.,p.z));p.x*=slim;p.y*=slim; // what stretches gets thinner
+  p.y-=elbow(p.z);p.x*=1.+splay*smoothstep(-.6,2.,p.z);
+  float s=clamp(p.z+6.9,0.,5.4),t=bend*s/5.4,rest=p.z+6.9-s,flatly=step(abs(bend),1e-3),r=5.4/(bend+flatly);
+  vec2 q=mix(vec2(r*sin(t),r*(1.-cos(t))),vec2(s,0.),flatly)+rest*vec2(cos(t),sin(t))+p.y*vec2(-sin(t),cos(t));q.x-=6.9;
+  if(q.x<-7.)q.x=-7.+(q.x+7.)*(17.*k-7.)*.1;return vec3(p.x,q.y,q.x/k);
+}
+vec3 wristTurn(vec3 n,float z){n=normalize(vec3(n.x,n.y,n.z-n.y*elbow(z)*(z+10.)*-.125));float a=bend*clamp((z+6.9)/5.4,0.,1.),c=cos(a),s=sin(a);return vec3(n.x,n.z*s+n.y*c,n.z*c-n.y*s);}`
 // A cat that hugs a tree with its arms has no front feet under it as well: the sitting body draws them, and its heels, into the belly.
 export const tuckGLSL = `uniform float tuck;
 vec3 tucked(vec3 p){float x=abs(p.x),k=max(smoothstep(12.5,7.5,p.y)*smoothstep(-1.5,2.,p.z)*smoothstep(5.4,4.6,x),smoothstep(4.6,2.6,p.y)*smoothstep(-2.,0.,p.z));return mix(p,vec3(p.x*.6,9.,-3.),k*tuck);}`
+const n4 = v => v.toFixed(4), EYE_AT = `vec3(sign(root.x)*${n4(EYE.x)},${n4(EYE.y)},${n4(EYE.z)})`
 const vertex = (shadow, face, paw) => `
 attribute vec3 root,normalDir,lean,tintA,tintB;attribute vec3 shape;
 uniform vec2 screen;uniform vec3 breeze;uniform float puff;
@@ -34,11 +48,11 @@ ${shadow ? '' : '#include <shadowmap_pars_vertex>'}
 ${face ? lidGLSL : ''}${paw === 'legs' ? tuckGLSL : paw ? wristGLSL : ''}
 void main(){
   float t=position.y,len=shape.x;
-  ${face ? `float lid=lidAt(root),shut0=1.-open*(root.x>0.?1.-wink:1.);if(lid<.03+.05*shut0*shut0){gl_Position=vec4(2.,2.,2.,1.);return;}len*=mix(.35,1.,smoothstep(.05,.45,lid));{vec3 e=root-vec3(sign(root.x)*1.9,.44,1.42);len*=1.+1.3*shut0*smoothstep(1.75,1.35,length(e))*smoothstep(.12,.4,lid);}` : ''}
-  vec3 seat=root,up=normalDir,comb=lean;${face ? 'float sink=lidSink(root);seat.z-=sink;up=normalize(mix(normalDir,vec3(0.,0.,1.),min(.6,sink*1.6)));{vec3 e=root-vec3(sign(root.x)*1.9,.44,1.42);float o=1.-open*(root.x>0.?1.-wink:1.),down=o*o*smoothstep(2.15,1.6,length(e))*smoothstep(.35,.9,e.y)*step(0.,e.z);comb=mix(comb,vec3(comb.x*.4,-1.1*length(comb),.25),down);len*=1.-.1*down;}' : ''}
+  ${face ? `float lid=lidAt(root),shut0=1.-open*(root.x>0.?1.-wink:1.);if(lid<.03+.05*shut0*shut0){gl_Position=vec4(2.,2.,2.,1.);return;}len*=mix(.35,1.,smoothstep(.05,.45,lid));{vec3 e=root-${EYE_AT};len*=1.+1.3*shut0*smoothstep(${n4(1.75 * K)},${n4(1.35 * K)},length(e))*smoothstep(.12,.4,lid);}` : ''}
+  vec3 seat=root,up=normalDir,comb=lean;${face ? `float sink=lidSink(root);seat.z-=sink;up=normalize(mix(normalDir,vec3(0.,0.,1.),min(.6,sink*1.6)));{vec3 e=root-${EYE_AT};float o=1.-open*(root.x>0.?1.-wink:1.),down=o*o*smoothstep(${n4(2.15 * K)},${n4(1.6 * K)},length(e))*smoothstep(${n4(.35 * K)},${n4(.9 * K)},e.y)*step(0.,e.z);comb=mix(comb,vec3(comb.x*.4,-1.1*length(comb),.25),down);len*=1.-.1*down;}` : ''}
   vec3 dir=normalize(up*(.75+puff)+comb),tip=normalize(up*(.16+puff)+comb*1.35+breeze*(.4+shape.z));
   vec3 c=seat+len*(dir*t+(tip-dir)*t*t*.5),tangent=normalize(dir+(tip-dir)*t);
-  vec3 nd=up;${paw === 'legs' ? 'c+=tucked(root)-root;' : paw ? 'c=wristed(c);tangent=wristTurn(tangent,root.z);nd=wristTurn(nd,root.z);' : ''}
+  vec3 nd=up;${paw === 'legs' ? 'c+=tucked(root)-root;' : paw ? 'c=wristed(c);tangent=wristTurn(tangent,root.z);tangent.z*=length(modelMatrix[0].xyz)/length(modelMatrix[2].xyz);nd=wristTurn(nd,root.z);' : ''}
   vec4 world=modelMatrix*vec4(c,1.);vec3 tw=normalize(mat3(modelMatrix)*tangent);
   vec3 eye=${shadow ? 'vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])' : 'normalize(cameraPosition-world.xyz)'};
   vec3 side=normalize(cross(tw,eye)+1e-6);float scale=length(modelMatrix[0].xyz),w=shape.y*scale*pow(max(1.-t,0.),.7);vCover=1.;
@@ -100,8 +114,8 @@ void main(){
 const looks = {}
 function material(face, paw) {
   return looks[face + '|' + paw] ??= {
-    look: new T.ShaderMaterial({lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader: vertex(false, face, paw), fragmentShader: fragment, uniforms: {...wrist,...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, ...lids, screen, breeze, turn, puff: {value: 0}, gloss: {value: 1}, fade: {value: 1}, least: {value: .12}}}),
-    cast: new T.ShaderMaterial({side: T.DoubleSide, vertexShader: vertex(true, face, paw), fragmentShader: '#include <packing>\nvoid main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}', uniforms: {...wrist,...lids, screen: castSize, breeze, puff: {value: 0}}})
+    look: new T.ShaderMaterial({lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader: vertex(false, face, paw), fragmentShader: fragment, uniforms: {...wrist, ...newWrist(), ...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, ...lids, screen, breeze, turn, puff: {value: 0}, gloss: {value: 1}, fade: {value: 1}, least: {value: .12}}}),
+    cast: new T.ShaderMaterial({side: T.DoubleSide, vertexShader: vertex(true, face, paw), fragmentShader: '#include <packing>\nvoid main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}', uniforms: {...wrist, ...newWrist(), ...lids, screen: castSize, breeze, puff: {value: 0}}})
   }
 }
 // hairs: list of {root, normal, lean, length, width}. `dye(root, normal, rand, a, b)` gives root and tip colour.
@@ -117,4 +131,9 @@ export function fur(count, fill, random, {face = false, seg = detail.hair, cast 
   const p = new T.Vector3(), q = new T.Vector3(), a = new T.Color(), b = new T.Color()
   o.userData.dye = paint => { const A = g.attributes.tintA, B = g.attributes.tintB; for (let i = 0; i < n; i++) { p.fromArray(D.root, i * 3); q.fromArray(D.normalDir, i * 3); paint(p, q, D.shape[i * 3 + 2], a, b); A.array.set([a.r, a.g, a.b], i * 3); B.array.set([b.r, b.g, b.b], i * 3) } A.needsUpdate = B.needsUpdate = true }
   return o
+}
+// The same strands once more, on a leg with a wrist of its own.
+export function twin(o, own) {
+  const copy = m => new T.ShaderMaterial({lights: m.lights, side: m.side, alphaToCoverage: m.alphaToCoverage, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: {...m.uniforms, ...own}}), t = new T.Mesh(o.geometry, copy(o.material))
+  t.customDepthMaterial = copy(o.customDepthMaterial); t.castShadow = t.receiveShadow = true; t.frustumCulled = false; t.userData = o.userData; t.onBeforeShadow = o.onBeforeShadow; t.onAfterShadow = o.onAfterShadow; return t
 }

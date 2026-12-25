@@ -3,8 +3,8 @@
 import * as T from 'three'
 import {V, clamp, damp, dice, mix, noise3, ss, tube} from './util.js'
 import {ball, carve, egg, limb, melt, mesh, scatter} from './sdf.js'
-import {fur, tuckGLSL, wrist, wristGLSL} from './fur.js'
-import {COATS, dyer, mouth} from './coats.js'
+import {fur, newWrist, tuckGLSL, twin, wrist, wristGLSL, wristed} from './fur.js'
+import {COATS, dyer, lips, mouth} from './coats.js'
 import {EYE, NOSE, SINK, lidAt, lidGLSL, lids} from './lids.js'
 import {bounceGLSL, field, lit} from './light.js'
 import {noiseGLSL} from './util.js'
@@ -18,6 +18,7 @@ const headAt = (x, y, z) => {
   d = melt(d, limb(x, y, z, 0, 2.3, .85, 0, -.42, 3.5, 1.0, .5), .8)
   d = melt(d, egg(X - 1.8, y - 1.9, z - .55, 1.5, .72, 1.35), .8)
   d = melt(d, egg(X - 2.35, y - .45, z - .35, 1.2, 1.5, 1.75), 1.1)
+  d = melt(d, limb(X, y, z, 2.2, 1.5, -1.0, 2.5, 2.3, -1.15, 1.5, .95), .7)
   const e = ball(X - EYE.x, y - EYE.y, z - EYE.z, 0); d = carve(d, e - EYE.r - .16, .45); d = melt(d, e - EYE.r - .09, .3)
   d = melt(d, egg(X - .84, y + 1.42, z - 3.2, 1.08, .76, 1.0), .14)
   d = melt(d, egg(x, y + 2.2, z - 2.7, .78, .5, .85), .16)
@@ -39,17 +40,17 @@ const bodyAt = (x, y, z) => {
   for (let i = 0; i < 4; i++) d = melt(d, egg(X - 1.35 - i * .7, y - .85, z - 7.55 - (i === 1 || i === 2 ? .38 : 0), .46, .72, .85), .22)
   d = melt(d, egg(X - 6.1, y - 6, z + 2.6, 2.9, 5.6, 5.8), 1.6); d = melt(d, egg(X - 6.6, y - 1.25, z - 2.4, 1.5, 1.2, 3.2), 1.2); return d
 }
-// A foreleg that points along +z, sole down. Toes in front, beans underneath.
-const LEG = 17
+// A foreleg that points along +z, sole down: strong at the elbow, slim above the wrist, then a round mitten. The toes are
+// short and lie close together, the middle two in front. That, and not four fingers, is what makes it a cat's.
+const LEG = 17, TOES = [-1.3, -.47, .47, 1.3].map((x, i) => i % 3 ? {x, y: -.12, z: 1.36, w: .63, h: .86} : {x, y: -.26, z: .66, w: .62, h: .78})
 const pawAt = (x, y, z) => {
-  let d = limb(x, y, z, 0, 0, -LEG, 0, .1, -9.5, 1.95, 1.8); d = melt(d, limb(x, y, z, 0, .1, -9.5, 0, 0, -3.6, 1.66, 1.38), .5); d = melt(d, egg(x, y + .08, z + .62, 1.42, 1.02, 1.95), .7)
-  for (let i = 0; i < 4; i++) { const u = (i - 1.5) * .70, w = i === 1 || i === 2; d = melt(d, egg(x - u * (1 + .05 * z), y - (w ? .02 : -.08), z - (w ? 1.42 : 1.0), .45, w ? .70 : .63, 1.02), .17) }
-  return d
+  let d = limb(x, y, z, 0, .35, -LEG, 0, .3, -12.5, 2.45, 2.15); d = melt(d, limb(x, y, z, 0, .3, -12.5, 0, .1, -6.4, 2.15, 1.42), 1.2); d = melt(d, limb(x, y, z, 0, .1, -6.4, 0, .12, -2.6, 1.42, 1.44), .8)
+  d = melt(d, egg(x, y - .1, z + .7, 1.86, 1.32, 2.1), 1.1); let toes = 9; for (const t of TOES) toes = melt(toes, egg(x - t.x * (1 + .03 * z), y - t.y, z - t.z, t.w, t.h, .86), .14); return melt(d, toes, .5)
 }
-const beanAt = (x, y, z) => { let d = egg(x, y + .98, z + .75, .72, .28, .6); d = melt(d, egg(abs(x) - .46, y + .96, z + 1.12, .4, .27, .42), .2); for (let i = 0; i < 4; i++) { const u = (i - 1.5) * .68, w = i === 1 || i === 2; d = min(d, egg(x - u, y + .56, z - (w ? 1.32 : .88), .29, .25, .42)) } return d }
+const beanAt = (x, y, z) => { let d = egg(x, y + 1.08, z + .95, .8, .32, .56); d = melt(d, egg(abs(x) - .56, y + 1.06, z + .58, .45, .3, .46), .2); d = melt(d, egg(x, y + 1.08, z + .42, .42, .3, .42), .2); for (const t of TOES) d = min(d, egg(x - t.x, y - t.y + .66, z - t.z, .36, .28, .42)); return d }
 
 // Skin under the fur, in the colour of the coat's roots, so gaps between hairs show nothing strange.
-const bending = m => { const old = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = s => { old(s); Object.assign(s.uniforms, wrist); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + wristGLSL).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=wristTurn(objectNormal,position.z);').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=wristed(transformed);') }; m.customProgramCacheKey = () => key + 'wrist'; return m }
+const bending = (m, own) => { const old = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = s => { old(s); Object.assign(s.uniforms, own); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + wristGLSL).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=wristTurn(objectNormal,position.z);').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=wristed(transformed);') }; m.customProgramCacheKey = () => key + 'wrist'; return m }
 const tucking = m => { const old = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = s => { old(s); s.uniforms.tuck = wrist.tuck; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + tuckGLSL).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=tucked(transformed);') }; m.customProgramCacheKey = () => key + 'tuck'; return m }
 function skin(face) {
   return lit(new T.MeshStandardMaterial({vertexColors: true, roughness: .9}), {key: 'skin' + face, uniforms: lids, head: face ? 'varying float vLid;varying vec3 vHead;' + lidGLSL : '',
@@ -84,7 +85,7 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
       for (let k = 0; k < 4; k++) { const x = s * (1.75 + k * .2), y = 2.05; let z = 4; while (z > 0 && headAt(x, y, z) > 0) z -= .02; hair(V(x, y, z), V(s * .4, 1, .6).normalize(), V(s * (.35 + k * .15), .75, -.5), 2.4 + r() * 1.3, .02) } } }, r, {seg: 9, cast: false, least: .8, soft: true}); wh.userData.dye((p, n, q, a, b) => { a.setRGB(.95, .92, .86); b.setRGB(1, .98, .94) }); head.add(wh); cat.parts.whiskers = wh
     // Ears: a rolled sheet, fur outside, skin and long wisps inside.
     cat.ears = [-1, 1].map(s => {
-      const ear = new T.Group(), U = 24, W = 22, H = 4.0, pt = (u, v, th) => { const w = 2.15 * Math.pow(1 - max(0, v), .66) * (1 + .3 * v) + .02, a = u * mix(1.45, .85, max(0, v)), R = w / 1.1; return V(Math.sin(a) * R + s * .45 * v * v, v * H, -Math.cos(a) * R * .85 + R * .55 - v * v * .5 + th * Math.cos(a)) }
+      const ear = new T.Group(), U = 24, W = 22, H = 4.0, pt = (u, v, th) => { const w = 2.15 * Math.pow(1 - max(0, v), .66) * (1 + (v < 0 ? 1.9 : .3) * v) + .02, a = u * mix(1.45, .85, max(0, v)), R = w / 1.1; return V(Math.sin(a) * R + s * .45 * v * v, v * H, -Math.cos(a) * R * .85 + R * .55 - v * v * .5 + th * Math.cos(a)) }
       const sheet = th => { const p = [], ix = [], n = new T.BufferGeometry(); for (let j = 0; j <= W; j++) for (let i = 0; i <= U; i++) p.push(...pt(i / U * 2 - 1, -.24 + j / W * 1.235, th)); for (let j = 0; j < W; j++) for (let i = 0; i < U; i++) { const a = i + j * (U + 1), b = a + 1, c = a + U + 1, d = c + 1; th < 0 ? ix.push(a, c, b, b, c, d) : ix.push(a, b, c, b, d, c) } n.setAttribute('position', new T.Float32BufferAttribute(p, 3)); n.setIndex(ix); n.computeVertexNormals(); return n }
       const outer = sheet(-.09), inner = sheet(.02), long = p => clamp(p.y / H, 0, 1), side = d => (part, l) => { const f = d(part, l); return (p, n, q, a, b) => f(V(s * abs(p.x) + s, p.y, p.z), n, q, a, b) }
       dyes.push(d => { const D = side(d)(3, long), c = new Float32Array(outer.attributes.position.count * 3), a = new T.Color(), b = new T.Color(), P = V(); for (let i = 0; i < c.length / 3; i++) { P.fromBufferAttribute(outer.attributes.position, i); D(P, up, .5, a, b); c.set([b.r * .55, b.g * .55, b.b * .55], i * 3) } outer.setAttribute('color', new T.BufferAttribute(c, 3)) })
@@ -147,38 +148,44 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
     })
   }
   function mergeLines() {
-    const pts = s => [[0, -1.2, 0], [0, -1.58, 0], [.2, -1.7, 0], [.5, -1.84, 0], [.82, -1.9, 0]].map(([x, y]) => { let z = 5; while (z > .5 && headAt(s * x, y, z) > -.01) z -= .02; return V(s * x, y, z + .02) }), list = [-1, 1].map(s => tube(pts(s), .023, 28, 6)), g = list[0], b = list[1], n = g.attributes.position.count, p = new Float32Array(n * 6), q = new Float32Array(n * 6); p.set(g.attributes.position.array); p.set(b.attributes.position.array, n * 3); q.set(g.attributes.normal.array); q.set(b.attributes.normal.array, n * 3)
+    const pts = s => [[0, -1.2], [0, -1.52], ...[.18, .36, .56, .78, 1, 1.2].map(x => [x, lips(x)])].map(([x, y]) => { let z = 5; while (z > .5 && headAt(s * x, y, z) > -.01) z -= .02; return V(s * x, y, z + .02) }), list = [-1, 1].map(s => tube(pts(s), .023, 28, 6)), g = list[0], b = list[1], n = g.attributes.position.count, p = new Float32Array(n * 6), q = new Float32Array(n * 6); p.set(g.attributes.position.array); p.set(b.attributes.position.array, n * 3); q.set(g.attributes.normal.array); q.set(b.attributes.normal.array, n * 3)
     const o = new T.BufferGeometry(); o.setAttribute('position', new T.BufferAttribute(p, 3)); o.setAttribute('normal', new T.BufferAttribute(q, 3)); o.setIndex([...g.index.array, ...Array.from(b.index.array, i => i + n)]); return o
   }
   function buildBody() {
     const body = new T.Group(), g = mesh(bodyAt, [-10.5, -.4, -16], [10.5, 30, 9.6], phone ? .5 : .4); dyeSkin(g, 1); body.add(solid(g, tucking(skin(0))))
-    const n = many(82000), coat = fur(n, hair => scatter(g, n, r, (p, m) => {
+    const n = many(104000), coat = fur(n, hair => scatter(g, n, r, (p, m) => {
       if (p.y < .25) return; const paw = p.y < 9 && p.z > 1 && abs(p.x) < 5, front = p.z > 0 && p.y > 10; let len = paw ? mix(.45, 1.1, ss(2, 9, p.y)) : p.y < 3 ? .8 : front ? mix(1.6, 2.3, ss(12, 19, p.y)) * mix(1, .85, ss(20, 25, p.y)) : 1.7 * mix(1, .6, ss(18, 25, p.y))
       lean.set(p.x * .06, -1, p.z > 0 ? .12 : -.35); if (p.y < 2.6 && p.z > 3) lean.set(0, -.25, 1); if (front) lean.x += -Math.sign(p.x) * .1 + p.x * .05
-      flat(lean, m).normalize(); const clump = noise3(p.x * .7, p.y * .4, p.z * .7) - .5; lean.x += clump * .8 + (r() - .5) * .32; lean.y += (r() - .5) * .32; lean.z += (r() - .5) * .32; lean.multiplyScalar(1.3); hair(p, m, lean, len * (.65 + r() * .6), (paw || y0(p) ? .028 : .045) * wide * (.7 + r() * .6))
-    }, (x, y, z) => (y > 13 && z > -1.5 ? 2.6 : z > -2 ? .9 : .14) * (y < 8 && z > 2 && abs(x) < 5 ? 2 : 1)), r, {paw: 'legs'}); dyes.push(d => coat.userData.dye(d(1))); body.add(coat)
+      flat(lean, m).normalize(); const clump = noise3(p.x * .7, p.y * .4, p.z * .7) - .5; lean.x += clump * .8 + (r() - .5) * .32; lean.y += (r() - .5) * .32; lean.z += (r() - .5) * .32; lean.multiplyScalar(front ? 1.3 : 1.8); hair(p, m, lean, len * (.65 + r() * .6), (paw || y0(p) ? .028 : .036) * wide * (.7 + r() * .6))
+    }, (x, y, z) => (y > 13 && z > -1.5 ? 2.6 : z > -2 ? .95 : .5) * (y < 8 && z > 2 && abs(x) < 5 ? 2 : 1)), r, {paw: 'legs'}); dyes.push(d => coat.userData.dye(d(1))); body.add(coat)
     // Tail, laid round the front paws.
     const curve = new T.CatmullRomCurve3(TAIL.map(p => V(...p))), S = 90, P = curve.getSpacedPoints(S), near = p => { let b = 0, q = 1e9; for (let i = 0; i <= S; i++) { const d = P[i].distanceToSquared(p); if (d < q) { q = d; b = i } } return b }, tg = new T.TubeGeometry(curve, 80, 1.05, 12); { const p = tg.attributes.position, c = V(); for (let i = 0; i < p.count; i++) { const t = Math.floor(i / 13) / 80, k = t > .94 ? Math.sqrt(max(.02, (1 - t) / .06)) : 1; c.copy(curve.getPointAt(min(1, t))); p.setXYZ(i, c.x + (p.getX(i) - c.x) * k, c.y + (p.getY(i) - c.y) * k, c.z + (p.getZ(i) - c.z) * k) } }
     const along = p => near(p) / S; dyeSkin(tg, 2, along); body.add(solid(tg, bodySkin)); const tn = many(16000), tail = fur(tn, hair => scatter(tg, tn, r, (p, m) => { const i = min(S - 1, near(p)); lean.copy(P[i + 1]).sub(P[i]).normalize(); lean.x += (r() - .5) * .4; lean.y += (r() - .5) * .4; lean.z += (r() - .5) * .4; hair(p, m, lean.multiplyScalar(1.1), 1.35 * (.6 + r() * .6), .045 * wide) }), r); dyes.push(d => tail.userData.dye(d(2, along))); body.add(tail); return body
   }
-  // The paws the player sees. Both are the same shape, one turned over.
+  // The paws the player sees. Both are the same shape.
   function buildPaws() {
-    const g = mesh(pawAt, [-2.6, -2.5, -LEG - 2.4], [2.6, 2.5, 3.2], .2), bg = mesh(beanAt, [-1.7, -1.5, -1.8], [1.7, 0, 2.3], .1), long = p => clamp((p.z + LEG) / (LEG + 3), 0, 1); dyeSkin(g, 4, long, .85)
-    const n = many(30000), coat = fur(n, hair => scatter(g, n, r, (p, m) => {
-      const sole = m.y < -.35 && p.z > -2.3; if (sole && beanAt(p.x, p.y, p.z) < .12) return; const v = ss(-LEG, -2, p.z); let len = mix(1.15, .5, v); if (sole) len = .42; const toe = ss(.6, 2, p.z)
-      lean.set((r() - .5) * .3 + p.x * .04, (r() - .5) * .25 - toe * (m.z > .2 ? 2.6 : .4), 1 + (r() - .5) * .2); flat(lean, m).normalize().multiplyScalar(2.1); hair(p, m, lean, len * (.6 + r() * .6) * (1 - .35 * toe), .028 * wide * (.7 + r() * .6))
-    }, (x, y, z) => z > -4 ? 2.2 : 1), r, {paw: true}); const pawSkin = bending(skin(0)); dyes.push(d => coat.userData.dye(d(4, long)))
-    cat.bean = bending(lit(new T.MeshStandardMaterial({color: '#d98d86', roughness: .55}), {key: 'bean', colour: 'diffuseColor.rgb*=.75+.4*vn(lp.xz*9.);'})); const horn = lit(new T.MeshStandardMaterial({color: '#efe2cf', roughness: .25, transparent: true, opacity: .92}), {key: 'horn'})
-    return [-1, 1].map(s => {
-      const paw = new T.Group(), claws = []; paw.add(solid(g, pawSkin), new T.Mesh(bg, cat.bean), s < 0 ? new T.Mesh(coat.geometry, coat.material) : coat); paw.children[2].frustumCulled = false; paw.children[2].castShadow = true; paw.children[2].customDepthMaterial = coat.customDepthMaterial
-      for (let i = 0; i < 4; i++) { const u = (i - 1.5) * .78, w = i === 1 || i === 2, c = new T.Mesh(clawShape, horn); c.position.set(u, .08, w ? 2.1 : 1.65); c.userData.z = c.position.z; paw.add(c); claws.push(c) }
-      paw.userData = {claws, s}; return paw
+    const g = mesh(pawAt, [-3.2, -3.2, -LEG - 3.2], [3.2, 3.4, 3.2], phone ? .25 : .16), bg = mesh(beanAt, [-1.8, -1.6, -1.8], [1.8, 0, 2.3], .09), long = p => clamp((p.z + LEG) / (LEG + 3), 0, 1); dyeSkin(g, 4, long, .85)
+    const n = many(52000), coat = fur(n, hair => scatter(g, n, r, (p, m) => {
+      const sole = m.y < -.35 && p.z > -2.3; if (sole && beanAt(p.x, p.y, p.z) < .1) return
+      const toe = ss(.2, 1.5, p.z), hand = ss(-6.5, -2.5, p.z), t = TOES.reduce((a, b) => abs(p.x - a.x) < abs(p.x - b.x) ? a : b), side = (p.x - t.x) / t.w; let len = mix(mix(1.9, .78, ss(-LEG, -7.5, p.z)), .52, hand); len = mix(len, .34, ss(-2, 1.2, p.z)); if (m.y < -.2 && p.z < -4) len *= 1.25; if (sole) len = .42
+      // Down the leg, and over every toe outwards from its middle: the dark lines between them are partings, not cuts.
+      lean.set(side * .7 * toe, -toe * (m.z > .2 ? 1.7 : .35), 1); if (m.y < -.2 && p.z < -4) lean.y -= .25
+      const cl = 1 - toe * .8, cx = noise3(p.x * 1.1, p.y * 1.1, p.z * .7) - .5, cy = noise3(p.x * 1.1 + 9, p.y * 1.1, p.z * .7 + 5) - .5; lean.x += (r() - .5) * .3 + cx * .5 * cl; lean.y += (r() - .5) * .3 + cy * .5 * cl; lean.z += (r() - .5) * .2
+      flat(lean, m).normalize().multiplyScalar(mix(2.1, 1.9, hand)); hair(p, m, lean, len * (.55 + r() * .7) * (r() < .05 ? 1.3 : 1), mix(.034, .024, hand) * wide * (.7 + r() * .6))
+    }, (x, y, z) => z > -4.5 ? 2.6 : z > -10 ? 1.1 : .8), r, {paw: true}); dyes.push(d => coat.userData.dye(d(4, long))); cat.beans = []
+    const horn = lit(new T.MeshStandardMaterial({color: '#efe2cf', roughness: .25, transparent: true, opacity: .92}), {key: 'horn'}), at = V()
+    return [-1, 1, -1, 1].map(s => {
+      const paw = new T.Group(), own = newWrist(), bean = bending(lit(new T.MeshStandardMaterial({color: '#d98d86', roughness: .55}), {key: 'bean', colour: 'diffuseColor.rgb*=.75+.4*vn(lp.xz*9.);'}), own), leg = solid(g, bending(skin(0), own)); leg.customDepthMaterial = bending(new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking}), own); cat.beans.push(bean); paw.add(leg, new T.Mesh(bg, bean), twin(coat, own))
+      const claws = TOES.map(t => { const c = new T.Mesh(clawShape, horn); paw.add(c); return c })
+      // Claws come out of the toes as far as `out` says, and go where the toes go.
+      const unsheathe = out => claws.forEach((c, i) => { const t = TOES[i], k = paw.scale.z / paw.scale.x; c.visible = out > .02; wristed(c.position.copy(at.set(t.x, t.y + .06, t.z - .5 + out)), own, k); c.rotation.x = -own.bend.value; c.scale.set(1, 1, 1 / k) })
+      paw.userData = {claws, unsheathe, wrist: own, s}; return paw
     })
   }
-  const clawShape = (() => { const g = new T.ConeGeometry(.13, 1.15, 8, 8).translate(0, .57, 0).rotateX(PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setY(i, p.getY(i) * 1.5 - .42 * z * z) } g.computeVertexNormals(); return g })()
+  const clawShape = (() => { const g = new T.ConeGeometry(.12, 1, 8, 8).translate(0, .5, 0).rotateX(PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setY(i, p.getY(i) * 1.5 - .5 * z * z) } g.computeVertexNormals(); return g })()
 
   cat.dress = coat => {
-    cat.coat = COATS[coat] ? coat : 'orange'; const c = COATS[cat.coat], d = dyer(cat.coat); dyes.forEach(f => f(d)); cat.leather?.color.set(c.nose); rimTint.value.set(c.rim); cat.inside?.forEach(m => m.color.set(c.ear)); cat.bean?.color.set(cat.coat === 'black' || c.points || c.mottle ? '#3b2925' : '#d98d86')
+    cat.coat = COATS[coat] ? coat : 'orange'; const c = COATS[cat.coat], d = dyer(cat.coat); dyes.forEach(f => f(d)); cat.leather?.color.set(c.nose); rimTint.value.set(c.rim); cat.inside?.forEach(m => m.color.set(c.ear)); cat.beans?.forEach(m => m.color.set(cat.coat === 'black' || c.points || c.mottle ? '#3b2925' : '#d98d86'))
     cat.eyes?.forEach((e, i) => { const k = i && c.eye2 || c.eye; e.material.uniforms.inner.value.set(k[0]); e.material.uniforms.outer.value.set(k[1]) })
   }
   // What the cat sees of itself: whiskers at both edges of the view. And what only the light sees: its shadow.
@@ -200,6 +207,6 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
     cat.ears?.forEach((e, i) => { const s = e.userData.s, tw = max(0, Math.sin(face.t * .9 + i * 2.6) - .93) * 5; e.userData.turn = damp(e.userData.turn, face.ears[i] + tw * .5, 9, dt); e.rotation.set(-.06 - face.squint * .1, s * (.38 + e.userData.turn * .7), -s * (.34 + .12 * abs(e.userData.turn)), 'YXZ') })
   }
   const inv = new T.Matrix4(); cat.before = head => { inv.copy(head.matrixWorld).invert(); E.headInv.value.setFromMatrix4(inv); const e = E.headInv.value.elements, l = hypot(e[0], e[1], e[2]); for (let i = 0; i < 9; i++) e[i] /= l }
-  cat.make = async (mark = () => {}) => { cat.head = buildHead(); mark('head'); await tick(); cat.body = buildBody(); mark('body'); await tick(); cat.paws = buildPaws(); await tick(); cat.live(.001, r); buildSelf(); cat.dress(cat.coat); return cat }
+  cat.make = async (mark = () => {}) => { cat.head = buildHead(); mark('head'); await tick(); cat.body = buildBody(); mark('body'); await tick(); cat.paws = buildPaws(); cat.hind = cat.paws.splice(2); await tick(); cat.live(.001, r); buildSelf(); cat.dress(cat.coat); return cat }
   return cat
 }
