@@ -2,6 +2,7 @@
 import './style.css'
 import * as T from 'three'
 import {createLens} from './lens.js'
+import {below} from './below.js'
 import {flex, leg, soleBend} from './legs.js'
 import {createAudio} from './audio.js'
 import {FILM, film, random} from './film.js'
@@ -79,7 +80,8 @@ const setScreen = name => { game.screen = name; document.body.dataset.screen = n
 function begin() { if ($('#play').disabled) return; props.baubles.forEach(b => { b.r = b.r0 ?? b.r }); view.dawn = 1; view.mode = 'play'; document.body.classList.remove('act'); dressSet(); audio.wake(); audio.tense = 0; audio.hush(false); game.reset(); mug.show(false); view.mode = 'play'; develop(); setScreen('play'); verdict(''); $('#fall').classList.remove('on'); $('#paid').textContent = ''; shownScore = 0; said = {}; PEER.on = false; ride.clear(); lens.forget(); if (!coarse && !FILM) lock() }
 function menu() { document.body.classList.remove('act'); game.reset(); { act.t = 0; act.n = 0; lay(); for (const id of ['milk', 'cookies', 'remote', 'laptop', 'globe']) item(id).body.p.y = -2 } mug.show(false); view.mode = 'menu'; setScreen('menu'); verdict('') }
 function showMug() {
-  const innocent = game.ending?.innocent, bill = game.bill; if (document.pointerLockElement) document.exitPointerLock(); view.mode = 'mug'; view.t = 0; view.said = false; setScreen('over'); verdict(''); $('#fall').classList.remove('on')
+  const innocent = game.ending?.innocent, bill = game.bill; if (document.pointerLockElement) document.exitPointerLock(); view.mode = 'mug'; view.t = 0; view.said = false; setScreen('over'); for (const b of props.bits) if (b && Math.hypot(b.p.x - SPOT.x, b.p.z - SPOT.z - .06) < .24) b.s = 0; // no shard sticks out from under its feet
+  verdict(''); $('#fall').classList.remove('on')
   mugNo = 1000 + Math.floor(random() * 8999); if (dog) dog.root.visible = !!innocent; mug.write({bill, total: game.total, innocent, coat: COATS[cat.coat].name, number: mugNo, treeDown: game.treeDown}); mug.show(true); audio.play('flash'); view.flash = 1; lens.forget()
   say('#charge', innocent ? 'The dog was blamed' : 'Guilty. Obviously.'); const total = game.total || 0, record = total > best; if (record) { best = total; store.set('cat-best', String(best)) }
   $('#sum').textContent = innocent ? `Doubled for a perfect alibi: ${money(total)}${record ? '. Your best yet' : `. Best ${money(best)}`}` : `${money(total)} of damage${record ? '. Your best yet' : `. Best ${money(best)}`}`
@@ -96,7 +98,8 @@ const lookFrom = (p, at, fov) => { camera.position.copy(p); camera.quaternion.se
 function pose(headTurn, x, y, z, yaw) { root.position.set(x, y, z); root.rotation.set(0, yaw, 0); cat.head.position.copy(HEAD); cat.head.rotation.set(headTurn.x, headTurn.y, headTurn.z, 'YXZ') }
 // Left alone, the cat does what cats do. It looks at the bauble, looks at you, and pushes. Slowly.
 const act = {t: 0, n: 0, paw: V(), bend: 0, eyes: null, shut: undefined, x: 0, v: 0, y: 0, vy: 0, wide: 0}, DARLINGS = ['bauble2', 'bauble17', 'bauble7', 'bauble22'], LIP = PERCHES.table.x0
-function lay() { const b = act.b = item(DARLINGS[act.n % DARLINGS.length]) || item('bauble2'); for (const k of DARLINGS) { const o = item(k); if (o) { o.r0 ??= o.r; o.loose = true; if (o !== b) o.body.p.set(0, -3, 0) } } b.r = .027; b.broken = false; b.body.q.setFromUnitVectors(UP, new T.Vector3(-.92, -.30, .24).normalize()); act.x = act.v = act.y = act.vy = 0; act.off = act.crash = act.drop = false }
+// The bauble's cap starts at the top and rolls over to the front. It never comes under the paw.
+function lay() { const b = act.b = item(DARLINGS[act.n % DARLINGS.length]) || item('bauble2'); for (const k of DARLINGS) { const o = item(k); if (o) { o.r0 ??= o.r; o.loose = true; if (o !== b) o.body.p.set(0, -3, 0) } } b.r = .027; b.broken = false; b.body.q.setFromUnitVectors(UP, new T.Vector3(.50, .60, .62).normalize()); act.x = act.v = act.y = act.vy = 0; act.off = act.crash = act.drop = false }
 const roll = new T.Quaternion(), ZED = V(0, 0, 1)
 // Two taps to see whether anybody minds. Then all the way to the edge, looking at you. A pause. A flick.
 function perform(dt) {
@@ -278,21 +281,29 @@ const tone = (p, calm = 0, lift = 1, thin = 1, key = 0, lines = .75) => { const 
 function showPaws() {
   if (view.mode !== 'play') [...blots, ...shades].forEach(b => { b.visible = false })
   { const l = item('laptop'); l.object.visible = (view.mode === 'play' || view.mode === 'stare' || view.mode === 'ride') && !l.broken }
-  const g = game, on = view.mode === 'play' && !(g.ending?.innocent); if (perch.visible = on && g.mode === 'tree') perch.place(g); paws.visible = on || view.mode !== 'play' && view.mode !== 'face'; wrist.tuck.value.set(0, 0, 0); cat.lids.neck.value = 0; if (!on) arms.value.forEach(a => { a.w = 0 }); if (!on) [...cat.paws, ...cat.hind].forEach(p => tone(p, .8, 1, view.mode === 'menu' ? .74 : view.mode === 'ride' ? .92 : .88)) // seen from in front, a thick arm behind a paw is a sleeve
+  const g = game, on = view.mode === 'play' && !(g.ending?.innocent); if (perch.visible = on && g.mode === 'tree') perch.place(g); paws.visible = on || view.mode !== 'play' && view.mode !== 'face'; wrist.tuck.value.set(0, 0, 0); cat.lids.neck.value = 0; if (!on) arms.value.forEach(a => { a.w = 0 }); if (!on) [...cat.paws, ...cat.hind].forEach(p => tone(p, .8, 1, view.mode === 'menu' ? .74 : view.mode === 'ride' ? .92 : .88, 0, view.mode === 'menu' ? .5 : .75)); cat.paws.forEach(p => { p.userData.pads.visible = view.mode !== 'menu' }) // seen from in front, a thick arm behind a paw is a sleeve. And from the side a pad is a red cut
   for (const p of cat.hind) p.visible = view.mode === 'ride'; cat.frighten?.(view.mode === 'ride'); cat.swish?.(view.mode === 'mug' ? .36 : 0) // beside the feet, so that both show under the board
   if (view.mode === 'ride') ride.hands()
   else if (view.mode === 'alibi') { cat.curl.scale.y = .01 * (1 + .016 * Math.sin(game.real * 2.4)); cat.paws[0].visible = false; tone(cat.paws[1], .7, 1, .9, 0, .5); fold(cat, {at: inBasket, size: .0092}) }
   else if (view.mode === 'stare') { // both paws on the edge, one of them still out
-    const E = PEER.edge, f = PEER.dir, a = Math.atan2(f.x, f.z); cat.paws.forEach((p, i) => { const s = SIDES[i], did = s === (view.peepSide || 1), out = did ? 1 - ss(.45, .95, PEER.t - (PEER.out ?? 9)) : 0; flex(p, .95 * out, .16 * out, .8, 1 - out); p.visible = true; p.scale.setScalar(.0086); p.position.set(E.x + f.z * s * .060 + f.x * .012, E.y + .0105, E.z - f.x * s * .060 + f.z * .012); if (did) p.position.addScaledVector(f, -.038 + .058 * out); p.rotation.set(lerp(.30, .04, out), a + s * .12, 0, 'YXZ'); if (out > 0) p.rotateZ(out * .26 * Math.sin(PEER.t * 11)); p.userData.unsheathe(0); p.traverse(o => { if (o.isMesh) o.castShadow = true }) })
+    const E = PEER.edge, f = PEER.dir, a = Math.atan2(f.x, f.z); cat.paws.forEach((p, i) => {
+      // The one that did it shows its open palm and waves, clear of the whiskers, the elbow behind the edge. Then it lies down beside the other.
+      const s = SIDES[i], did = s === (view.peepSide || 1), out = did ? 1 - ss(.45, .95, PEER.t - (PEER.out ?? 9)) : 0, w = p.userData.wrist, side = s * lerp(.060, .074, out), on = did ? lerp(-.026, .032, out) : .012
+      flex(p, .95 * out, .16 * out, .8, 1 - out); w.thin.value = lerp(.88, .95, out); w.flare.value = lerp(1, 1.35, out)
+      p.visible = true; p.scale.setScalar(.0086); p.position.set(E.x + f.z * side + f.x * on, E.y + .0105, E.z - f.x * side + f.z * on); p.rotation.set(lerp(.30, .04, out), a + s * lerp(.12, .30, out), 0, 'YXZ')
+      if (out > 0) p.rotateZ(out * (.26 * Math.sin(PEER.t * 11) - .14 * s)); p.userData.unsheathe(0); p.traverse(o => { if (o.isMesh) o.castShadow = true })
+    })
   } else if (view.mode === 'mug') cat.paws.forEach((p, i) => { const s = SIDES[i], h = cat.hind[i]; wrist.tuck.value.set(1, 1, 0) // it holds them up or on the board, so it does not stand on them as well
-    h.visible = true; tone(h, .6); flex(h, 1.35, -.02, .8, 1); leg(h, shoulder.set(SPOT.x + s * .056, .060, SPOT.z - .006), tmp.set(SPOT.x + s * .071, .0120, SPOT.z + .052), {size: .0118, up: tmp3.set(0, 0, 1)})
+    h.visible = true; tone(h, .1, 1, 1.1, 0, .4); h.userData.wrist.lift.value.set(1.85, 2.05, 2.2); flex(h, 1.5, -.06, .8, 1); leg(h, shoulder.set(SPOT.x + s * .066, .070, SPOT.z + .056), tmp.set(SPOT.x + s * .071, .0120, SPOT.z + .082), {size: .0114, up: tmp3.set(0, 0, 1)}) // straight down to the floor, and far enough in front to stand in the light. White they stay, although the floor is orange
     if (game.ending?.innocent) { flex(p, -1.5, .05, .3); leg(p, shoulder.set(SPOT.x + s * .056, .117, SPOT.z + .055), tmp.set(SPOT.x + s * .053, .1995 + s * .0013, SPOT.z + .106), {size: .0085}) } // up from behind the board, toes over its edge: it holds its own sign, and it is not sorry
     else { const w = Math.sin(view.t * 1.6 + i) * .004; tone(p, .5, 1.35, 1.06); p.userData.wrist.flare.value = 1.5; p.userData.wrist.bow.value = s * 1.6; flex(p, .2, .2, .8); leg(p, shoulder.set(SPOT.x + s * .041, .168, SPOT.z + .006), tmp.set(SPOT.x + s * ((view.photo ? .080 : lerp(.069, .080, ss(.46, .85, camera.aspect))) + w), .314, SPOT.z + .053), {size: .0092, up: tmp3.set(0, 0, -1)}) }
   })
   else if (view.mode === 'menu') cat.paws.forEach((p, i) => { // two paws on the edge of the table, the legs up to the shoulders behind them
-    const s = SIDES[i], knead = .5 + .5 * Math.sin(game.real * 1.7 + i * Math.PI), lean = act.lean || 0, out = i ? 0 : act.bend * 2; flex(p, lerp(.02, .34, ss(0, .3, out)), .03, lerp(1.1, 2.4, out), lerp(.7 + .3 * knead, .62, ss(0, .3, out))) // leaning on the elbow, more so when it reaches, and its pads stay in the fur
+    const s = SIDES[i], knead = .5 + .5 * Math.sin(game.real * 1.7 + i * Math.PI), lean = act.lean || 0, out = i ? 0 : act.bend * 2, hold = ss(0, .3, out), limp = out * ss(10.95, 11.15, act.t), w = p.userData.wrist
+    // It leans on its elbow. When it reaches, the elbow comes up beside the chest. Once the bauble is gone the arm is long and slim, wider at the shoulder and at the paw.
+    flex(p, lerp(.02, .1, hold) - .04 * limp, .03, lerp(1.1, 2.2, out) - limp, lerp(.7 + .3 * knead, .62, hold)); w.thin.value = lerp(.74, 1, out) - .25 * limp; w.flare.value = lerp(1, 1.55, out) + .25 * limp
     tmp.set(PEEK.x + s * .046 + .003, .4298 + .0017 * out - .0012 * knead, PEEK.z + .066 + i * .006); if (!i) tmp.add(act.paw); else tmp.x -= .040 * lean
-    leg(p, shoulder.set(PEEK.x + s * .036 - .050 * lean, .4300 - .012 * (i ? lean : out * .5), PEEK.z - .050), tmp, {size: .0086, least: .82, roll: -s * .10 - out * .34})
+    leg(p, shoulder.set(PEEK.x + s * .036 - .050 * lean, .4300 - .012 * (i ? lean : 0) + .020 * out - .017 * limp, PEEK.z - .050 + .020 * (out - limp)), tmp, {size: .0086, least: .82, roll: -s * .10 - out * .34})
   })
   { // what rests on the table darkens the wood under it, and on the menu the bauble is mirrored in it
     const n = room.shine.near.value, off = v => v.set(0, -9, 0, .01); if (view.mode === 'menu') { const b = act.b; b && b.body.p.y > .3 && b.body.p.x > LIP - b.r ? n[0].set(b.body.p.x, b.body.p.y, b.body.p.z, b.r) : off(n[0]); if (b) room.shine.ball.value.set(b.tint || '#8a0f14'); cat.paws.forEach((p, i) => { const q = p.userData.at; n[1 + i].set(q.x, q.y + .004, q.z + .006, .0135) }); off(n[3]) }
@@ -375,16 +386,14 @@ function sit() {
 }
 // The waxed floor shows the room upside down: a second full-resolution view from below.
 // The waxed floor. A phone gets a quarter of the size and leaves out the hair, which it could not draw twice.
-const mirrorTarget = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: phone ? 0 : 4, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), under = new T.PerspectiveCamera(), flip = new T.Matrix4().makeScale(1, -1, 1), clip = new T.Plane(), clip4 = new T.Vector4(), cq = new T.Vector4()
+const mirrorTarget = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: phone ? 0 : 4, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), under = new T.PerspectiveCamera()
 function mirror() {
   // Wax blurs what it mirrors to a third of the picture's sharpness. Half the size, read less blurred, shows the same for a quarter of the work.
   // Where the machine is slow, a quarter of the size is enough.
   const [w, h] = lens.size(), less = phone || lens.quality() < .8 ? 2 : 1, W = Math.max(2, w >> less), H = Math.max(2, h >> less); room.mirror.mirrorBlur.value = phone ? 1.6 : less > 1 ? .25 : .6; if (mirrorTarget.width !== W || mirrorTarget.height !== H) mirrorTarget.setSize(W, H)
-  // Seen from under the floor, through a frame that is upside down as well.
-  eye.copy(camera.position); eye.y *= -1; to.set(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position); to.y *= -1; tmp.set(0, 1, 0).applyQuaternion(camera.quaternion); tmp.y *= -1; under.up.copy(tmp); under.position.copy(eye); under.lookAt(to); under.near = camera.near; under.far = camera.far; under.projectionMatrix.copy(camera.projectionMatrix); under.updateMatrixWorld()
-  clip.setFromNormalAndCoplanarPoint(UP, tmp.set(0, .002, 0)).applyMatrix4(under.matrixWorldInverse); clip4.set(clip.normal.x, clip.normal.y, clip.normal.z, clip.constant); const p = under.projectionMatrix, e = p.elements; cq.set((Math.sign(clip4.x) + e[8]) / e[0], (Math.sign(clip4.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); clip4.multiplyScalar(2 / clip4.dot(cq)); e[2] = clip4.x; e[6] = clip4.y; e[10] = clip4.z + 1; e[14] = clip4.w
+  below(camera, under)
   // Of the cat only a paw close to the floor shows in it, and a thinner coat is enough for that.
-  const low = !phone && view.mode === 'play' && cat.paws.some(p => p.visible && p.position.y < .12), coats = low ? cat.paws.map(p => p.children[2]).map(f => [f, f.userData.part, f.userData.wide]) : []
+  const feet = phone ? [] : view.mode === 'play' ? cat.paws : view.mode === 'mug' ? cat.hind : [], low = feet.some(p => p.visible && p.position.y < .12), coats = low ? feet.map(p => p.children[2]).map(f => [f, f.userData.part, f.userData.wide]) : []
   const auto = renderer.shadowMap.autoUpdate, hide = [room.floor, self, room.group.children.find(o => o.userData.rug), ...(low ? cat.fur.filter(f => !coats.some(c => c[0] === f)) : [...cat.fur, paws])].filter(Boolean), was = hide.map(o => o.visible); hide.forEach(o => { o.visible = false }); renderer.shadowMap.autoUpdate = false; const n = tree.needles.geometry.instanceCount; tree.needles.geometry.instanceCount = n >> (phone ? 2 : 1); coats.forEach(([f, k, wide]) => f.userData.thin(k * .4, wide * 1.6)); room.mirror.mirrorOn.value = 0
   renderer.setRenderTarget(mirrorTarget); renderer.render(scene, under); renderer.setRenderTarget(null); hide.forEach((o, i) => { o.visible = was[i] }); renderer.shadowMap.autoUpdate = auto; tree.needles.geometry.instanceCount = n; coats.forEach(([f, k, wide]) => f.userData.thin(k, wide)); room.mirror.mirrorMap.value = mirrorTarget.texture; room.mirror.mirrorSize.value.set(w, h); room.mirror.mirrorOn.value = 1
 }

@@ -43,6 +43,7 @@ The animals, fur, furniture and sounds are built in code. Open the game with `?m
   (`climb.js`, `perch.js`). A swat pauses vertical motion until the cat can climb with both paws again.
 - **The tree** is a spring until you push it too far. Then it is a falling rod (`tree.js`). Its lamps light the room by a formula, and
   every bauble shows the room bent round it, cat included (`props.js`).
+- **The floor** is polished, so everything on it stands on its own reflection: the room is drawn once more from under the boards (`below.js`).
 - **Things that fall** follow a small physics of their own (`bodies.js`). Height, time and speed on the card are read from it.
 - **The sound**, from the purr to breaking glass, is oscillators and filtered noise (`audio.js`). The tune is the opening of the Dance of
   the Sugar Plum Fairy (P. I. Tchaikovsky, 1892).

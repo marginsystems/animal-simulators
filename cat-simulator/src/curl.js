@@ -30,14 +30,15 @@ const trunk = (x, y, z) => {
 }
 // Below the thigh the heel comes back to the tail.
 const curledAt = (x, y, z) => melt(melt(trunk(x, y, z), thigh(x, y, z), 1), limb(x, y, z, -3, 13.4, 12.5, -12, 11.6, 15, 2.6, 1.9), .9)
-const curve = new T.CatmullRomCurve3([[-12.4, 13.6, 3], [-14.7, 12.8, 7.5], [-15, 12.8, 13], [-13.4, 13.6, 19], [-10.8, 14.2, 24.8], [-8.4, 14.5, 29.2], [-6.5, 14.3, 32], [-5.2, 13.8, 33.8], [-4.6, 13, 34.5]].map(p => V(...p)))
-// The tail is a hose along that line, with a round end. It lies on the edge of the basket, and its tip hangs over.
+const curve = new T.CatmullRomCurve3([[-10.4, 13, 3], [-12.9, 12.6, 7.5], [-14, 12.6, 13], [-13.2, 13.5, 19], [-10.8, 14.2, 24.8], [-8.4, 14.5, 29.2], [-6.5, 14.3, 32], [-5.2, 13.8, 33.8], [-4.6, 13, 34.5]].map(p => V(...p)))
+// The tail grows out of the rump, thick as that, and thins all the way to a round end: it comes towards the camera, which makes its
+// tip half as big again. It lies on the edge of the basket, and its tip hangs over.
 function tailSkin(rings, sides) {
-  const {tangents, normals, binormals} = curve.computeFrenetFrames(rings), pos = [], nor = [], idx = [], P = V(), N = V()
+  const {tangents, normals, binormals} = curve.computeFrenetFrames(rings), pos = [], nor = [], idx = [], P = V(), N = V(), TIP = .92, tip = (1 - TIP) * curve.getLength()
   for (let i = 0; i <= rings; i++) {
-    const t = i / rings, end = max(0, t - .955) / .045, k = sqrt(max(0, 1 - end * end)), R = mix(1.35, .8, t) * k, at = curve.getPointAt(t)
+    const t = i / rings, end = max(0, t - TIP) / (1 - TIP), k = sqrt(max(0, 1 - end * end)), R = .88 + 1.2 * (1 - t) ** 1.9, at = curve.getPointAt(t)
     for (let j = 0; j < sides; j++) {
-      const a = j / sides * 2 * PI; N.set(0, 0, 0).addScaledVector(normals[i], cos(a) * k).addScaledVector(binormals[i], sin(a) * k); P.copy(at).addScaledVector(N, k ? R / k : 0); N.addScaledVector(tangents[i], end); pos.push(P.x, P.y, P.z); nor.push(N.x, N.y, N.z)
+      const a = j / sides * 2 * PI; N.set(0, 0, 0).addScaledVector(normals[i], cos(a)).addScaledVector(binormals[i], sin(a)); P.copy(at).addScaledVector(N, R * k); N.multiplyScalar(k).addScaledVector(tangents[i], end * R / tip).normalize(); pos.push(P.x, P.y, P.z); nor.push(N.x, N.y, N.z)
       if (i < rings) { const a = i * sides + j, b = i * sides + (j + 1) % sides; idx.push(a, b, a + sides, b, b + sides, a + sides) }
     }
   }
@@ -119,7 +120,8 @@ export function buildCurl({phone = false, skin, dyes, cat}) {
   }
   {
     const rings = phone ? 40 : 60, sides = phone ? 8 : 10, {g, tangents} = tailSkin(rings, sides), n = g.attributes.position.count, way = new Float32Array(n * 3); for (let i = 0; i < n; i++) tangents[floor(i / sides)].toArray(way, i * 3)
-    part(g, phone ? 6000 : 20000, {way, share: new Float32Array(n).fill(1), long: .85, width: .019 * wide, flat: 1.7}, d => (i, kind, a, b) => { d(2, floor(i / sides) / rings)(P.fromBufferAttribute(g.attributes.position, i), N, kind === 1 ? .8 : .5, a, b); soft(a, b, 1.3) })
+    // Where the tail ends no way is along it, and hair would stand out like a star. The last ring but one covers the end.
+    part(g, phone ? 6000 : 20000, {way, share: Float32Array.from({length: n}, (_, i) => i < (rings - 1) * sides ? 1 + ss(.86, .97, i / n) : 0), long: .72, width: .018 * wide, flat: 2.1}, d => (i, kind, a, b) => { const t = floor(i / sides) / rings; d(2, t)(P.fromBufferAttribute(g.attributes.position, i), N, kind === 1 ? .8 : .5, a, b); const c = COATS[cat.coat]; if (c.tabby) { const k = .12 + .6 * (1 - t) ** 3; a.lerp(c.base, k); b.lerp(c.base, k) } soft(a, b, 1.2) })
   }
   return group
 }

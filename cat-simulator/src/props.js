@@ -70,7 +70,7 @@ export function createProps(scene, tree, {phone = false} = {}) {
   const tones = ['#a80f1c', '#c08a2c', '#a80f1c', '#c9c4bb', '#0f5a38', '#c08a2c', '#8a0e18'], toneA = new Float32Array(N * 4), c = new T.Color(), baubles = hooks.map((h, i) => { const s = SPECIAL[Math.floor(i / 5)], sp = i % 5 === 2 && s ? s : null, kind = sp ? sp.kind : [0, 0, 3, 0, 2, 0, 3][i % 7]; c.set(sp?.colour || tones[i % 7]); toneA.set([c.r, c.g, c.b, kind], i * 4); const R = sp ? .043 : .028 + r() * .012
     return {i, id: 'bauble' + i, bauble: true, name: sp?.name || 'Glass bauble', price: sp?.price || 12, why: sp?.why, special: !!sp, r: R, tint: sp?.colour || tones[i % 7], hook: h.at, string: .035 + r() * .025, dir: V(0, -1, 0), vel: V(), body: new Body({kind: 'ball', r: R}, .045, {bounce: .35}), breaks: 'glass', on: 'tree', reach: R, slip: 0} })
   ball.geometry.setAttribute('tone', new T.InstancedBufferAttribute(toneA, 4)); ball.castShadow = true; ball.frustumCulled = false; group.add(ball)
-  const cap = new T.InstancedMesh(join([P(at(new T.CylinderGeometry(.21, .23, .26, 14), 0, 1.06, 0), '#c79a48', .3, 1), P(at(new T.TorusGeometry(.12, .025, 6, 14), 0, 1.28, 0), '#c79a48', .3, 1)]), solidM, N); cap.frustumCulled = false; group.add(cap)
+  const cap = new T.InstancedMesh(join([P(at(new T.CylinderGeometry(.21, .23, .26, 14), 0, 1.06, 0), '#d8a748', .38, .5), P(at(new T.TorusGeometry(.12, .025, 6, 14), 0, 1.28, 0), '#d8a748', .3, .8)]), solidM, N); cap.frustumCulled = false; group.add(cap)
   // The star at the very top.
   const starG = (() => { // ten facets on each side, rising to the middle, like one cut from sheet metal
     const edge = i => { const a = i * Math.PI / 5 + Math.PI / 2, q = i % 2 ? .040 : .094; return [Math.cos(a) * q, Math.sin(a) * q] }, p = []

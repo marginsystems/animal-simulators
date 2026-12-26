@@ -258,6 +258,8 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
           // Thin wet meniscus above the lower lid.
           float water=(1.-smoothstep(.0,.038,abs(e+.053)))*(1.-smoothstep(-.32,-.06,l.y));
           c+=water*(.045*light+.08*min(see,vec3(2.)));
+          // Between lids that are nearly shut it is dark: there is only a line to see.
+          c*=mix(.08,1.,smoothstep(.03,.17,open*(vH.x>0.?1.-wink:1.)));
           gl_FragColor=vec4(c,1.);
         }`})
       const o = new T.Mesh(g, m); o.position.set(s * EYE.x, EYE.y, EYE.z); (cat.eyes ??= []).push(o); const b = new T.Mesh(socket, dark); b.position.copy(o.position); return [o, b]
@@ -349,7 +351,8 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
   const face = {look: V(0, 0, 1), gaze: V(0, 0, 1), pupil: .74, wish: .74, blink: 0, next: 2, slow: 0, squint: 0, ears: [0, 0], t: 0, want: V(0, 0, 1)}
   cat.face = face; cat.E = E; cat.lids = lids
   // The shader lays a shut lid flat, and the eyeball behind it has to follow in the same picture. So this is called before every picture, not every step.
-  cat.seat = () => cat.eyes?.forEach((e, i) => { const shut = 1 - lids.open.value * (i ? 1 - lids.wink.value : 1); e.position.z = EYE.z - SINK * shut ** 3 })
+  // It goes a little ahead of the lid, or it shows through as yellow crumbs.
+  cat.seat = () => cat.eyes?.forEach((e, i) => { const shut = 1 - lids.open.value * (i ? 1 - lids.wink.value : 1); e.position.z = EYE.z - SINK * max(shut ** 3, ss(.76, .93, shut)) })
   cat.live = (dt, random) => {
     face.t += dt; const k = 1 - Math.exp(-dt * 14); face.gaze.lerp(face.want, k).normalize(); E.gaze.value.copy(face.gaze)
     face.pupil = damp(face.pupil, face.wish, 3, dt); E.pupil.value = face.pupil

@@ -39,7 +39,7 @@ export function createRoom(scene, {phone = false} = {}) {
       vec2 g=vec2(q.x*26.+k*40.,q.y*1.6+k*9.);float grain=fbm(g+fbm(g*.5)*1.6),fine=fbm(vec2(q.x*160.+k*9.,q.y*5.));
       diffuseColor.rgb=mix(vec3(.105,.042,.016),vec3(.36,.17,.07),grain*.75+k*.28)*(.75+.5*fine);gap*=clamp(.0032/px,.12,1.);diffuseColor.rgb*=1.-.85*gap;boardsEdge=gap;boardWarp=vec2(fbm(q*9.+k*7.)-.47,fbm(q*7.+31.)-.47)+(k-.5)*.35;`,
     gloss: 'roughnessFactor=.34+.3*boardsEdge+.16*(vn(wp.xz*3.)-.5);',
-    final: `if(mirrorOn>.5){vec3 e=normalize(cameraPosition-wp);float f=.035+.75*pow(max(0.,1.-max(e.y,0.)),4.);vec2 s=gl_FragCoord.xy/mirrorSize+boardWarp*vec2(.012,.02);
+    final: `if(mirrorOn>.5){vec3 e=normalize(cameraPosition-wp);float f=.035+.75*pow(max(0.,1.-max(e.y,0.)),4.);vec2 s=gl_FragCoord.xy/mirrorSize;s.x=1.-s.x;s+=boardWarp*vec2(.012,.02);
       vec3 m=vec3(0.);for(int i=0;i<5;i++){float a=float(i)*2.4;m+=textureLod(mirrorMap,s+vec2(cos(a),sin(a)*2.2)*.0035*sqrt(float(i)),mirrorBlur).rgb;}outgoingLight+=m*.2*f*(1.-.8*boardsEdge);}`
   }))
   floor.receiveShadow = true; group.add(floor)

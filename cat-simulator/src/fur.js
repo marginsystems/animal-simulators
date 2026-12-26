@@ -29,7 +29,7 @@ ${noiseGLSL}
 vec2 toeGap(vec3 p){
   float X=abs(p.x),e=X-.82-.045*(p.z-1.),s=p.x<0.?-1.:1.;
   // Each toe is round, so its sides meet in a crease and not in a wave.
-  vec2 far=vec2(smoothstep(-.45,1.05,p.z),smoothstep(-.75,.75,p.z))*smoothstep(-.80,-.20,p.y)*lines,u=1.-clamp(vec2(X,abs(e))/.42,0.,1.),r=sqrt(1.-.96*u*u);
+  float late=1.6*max(0.,.75-lines);vec2 far=vec2(smoothstep(-.45+late,1.05+.4*late,p.z),smoothstep(-.75+late,.75+.4*late,p.z))*smoothstep(-.80,-.20,p.y)*lines,u=1.-clamp(vec2(X,abs(e))/.42,0.,1.),r=sqrt(1.-.96*u*u);
   vec2 g=(1.-r)*1.25*far,k=-min(2.857*u/r,vec2(6.))*far*s;
   return g.x>g.y?vec2(g.x,k.x):vec2(g.y,e<0.?-k.y:k.y);
 }
