@@ -50,8 +50,11 @@ export function createProps(scene, tree, {phone = false} = {}) {
   const ballG = new T.SphereGeometry(1, phone ? 20 : 48, phone ? 12 : 32), ball = new T.InstancedMesh(ballG, new T.ShaderMaterial({uniforms: {...field, ...look}, vertexShader: `attribute vec4 tone;varying vec3 vN,vW,vL;varying vec4 vTone;varying float vR;void main(){vTone=tone;vL=position;vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);vR=length(instanceMatrix[0].xyz);vW=w.xyz;vN=normalize(mat3(instanceMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}`, fragmentShader: `varying vec3 vN,vW,vL;varying vec4 vTone;varying float vR;uniform vec3 catAt,catFrame,keyAt,keyC;uniform sampler2D selfie;uniform samplerCube scenery;${noiseGLSL}${bounceGLSL}
     // The cat in the glass: its own picture, taken from the front, where the mirror would show it. catFrame is how wide and
     // how high that picture is in metres, and how high above its lower edge the eyes are.
-    vec4 catIn(vec3 p,vec3 rd){vec3 to=catAt-p,f=normalize(-to);float into=-dot(rd,f);vec3 miss=p+rd*length(to)/max(into,.25)-catAt,s=normalize(cross(vec3(0.,1.,0.),f)),u=cross(f,s);vec2 q=vec2(dot(miss,s)/catFrame.x+.5,(dot(miss,u)+catFrame.z)/catFrame.y),in1=step(abs(q-.5),vec2(.495));
-      vec4 t=texture2D(selfie,q,-.7);float a=clamp(t.a*2.,0.,1.)*in1.x*in1.y*step(.25,into);return vec4(t.rgb/max(a,.2)*(bounce(catAt-f*.05,f)*1.8+.05),a);}
+    vec4 catIn(vec3 p,vec3 rd){vec3 to=catAt-p,f=normalize(-to);float into=-dot(rd,f);vec3 miss=p+rd*length(to)/max(into,.12)-catAt,s=normalize(cross(vec3(0.,1.,0.),f)),u=cross(f,s);float far=length(to),low=dot(miss,u);
+      // A true ball squeezes the legs of a cat this close into a line. Below the chin the picture is let out, so that it ends on its paws.
+      if(low<-.07){float a=atan(.07/far),b=1.41-a,t=atan(-low/far)-a,s=far+.0049/far;low=-.07-t*(s+t*(.23-s*b)/(b*b));}
+      vec2 q=vec2(dot(miss,s)/catFrame.x+.5,(low+catFrame.z)/catFrame.y),in1=step(abs(q-.5),vec2(.495));
+      vec4 t=texture2D(selfie,q,-.7);float a=clamp(t.a*2.,0.,1.)*in1.x*in1.y*step(.12,into);vec3 c=t.rgb/max(a,.2)*(bounce(catAt-f*.05,f)*1.8+.05);return vec4(c/(1.+.16*max(c.r,max(c.g,c.b))),a);} // white fur keeps its hairs
     void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);float rough=0.,mask=0.;vec3 tint=vTone.rgb;float kind=vTone.a;
       if(kind>1.5&&kind<2.5){float y=vL.y*7.,a=atan(vL.z,vL.x),zig=abs(fract(a*2.546)-.5)*2.;mask=max(smoothstep(.07,.03,abs(abs(vL.y)-.42)),smoothstep(.12,.06,abs(vL.y*3.2-zig*.8+.4))*step(abs(vL.y),.36));mask=max(mask,smoothstep(.1,.05,length(vec2(fract(a*1.273)-.5,(vL.y-.62)*2.2))));}
       if(kind>2.5)rough=1.;

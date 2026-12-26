@@ -114,8 +114,11 @@ uniform float gloss,fade,least,calm;uniform vec3 lift${paw === true ? ',key,keyA
 // What is orange stays as warm as it was.
 ${tonedGLSL}
 void main(){
-  float sheen=gloss${face ? '*vSheen' : ''};vec3 T=normalize(vT),N=normalize(vN),V=normalize(cameraPosition-vW),albedo=mix(vA,vB,smoothstep(.25,.85,vt))*(.70+.60*vRand);float hue=max(albedo.r,1e-4),own=calm*smoothstep(.64,.34,(hue-albedo.b)/hue)*smoothstep(.02,.15,hue);
-  float deep=mix(vRoot,1.,smoothstep(0.,.7,vt));vec3 ambient=toned(bounce(vW,normalize(N+T*.35)),own)*lift;
+  float sheen=gloss${face ? '*vSheen' : ''};vec3 T=normalize(vT),N=normalize(vN),V=normalize(cameraPosition-vW),albedo=mix(vA,vB,smoothstep(.25,.85,vt));
+  // White hairs hand the light on to each other: between them it never gets dark.
+  float hue=max(albedo.r,1e-4),snow=smoothstep(.52,.36,(hue-albedo.b)/hue)*smoothstep(.28,.60,hue);albedo*=mix(.70+.60*vRand,1.04+.20*vRand,snow)${paw === 'legs' ? '*(1.+.22*snow)' : ''};
+  float own=calm*smoothstep(.64,.34,(hue-albedo.b)/hue)*smoothstep(.02,.15,hue);
+  float deep=mix(mix(vRoot,1.,.62*snow),1.,smoothstep(0.,.7,vt));vec3 ambient=toned(bounce(vW,normalize(N+T*.35)),own)*lift;
   vec3 col=albedo*ambient*deep*RECIPROCAL_PI*1.6+ambient*.012*sheen*pow(max(1.-abs(dot(T,V)),0.),2.)*deep;
   ${paw === true ? 'col+=strandLight(T,N,V,normalize(keyAt),toned(key,own),albedo,deep,sheen,vt,vRand);' : ''}
   #if NUM_DIR_LIGHTS > 0
@@ -150,16 +153,16 @@ void main(){
 const looks = {}
 function material(face, paw) {
   return looks[face + '|' + paw] ??= {
-    look: new T.ShaderMaterial({lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader: vertex(false, face, paw), fragmentShader: fragment(paw, face), uniforms: {...wrist, ...newWrist(), calm: {value: paw === 'legs' ? .5 : .7}, ...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, ...lids, screen, breeze, turn, puff: {value: 0}, gloss: {value: 1}, fade: {value: 1}, wider: {value: 1}, least: {value: .12}}}),
+    look: new T.ShaderMaterial({lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader: vertex(false, face, paw), fragmentShader: fragment(paw, face), uniforms: {...wrist, ...newWrist(), calm: {value: paw === 'legs' ? .78 : .7}, ...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, ...lids, screen, breeze, turn, puff: {value: 0}, gloss: {value: 1}, fade: {value: 1}, wider: {value: 1}, least: {value: .12}}}),
     cast: new T.ShaderMaterial({side: T.DoubleSide, vertexShader: vertex(true, face, paw), fragmentShader: '#include <packing>\nvoid main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}', uniforms: {...wrist, ...newWrist(), ...lids, screen: castSize, breeze, puff: {value: 0}}})
   }
 }
 // hairs: list of {root, normal, lean, length, width}. `dye(root, normal, rand, a, b)` gives root and tip colour.
-export function fur(count, fill, random, {face = false, seg = detail.hair, cast = true, least = .12, soft = false, paw = false} = {}) {
+export function fur(count, fill, random, {face = false, seg = detail.hair, cast = true, least = .12, soft = false, paw = false, mixed = false} = {}) {
   const g = strand(seg), D = {root: new Float32Array(count * 3), normalDir: new Float32Array(count * 3), lean: new Float32Array(count * 3), shape: new Float32Array(count * 3)}; let n = 0; if (face) { D.shutRoot = new Float32Array(count * 3); D.shutNormal = new Float32Array(count * 3) }
   fill((root, normal, lean, length, width, shut) => { if (n >= count) return; if (face) { const [q, m] = shut || [root, normal]; D.shutRoot.set([q.x, q.y, q.z], n * 3); D.shutNormal.set([m.x, m.y, m.z], n * 3) } D.root.set([root.x, root.y, root.z], n * 3); D.normalDir.set([normal.x, normal.y, normal.z], n * 3); D.lean.set([lean.x, lean.y, lean.z], n * 3); D.shape.set([length, width, random()], n * 3); n++ })
   // Shuffled, so that any first part of the list is an even, thinner coat: that is what casts shadows and what a phone may drop.
-  for (let i = n - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); for (const k in D) { const d = D[k]; for (let c = 0; c < 3; c++) { const t = d[i * 3 + c]; d[i * 3 + c] = d[j * 3 + c]; d[j * 3 + c] = t } } }
+  if (!mixed) for (let i = n - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); for (const k in D) { const d = D[k]; for (let c = 0; c < 3; c++) { const t = d[i * 3 + c]; d[i * 3 + c] = d[j * 3 + c]; d[j * 3 + c] = t } } }
   for (const k in D) g.setAttribute(k, new T.InstancedBufferAttribute(D[k].subarray(0, n * 3), 3)); for (const k of ['tintA', 'tintB']) g.setAttribute(k, new T.InstancedBufferAttribute(new Float32Array(n * 3), 3)); g.instanceCount = n
   // Neighbours form little locks with shared colour and sheen. Sample once in the unbent coat,
   // at finer spacing across the paw than along it, so the markings follow every reach.

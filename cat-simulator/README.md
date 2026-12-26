@@ -32,7 +32,8 @@ The damage in dollars is the score. A perfect alibi doubles it. There are eight 
 
 The animals, fur, furniture and sounds are built in code. Open the game with `?muted=1` to start silently, including after a reload.
 
-- **The cat** is a few dozen smooth shapes melted into each other (`sdf.js`, `cat.js`), turned into a mesh, with over 300,000 strands of fur on desktop (`fur.js`). A coat is a function of where you are on the cat (`coats.js`).
+- **The cat** is a few dozen smooth shapes melted into each other (`sdf.js`, `cat.js`), turned into a mesh, with over 370,000 strands of fur on desktop (`fur.js`), 96,000 of them on the body it sleeps in. A coat is a function of where you are on the cat (`coats.js`).
+  Asleep in its basket it has a body of its own, curled round its head (`curl.js`).
 - **The eyes** have a slit pupil behind a cornea that bends light, and the tree in them is the tree in the room. The skin, the fur and the
   eyeball share one rule for where the lids are (`lids.js`), so a slow blink closes all three.
 - **Your own paws** stay planted while the shoulders move over them. Short steps, pivots and stops share a distance clock with the
@@ -46,7 +47,7 @@ The animals, fur, furniture and sounds are built in code. Open the game with `?m
 - **The sound**, from the purr to breaking glass, is oscillators and filtered noise (`audio.js`). The tune is the opening of the Dance of
   the Sugar Plum Fairy (P. I. Tchaikovsky, 1892).
 
-`cat.js`, `coats.js`, `lids.js`, `fur.js`, `legs.js`, `gait.js`, `pieces.js` and `sdf.js` are the cat and know nothing of the room.
+`cat.js`, `curl.js`, `coats.js`, `lids.js`, `fur.js`, `legs.js`, `gait.js`, `pieces.js` and `sdf.js` are the cat and know nothing of the room.
 
 ## Make it yours
 

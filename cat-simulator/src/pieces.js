@@ -21,6 +21,6 @@ export function pieces(cat) {
   const piece = (of, a, b, r, how) => { const m = new Matrix4(); return {at: how ? () => how(of, m) : () => of.matrixWorld, seen: () => shown(of), a: new Vector3(...a), b: new Vector3(...b), r} }
   return [
     ...[...cat.paws, ...cat.hind].flatMap(p => [piece(p, [0, -.1, 1.2], [0, 0, -1.4], 2.4, hand), piece(p, [0, .2, -4.6], [0, .2, -7], 2.6, firm), piece(p, [0, .2, -7.6], [0, .3, -17], 2.8, upper)]),
-    piece(cat.head, [0, -.5, .5], [0, 2.8, -.6], 5.6), piece(cat.head, [-6, -1.5, 3], [6, -1.5, 3], 2), piece(cat.body, [0, 4, -1], [0, 20, 0], 15)
+    piece(cat.head, [0, -.5, .5], [0, 2.8, -.6], 5.6), piece(cat.head, [-6, -1.5, 3], [6, -1.5, 3], 2), piece(cat.body, [0, 4, -1], [0, 20, 0], 15), ...(cat.curl ? [piece(cat.curl, [-9, 14, 4], [9, 14, 4], 17)] : [])
   ]
 }

@@ -44,23 +44,23 @@ export function createRide({cat, root, tree}) {
       const t = PERCHES.table, m = .05, on = R.head.x > t.x0 - m && R.head.x < t.x1 + m && R.head.z > t.z0 - m && R.head.z < t.z1 + m, up = Math.max(0, (on ? t.y : 0) + .068 - R.head.y); R.under = on ? t.y : 0; R.up = damp(R.up, up, up > R.up ? 60 : 8, 1 / 60); root.position.y += R.up; R.head.y += R.up; root.updateMatrixWorld(true) }
     R.eye.set(s.x, s.y, s.z); M.lookAt(R.eye, R.head, UP); q.setFromRotationMatrix(M); cat.head.position.copy(neck); cat.head.quaternion.copy(root.quaternion).invert().multiply(q); cat.head.rotateX(R.nod + shiver * .5); cat.head.rotateZ(.16 + shiver)
   }
-  // Arms and legs round the trunk, all claws in it. The trunk runs beside the middle of the body, at TRUNK in the cat's own
-  // centimetres, so one arm crosses the chest. `side` is how far round the trunk the paw lies, from where it faces the floor.
-  // Down on the table it lets go, `k` of the way: the arms flop out in front of it, and the hind feet come up and stand on the
-  // trunk, toes towards the head. Each of the two says where its paw comes to lie, in `c2`, where the back of it looks, and how far it bends.
+  // The arms go round the trunk, which runs beside the middle of the body, at TRUNK in the cat's own centimetres, so one arm crosses
+  // the chest. `side` is how far round the trunk a paw lies, from where it faces the floor: ours on the near side, bent over the wood
+  // with its toes closed, the other behind it. Paws that hang past the wood with spread toes and all claws out are hands.
+  // Down on the table the cat lets go, `k` of the way, and the arms flop out in front of it. The hind feet stand on the trunk from the
+  // start, toes towards the head. Each says where its paw comes to lie, in `c2`, where the back of it looks, and how far it bends.
   const flop = s => { ahead.set(0, 1, 0).applyQuaternion(root.quaternion); ahead.y = 0; ahead.normalize(); aside.set(s, 0, 0).applyQuaternion(root.quaternion); aside.y = 0; aside.addScaledVector(ahead, -aside.dot(ahead)).normalize(); c2.copy(R.head).addScaledVector(ahead, s > 0 ? .07 : .02).addScaledVector(aside, .075); c2.y = R.under + .0125; lie.copy(UP); return .3 }
   const stand = s => { ontop(root.localToWorld(c2.set(TRUNK.x + s * Math.sin(1.05) * 2.7, s > 0 ? 3 : 6, TRUNK.z - Math.cos(1.05) * 2.7))); lie.set(0, 1, 0).applyQuaternion(root.quaternion); return 1.35 }
-  const grip = (p, s, from, y, side, out, close, size, sag, k, rest, sags) => {
-    b.set(TRUNK.x - Math.sin(side) * out, y, TRUNK.z + Math.cos(side) * out); way.copy(b).sub(from).normalize(); toes.set(-s * Math.cos(side), 0, -s * Math.sin(side)); const d = toes.dot(way); let bend
-    // On our side of the trunk a paw lies flat on it and shows us its back. On the far side it hooks round it.
-    if (s > 0) { up.set(-Math.sin(side), 0, Math.cos(side)); up.addScaledVector(way, -up.dot(way)).normalize(); bend = Math.atan2(toes.dot(up), d) - close * .5 } else { up.copy(way).multiplyScalar(d).sub(toes).normalize(); bend = -Math.acos(d) - close }
-    up.applyQuaternion(root.quaternion); root.localToWorld(b); if (k > 0) { bend = lerp(bend, rest(s), k); b.lerp(c2, k); b.y += .05 * Math.sin(k * Math.PI); up.lerp(lie, k).normalize() }
-    flex(p, bend, .1, lerp(sag, sags, k), k); leg(p, root.localToWorld(a.copy(from)), b, {up, claws: 1 - k, size})
+  const hug = (p, s, from, k) => {
+    const near = s > 0, side = near ? -1.15 : 2.1; b.set(TRUNK.x - Math.sin(side) * 2.3, near ? 21.5 : 20, TRUNK.z + Math.cos(side) * 2.3); way.copy(b).sub(from).normalize(); toes.set(-s * Math.cos(side), 0, -s * Math.sin(side)); const d = toes.dot(way); let bend
+    if (near) { up.set(-Math.sin(side), 0, Math.cos(side)); up.addScaledVector(way, -up.dot(way)).normalize(); bend = Math.atan2(toes.dot(up), d) - .75 } else { up.copy(way).multiplyScalar(d).sub(toes).normalize(); bend = -Math.acos(d) - .6 }
+    up.applyQuaternion(root.quaternion); root.localToWorld(b); if (k > 0) { bend = lerp(bend, flop(s), k); b.lerp(c2, k); b.y += .05 * Math.sin(k * Math.PI); up.lerp(lie, k).normalize() }
+    flex(p, bend, -.1, lerp(.3, 1.1, k), k); leg(p, root.localToWorld(a.copy(from)), b, {up, claws: .25 * (1 - k)})
   }
   R.hands = () => {
     wrist.tuck.value = cat.lids.neck.value = 1; const k = R.head.y - R.under < .16 ? ss(.02, .20, R.down) : 0
-    cat.paws.forEach((p, i) => { const s = i ? 1 : -1; p.userData.wrist.flare.value = 1 + .1 * k; grip(p, s, c.set(s * (5.2 - 1.7 * k), 16.8 + 5.4 * k, 2.6 + .4 * k), 21 - i * 3, s > 0 ? -1.15 : .5, 2.3, .6, .0096, .3, k, flop, 1.1) })
-    cat.hind.forEach((p, i) => { const s = i ? 1 : -1; grip(p, s, c.set(s * 5.2, 5.5 - 2 * k, -1), i ? -2.5 : 6.3, s > 0 ? -1.25 : .05, 2.5, i ? .35 : .6, .0108, i ? -1.6 : .3, k, stand, .8) })
+    cat.paws.forEach((p, i) => { const s = i ? 1 : -1; p.userData.wrist.flare.value = 1 + .1 * k; hug(p, s, c.set(s * (3.9 - .4 * k), 16.8 + 5.4 * k, 2.4 + .6 * k), k) })
+    cat.hind.forEach((p, i) => { const s = i ? 1 : -1; flex(p, stand(s), -.1, .8, 1); leg(p, root.localToWorld(a.set(s * 5.2, 5.5 - 2 * k, -1)), c2, {up: lie, size: .0108}) })
   }
   // The whole tree at first, the cat at the end.
   R.aim = (to, tall) => { const near = ss(.55, REST, tree.state.angle), h = R.down > 0 ? ss(0, 1.1, R.down) : 0; tree.toWorld(a.set(0, lerp(1.12, 1.55, near), 0), to); to.lerp(b.copy(R.head).lerp(root.position, .22 * h), .25 + .45 * near + .28 * h); return lerp(tall ? 54 : 44, (tall ? 25 : 18) * R.back, near * .45 + h * .55) }

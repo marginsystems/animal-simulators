@@ -5,14 +5,24 @@ export const EYE = {x: 1.92, y: .40, z: 1.26, r: 1.36, out: .13, up: .02}
 export const K = EYE.r / 1.18 // the lids were drawn round a ball of 1.18
 export const SINK = .85 // how far a shut eyeball sinks back behind its lid
 const REACH = 1.62 // no part of an eye's opening lies farther out than 1.5; from 1.7 on it is the side of the nose
-export const NOSE = {y: -.24, z: .35} // how far the tip lies from where it was first drawn
+// In a cat the nose lies well below the eyes, at the end of a long straight bridge. The face was drawn shorter: `drawn` tells for a
+// place on it how high it was then. Nose, lips and whisker pads come down as one piece, the chin follows half the way, the eyes stay.
+export const DROP = .56
+const soft = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+export const drawn = (x, y, z) => {
+  const X = Math.abs(x); if (y > 1.1 || y < -3.6 || X > 3.1 || z < .6) return y
+  return y + DROP * soft(1.1, -.80, y) * (1 - .72 * soft(-2.25, -3.05, y)) * soft(3.6, 3.1, -y) * soft(3.1, 1.55, X) * soft(.6, 2.2, z) * soft(1.55, 2.25, Math.hypot(X - EYE.x, y - EYE.y, z - EYE.z))
+}
+// And back: where a place that was drawn at the height `y` lies now.
+export const dropped = (x, y, z) => { let v = y; for (let i = 0; i < 12; i++) v += (y - drawn(x, v, z)) * .7; return v }
+export const NOSE = {y: -.24 - DROP, z: .35} // how far the tip lies from where it was first drawn
 export const lids = {open: {value: 1}, squint: {value: 0}, wink: {value: 0}, neck: {value: 0}, lidBase: {value: new Color(1, 1, 1)}, lidPale: {value: new Color(1, 1, 1)}, lidDark: {value: new Color(1, 1, 1)}} // wink closes only the eye on its left, neck draws in the start of the neck
 const n = v => Number(v).toFixed(4)
 // How far a place is outside the opening, in radians. Below zero the eye shows.
 export const lidGLSL = `
 uniform float open,squint,wink,neck;uniform vec3 lidBase,lidPale,lidDark;
 // Under the chin hangs the start of a neck. A head that looks back over its shoulder must not show it: it would be a ball under the chin.
-vec3 necked(vec3 p){float d=min(0.,p.y+2.3);return vec3(p.x,p.y-d*.72*neck,p.z);}
+vec3 necked(vec3 p){float d=min(0.,p.y+2.3+.65*smoothstep(1.,2.4,p.z));return vec3(p.x,p.y-d*.72*neck,p.z);}
 // A closed lid is a shade darker than the face, darkest in the fold above it.
 float lidOn(vec3 p){vec3 e=p-vec3(sign(p.x)*${n(EYE.x)},${n(EYE.y)},${n(EYE.z)});float shut=1.-open*(p.x>0.?1.-wink:1.);return smoothstep(${n(2 * K)},${n(1.15 * K)},length(e))*smoothstep(-.2,.7,e.z)*smoothstep(-1.,-.2,e.y)*shut;}
 vec3 lidShade(vec3 p){vec3 e=p-vec3(sign(p.x)*${n(EYE.x)},${n(EYE.y)},${n(EYE.z)});float on=lidOn(p);
