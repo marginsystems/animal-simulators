@@ -6,11 +6,21 @@ import {tableStep} from './tabletop.js'
 const G = 9.81, r = new Vector3(), n = new Vector3(), v = new Vector3(), a = new Vector3(), b = new Vector3(), t = new Vector3(), iq = new Quaternion()
 export function touchPoints(shape, prop) {
   const out = []
+  if (prop === 'biscuit') {
+    for (const y of [-shape.h / 2, shape.h / 2]) {
+      out.push(new Vector3(0, y, 0))
+      for (let i = 0; i < 6; i++) {
+        const x = shape.r * Math.cos(i * Math.PI / 6), z = shape.r * Math.sin(i * Math.PI / 6)
+        out.push(new Vector3(x, y, z), new Vector3(-x, y, -z))
+      }
+    }
+    return out
+  }
   if (prop === 'cookies' || prop === 'milk') {
     // The plate stands on its foot, not its rim. Sample opposite pairs
     // first so a flat load doesn't prefer one side of the resting ring.
     const rings = prop === 'cookies'
-      ? [[.050, 0], [.0885, .0175], [.053, .045]]
+      ? [[.050, 0], [.0885, .0175]]
       : [[.031, 0], [.033, .006], [.0365, shape.h]]
     for (const [radius, y] of rings) for (let i = 0; i < 12; i++) {
       const theta = Math.PI * i / 12
@@ -28,13 +38,14 @@ export class Body {
     this.shape = shape; this.im = 1 / mass; this.bounce = bounce; this.grip = grip; this.p = new Vector3(); this.q = new Quaternion(); this.v = new Vector3(); this.w = new Vector3(); this.points = touchPoints(shape, prop); this.R = shape.kind === 'ball' ? shape.r : 0
     const [x, y, z] = shape.kind === 'ball' ? [shape.r * .8, shape.r * .8, shape.r * .8] : shape.kind === 'can' ? [shape.r, shape.h / 2, shape.r] : [shape.w / 2, shape.h / 2, shape.d / 2], k = 1 / 3.2
     this.ii = new Vector3(1 / (mass * k * (y * y + z * z)), 1 / (mass * k * (x * x + z * z)), 1 / (mass * k * (x * x + y * y))); this.awake = false; this.air = 0; this.from = 0; this.rest = 0; this.fallT = 0; this.still = 0; this.touching = 0
-    this.table = ['cookies', 'milk', 'remote', 'globe', 'laptop'].includes(prop)
+    this.table = ['cookies', 'biscuit', 'milk', 'remote', 'globe', 'laptop'].includes(prop)
+    this.dish = prop === 'cookies'
     if (this.table) this.bound = prop === 'laptop' ? .32 : Math.max(...this.points.map(p => p.length())) + .012
     if (this.table && shape.kind === 'can') {
       const radius = (shape.r + (shape.top ?? shape.r)) / 2
       const transverse = (3 * radius ** 2 + shape.h ** 2) / 12
       this.ii.set(this.im / transverse, 2 * this.im / radius ** 2, this.im / transverse)
-      this.grip = prop === 'cookies' ? .20 : .34
+      this.grip = prop === 'cookies' ? .20 : prop === 'biscuit' ? .16 : .34
     }
   }
   setMass(mass) {

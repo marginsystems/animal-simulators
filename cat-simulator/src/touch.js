@@ -1,12 +1,53 @@
 // The same solids and centre of rotation as Body. Distances are in metres.
 // A round toe envelope keeps the target continuous as it crosses a box edge.
-import {Vector3} from 'three'
+import {Quaternion, Vector3} from 'three'
 import {clamp, ss} from './util.js'
 import {separate} from './clearance.js'
 
 // The longest toes end 2.17 model units ahead of the palm. At the
 // reaching scale that is 25.2 mm, plus a little compressible fur.
 export const TOE_REACH = .0265
+
+// Intersect the sight line with both the radial and axial intervals.
+// This selects the exposed part of a lower cookie, even after a flip.
+const origin = new Vector3(), ray = new Vector3(), inv = new Quaternion()
+export function cookieRay(body, eye, direction) {
+  inv.copy(body.q).conjugate()
+  origin.subVectors(eye, body.p).applyQuaternion(inv)
+  ray.copy(direction).applyQuaternion(inv)
+  const half = body.shape.h / 2
+  let enter = 0, leave = Infinity
+  if (Math.abs(ray.y) < 1e-8) {
+    if (Math.abs(origin.y) > half) return Infinity
+  } else {
+    const a = (-half - origin.y) / ray.y, b = (half - origin.y) / ray.y
+    enter = Math.max(0, Math.min(a, b))
+    leave = Math.max(a, b)
+  }
+  const a = ray.x ** 2 + ray.z ** 2, b = ray.x * origin.x + ray.z * origin.z
+  const c = origin.x ** 2 + origin.z ** 2 - body.shape.r ** 2
+  if (a < 1e-12) return c <= 0 && enter <= leave ? enter : Infinity
+  const root = b * b - a * c
+  if (root < 0) return Infinity
+  enter = Math.max(enter, (-b - Math.sqrt(root)) / a)
+  return enter <= Math.min(leave, (-b + Math.sqrt(root)) / a) ? enter : Infinity
+}
+
+// Reject a cookie behind a glass or the far side of a tipped plate.
+// The distance to the surface is a safe step along the pick ray.
+export function cookieVisible(eye, direction, distance, obstacles) {
+  for (const it of obstacles) {
+    if (it.broken || it.cookie || !it.body.table) continue
+    if (it.body.p.distanceTo(eye) > distance + it.body.bound) continue
+    for (let t = 0; t < distance; ) {
+      origin.copy(eye).addScaledVector(direction, t)
+      const step = -separate(origin, 0, it, ray)
+      if (step < .0001) return false
+      t += step
+    }
+  }
+  return true
+}
 
 // Nearest point in a solid of revolution. Project onto the inclined side in
 // a radial cross section, including the two end discs and their rims.
@@ -23,7 +64,7 @@ function can(p, shape, out) {
 // paw with the reticle, but neither the head lean nor the object's own
 // translation should make a low push creep up the side of a moving glass.
 export function pawAim(it, eye, yaw, pitch, sight) {
-  if (!it || !Number.isFinite(pitch) || !['milk', 'cookies', 'globe'].includes(it.id)) return null
+  if (!it || !Number.isFinite(pitch) || !(it.cookie || ['milk', 'cookies', 'globe'].includes(it.id))) return null
   const {p, shape} = it.body
   const d = sight || new Vector3().subVectors(p, eye)
   const range = Math.hypot(d.x, d.z)
@@ -32,16 +73,45 @@ export function pawAim(it, eye, yaw, pitch, sight) {
   const across = range * Math.tan(clamp(angle, -1, 1))
   const radius = shape.top ?? shape.r
   const half = shape.h / 2
-  const lift = it.id === 'cookies' ? .018 - half :
+  const lift = it.cookie ? half : it.id === 'cookies' ? .018 - half :
     clamp(Math.hypot(range, across) * Math.tan(pitch) - d.y, .021 - half, half - .012)
   return {sight: d, lift, offset: clamp(across / radius, -.73, .73)}
 }
 
-export function contact(it, eye, yaw, side, target = null) {
+function onCookie(it, dir, target, obstacles) {
+  const {p, q, shape} = it.body
+  const normal = new Vector3(0, 1, 0).applyQuaternion(q)
+  if (normal.y < 0) normal.negate()
+  if (normal.y < .6) return null
+  const offset = new Vector3(-dir.z, 0, dir.x).multiplyScalar((target?.offset || 0) * shape.r * .84)
+  offset.addScaledVector(dir, -.004)
+  // Lower the pad onto exposed crumb. Move the contact patch away
+  // from an overhanging neighbour, staying inside the target's cap.
+  const point = p.clone().addScaledVector(normal, shape.h / 2)
+  const center = point.clone().addScaledVector(normal, TOE_REACH)
+  const away = new Vector3()
+  for (const other of obstacles || []) {
+    if (!other.cookie || other === it || other.broken) continue
+    away.subVectors(center, other.body.p).add(offset)
+    const height = away.dot(normal) - shape.h / 2
+    if (height >= TOE_REACH || height < 0) continue
+    away.addScaledVector(normal, -away.dot(normal))
+    const shift = shape.r + Math.sqrt(TOE_REACH ** 2 - height ** 2) - away.length()
+    if (shift > 0) offset.addScaledVector(away.normalize(), shift + .001)
+  }
+  offset.addScaledVector(normal, -normal.dot(offset)).clampLength(0, shape.r * .81)
+  return {point: point.add(offset), center: center.add(offset), normal, dir}
+}
+
+export function contact(it, eye, yaw, side, target = null, obstacles) {
   const {p, q, shape} = it.body
   const dir = new Vector3(p.x - eye.x, 0, p.z - eye.z), distance = dir.length()
   if (distance < 1e-7) dir.set(-Math.sin(yaw), 0, -Math.cos(yaw))
   else dir.divideScalar(distance)
+  if (it.cookie) {
+    const hit = onCookie(it, dir, target, obstacles)
+    if (hit) return hit
+  }
 
   // A little to the left or right of centre, using the actual line of push.
   const slant = target ? target.offset / Math.sqrt(1 - target.offset ** 2) :
@@ -78,15 +148,16 @@ export function contact(it, eye, yaw, side, target = null) {
       aim.y = clamp(lift, -.012, .012)
     }
   }
-  if (eye.y > p.y + half) near.lerp(eye.clone().sub(p).normalize(), ss(1.25 * extent, .35 * extent, distance))
+  if (eye.y > p.y + half && !(target && it.id === 'cookies')) {
+    near.lerp(eye.clone().sub(p).normalize(), ss(1.25 * extent, .35 * extent, distance))
+  }
   near.normalize()
 
   // Approach the inflated shape from the outside. The last exterior
   // sample gives a surface normal even when the toes meet a corner.
   const center = new Vector3(), point = new Vector3()
   let lo = 0, hi = extent + Math.abs(lift) + TOE_REACH
-  // A dish has a flared lip below a raised stack. Use the same compound
-  // surface as the walking paw instead of pressing on the hidden can.
+  // Use the flared lip and shallow well, as for the walking paw.
   if (it.id === 'cookies') {
     const normal = new Vector3()
     aim.add(p)

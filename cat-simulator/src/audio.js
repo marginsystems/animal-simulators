@@ -9,6 +9,12 @@ function hiss(c, out, {f0, f1 = f0, d, v, q = 1, type = 'bandpass', a = .002, t}
 // Struck glass and metal: a few partials that do not fit together.
 const ping = (c, o, t, f, v, d) => [1, 2.32, 4.25, 6.63].forEach((k, i) => tone(c, o, {f: f * k * (1 + (R() - .5) * .01), d: d / (1 + i * .8), v: v / (1 + i * 1.3), t}))
 const cues = {
+  biscuit: (c, o, t, volume = 1, surface = 'crumb') => {
+    const soft = surface === 'floor', v = volume * (soft ? .36 : 1)
+    hiss(c, o, {f0: soft ? 560 : 2500 + R() * 800, f1: 950, d: .036, v: .16 * v, q: .9, t})
+    tone(c, o, {f: surface === 'wood' ? 390 : 670, f1: 260, d: .028, v: .08 * v, t})
+    if (surface === 'china') ping(c, o, t, 1360, .035 * v, .075)
+  },
   tick: (c, o, t) => hiss(c, o, {f0: 3400, d: .018, v: .12, q: 6, t}),
   pad: (c, o, t, v = 1) => { tone(c, o, {f: 120, f1: 60, d: .05, v: .10 * v, t}); hiss(c, o, {f0: 700, d: .03, v: .03 * v, t}) },
   hop: (c, o, t) => { hiss(c, o, {f0: 420, f1: 1500, d: .16, v: .12, a: .03, t}); tone(c, o, {f: 560, f1: 830, d: .09, v: .05, type: 'triangle', t}) },

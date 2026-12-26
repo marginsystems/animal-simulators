@@ -2,6 +2,7 @@
 // the rim wider than the foot of the plate and the open laptop lid.
 import {Quaternion} from 'three'
 import {V, clamp, ss} from './util.js'
+import {dishDistance} from './plate.js'
 
 const inverse = new Quaternion(), local = V(), extra = V(), part = V()
 const lid = new Quaternion().setFromAxisAngle(V(1, 0, 0), -.32)
@@ -53,10 +54,7 @@ export function separate(point, radius, it, normal) {
     if (local.lengthSq() < 1e-14) normal.set(0, 1, 0)
     else normal.copy(local).normalize()
   } else if (it.id === 'cookies') {
-    const base = -s.h / 2
-    d = cylinder(local, .0885, base, base + .020, normal)
-    const stack = cylinder(local, .064, base + .007, base + .056, extra)
-    if (stack < d) { d = stack; normal.copy(extra) }
+    d = dishDistance(local, s.h / 2, normal)
   } else {
     const r = it.id === 'globe' ? .041 : it.id === 'vase' ? .073 : Math.max(s.r, s.top ?? 0)
     d = cylinder(local, r, -s.h / 2, s.h / 2, normal)
@@ -111,7 +109,7 @@ export function supportPaw(point, floor, items, stance, shelf, yaw = 0) {
         }
         point.x = p.x + x
         point.z = p.z + z
-        lift = Math.max(lift, .056 * ss(1, .74, across))
+        lift = Math.max(lift, .020 * ss(1, .74, across))
         continue
       }
     }
@@ -125,7 +123,7 @@ export function supportPaw(point, floor, items, stance, shelf, yaw = 0) {
     point.x += direction.x * shift
     point.z += direction.z * shift
     if (onto) {
-      const top = plate ? .020 + .036 * ss(.005, -.015, d + shift) : s.h + (it.id === 'remote' ? .003 : 0)
+      const top = plate ? .020 : s.h + (it.id === 'remote' ? .003 : 0)
       lift = Math.max(lift, (top + p.y - half - floor) * onto)
     }
   }

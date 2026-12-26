@@ -123,7 +123,7 @@ function surface(g) {
   if (ray.length() - it.reach * .6 > (g.mode === 'tree' ? .83 : .71) ||
       ray.normalize().dot(g.facing(V())) < .55) return null
   const target = pawAim(it, g.eye, g.yaw, g.pitch, w.sight)
-  const hit = contact(it, g.eye, g.yaw, w.side, target)
+  const hit = contact(it, g.eye, g.yaw, w.side, target, g.obstacles)
   // A thin prop can settle a fraction of a millimetre into the table
   // after first contact. Keep the pad supported without losing the push.
   const floor = support(g, hit.center)

@@ -53,9 +53,12 @@ function flick(g) {
 }
 
 test('the left paw clears the cookies before pressing and flicking the glass', () => {
-  const milk = glass(.225, -.17), cookies = plate(), g = table(milk, cookies)
+  const cookie = prop('cookie0', {kind: 'can', r: .027, h: .010}, .372, .082)
+  cookie.body.p.y = .4328
+  const milk = glass(.225, -.17), cookies = plate(), g = table(milk, cookies, cookie)
   assert.equal(g.paw.side, -1)
-  assert.ok(separate(V(.341, .475, .076), radius, cookies, n) > .01, 'resting pose would clip the stack')
+  assert.ok(separate(V(.341, .475, .076), radius, cookies, n) < 0, 'no ghost stack above the dish')
+  assert.ok(separate(V(.37, .45, .076), radius, cookie, n) > .01, 'a lower stroke would clip the cookie')
   clear(g)
   hold(g)
   assert.ok(g.paw.touching)

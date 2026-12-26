@@ -10,6 +10,7 @@ import {createTracks} from './tracks.js'
 import {supportPaw} from './clearance.js'
 import {climbRadius} from './climb.js'
 import {beginReach, newPaw, reach, release, swat} from './stroke.js'
+import {cookieRay, cookieVisible} from './touch.js'
 import {drivePaw} from './tabletop.js'
 import {STEP, createGait, press} from './gait.js'
 
@@ -126,8 +127,25 @@ export function createGame({tree, props, on}) {
   // --- the paw ---
   function choose() {
     facing(dir); let best = null, score = 1e9
-    for (const it of props.all) { if (it.broken || it.gift && it.counted) continue; const p = it.body.p; b.copy(p).sub(g.eye); const d = b.length() - it.reach * .6; if (d > (g.mode === 'tree' ? .78 : .66)) continue; const o = b.normalize().angleTo(dir); if (o > .62) continue; const q = o + d * .55 - (it.special || it.star ? .12 : 0) + (it.loose && it.bauble ? .4 : 0) + (it.counted ? .35 : 0); if (q < score) { score = q; best = it } }
-    return best
+    let biscuit = null, nearest = Infinity
+    for (const it of props.all) {
+      if (it.broken || it.gift && it.counted) continue
+      b.subVectors(it.body.p, g.eye)
+      const d = b.length() - it.reach * .6
+      if (d > (g.mode === 'tree' ? .78 : .66)) continue
+      // Small targets share the dish's aim cone. Only pick a cookie
+      // under the reticle, leaving the exposed rim easy to push.
+      if (it.cookie) {
+        const t = cookieRay(it.body, g.eye, dir)
+        if (t < nearest) { biscuit = it; nearest = t }
+        continue
+      }
+      const o = b.normalize().angleTo(dir)
+      if (o > .62) continue
+      const q = o + d * .55 - (it.special || it.star ? .12 : 0) + (it.loose && it.bauble ? .4 : 0) + (it.counted ? .35 : 0)
+      if (q < score) { score = q; best = it }
+    }
+    return biscuit && cookieVisible(g.eye, dir, nearest, g.obstacles) ? biscuit : best
   }
   function hold(down) {
     const w = g.paw
@@ -154,7 +172,7 @@ export function createGame({tree, props, on}) {
     if (!it) return
     if (it.body.table) {
       const impulse = drivePaw(it.body, hit, w)
-      if (impulse) on.sound(it.ring ? 'bell' : 'tink', clamp(impulse * 3, .18, .8))
+      if (impulse) on.sound(it.cookie ? 'pad' : it.ring ? 'bell' : 'tink', clamp(impulse * 3, .18, .8))
       return
     }
     const p = it.body.p, pow = 1.5 + Math.min(1, w.t) * .7
@@ -199,12 +217,12 @@ export function createGame({tree, props, on}) {
           const body = it.body
           if (body.air < .05) {
             const up = a.set(0, 1, 0).applyQuaternion(body.q).y
-            if (up < .988 && up > .5) g.teeter = true
+            if (!it.cookie && up < .988 && up > .5) g.teeter = true
             const push = drivePaw(body, hit, w, dt)
             w.tick -= dt
             if (push && w.tick < 0 && body.v.lengthSq() > .0003) {
               w.tick = .1 + random() * .08
-              on.sound('scrape', .3 + .5 * w.pressure)
+              on.sound('scrape', it.cookie ? .12 : .3 + .5 * w.pressure)
             }
           }
         }
@@ -232,6 +250,7 @@ export function createGame({tree, props, on}) {
   function count(it, extra = {}) { if (it.counted) return; it.counted = true; g.score += it.price; g.bill.push({name: it.name, price: it.price, why: it.why, ...extra}); on.paid(it, it.price, extra) }
   function noise(n) { if (n > 4) g.alert = 1.9; if (g.phase === 'night') g.noise = Math.min(100, g.noise + n) }
   g.landed = (it, speed, floor) => {
+    if (it.cookie) return
     const b2 = it.body, drop = b2.rest - b2.p.y, air = b2.fallT; if (g.screen !== 'play') { if (speed > 1.6 && it.breaks) props.smash(it, speed, random); return }
     if (drop < .12 && (speed < 1.4 || b2.table && b2.p.y >= PERCHES.table.y)) { if (speed > .35) on.sound(it.light ? 'pad' : 'tink', .5); return }
     const real = {height: drop, air, speed}, loud = clamp(speed / 4, .3, 1.4) * (it.bang || 1)
@@ -338,7 +357,7 @@ export function createGame({tree, props, on}) {
     }
     // How fast the tree moves away from the cat: that is the moment to hit it.
     g.swing = tree.state.rate.x * -Math.sin(g.yaw) + tree.state.rate.z * -Math.cos(g.yaw); tree.step(dt, g.treeHooks); if (g.fizz !== undefined) { g.fizz -= dt; if (g.fizz > 0) tree.power.value = Math.max(1, tree.power.value - dt * 5); if (g.fizz < 0) { if (!g.fizzed) { g.fizzed = true; on.sound('fizz') } tree.power.value = Math.max(g.cut > 0 || !(g.watchTree > 0) ? 0 : Math.min(tree.power.value, .55), tree.power.value - dt * (.35 + random() * 1.4) * (g.cut > 0 ? 1.1 : 1)) } }
-    props.step(dt, random, {land: g.landed}); g.shake = Math.max(0, g.shake - raw * 2.4); g.alert = Math.max(0, (g.alert || 0) - raw)
+    props.step(dt, random, {land: g.landed, sound: on.sound}); g.shake = Math.max(0, g.shake - raw * 2.4); g.alert = Math.max(0, (g.alert || 0) - raw)
     if (g.screen === 'play') g.tracks.step(g, props.pools, dt)
   }
   g.press = (name, down = true) => { if (name === 'jump') { if (down) jump() } else if (name === 'paw') hold(down); else if (name in {left: 1, right: 1, up: 1, down: 1}) { const v = down ? 1 : 0; if (name === 'left') g.kl = v; if (name === 'right') g.kr = v; if (name === 'up') g.ku = v; if (name === 'down') g.kd = v; g.way((g.kr || 0) - (g.kl || 0), (g.ku || 0) - (g.kd || 0)) } }

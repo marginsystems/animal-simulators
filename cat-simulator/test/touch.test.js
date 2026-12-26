@@ -24,13 +24,13 @@ test('the contact patch allows one millimetre of pressure before the toes reach 
   assert.ok(TOE_REACH - tip >= .001 && TOE_REACH - tip < .002)
 })
 
-test('a push meets the lip of the plate or the cookies on top', () => {
+test('a push meets the lip or exposed well of the plate', () => {
   const it = {...prop({kind: 'can', r: .075, top: .088, h: .045}), id: 'cookies'}
   const {p} = it.body
   const edge = touch(it, p.clone().add(V(.24, .22, 0))).point.sub(p)
   assert.ok(Math.abs(Math.hypot(edge.x, edge.z) - .0885) < .00001)
   const above = touch(it, p.clone().add(V(0, .22, 0))).point
-  assert.ok(Math.abs(above.y - .476) < .00001)
+  assert.ok(Math.abs(above.y - .4275) < .00001)
 })
 
 test('either paw can press the sloping wall of the milk glass', () => {

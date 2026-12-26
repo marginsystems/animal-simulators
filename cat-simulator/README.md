@@ -26,11 +26,15 @@ innocent. Every round ends with a mug shot, and with luck the dog is blamed.
 
 The damage in dollars is the score. A perfect alibi doubles it. There are eight coats, so pick yours.
 
+Aim at a cookie and tap to bat it. For a harder swat, hold until the toes press down, then let go. Aim at the red rim to move the whole plate. Try a glancing push to turn it, or a long shove to slide it out from under the cookies. Only the china goes on the bill.
+
 ![Eight cats with their paws on a table: orange tabby, grey tabby, black, tuxedo, calico, tortoiseshell, Siamese, and white with one blue and one amber eye](docs/coats.jpg)
 
 ## How the cat is made
 
 The animals, fur, furniture and sounds are built in code. Open the game with `?muted=1` to start silently, including after a reload.
+
+The five cookies have separate bodies. Their contact points follow the well and rim in `src/plate.js`. The chocolate and crumb meshes in `src/biscuits.js` share three original 1024 × 1024 material maps. Run `uv run blender/biscuits.py` to regenerate them.
 
 - **The cat** is a few dozen smooth shapes melted into each other (`sdf.js`, `cat.js`), turned into a mesh, with over 370,000 strands of fur on desktop (`fur.js`), 96,000 of them on the body it sleeps in. A coat is a function of where you are on the cat (`coats.js`).
   Asleep in its basket it has a body of its own, curled round its head (`curl.js`).

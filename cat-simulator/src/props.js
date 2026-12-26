@@ -1,10 +1,13 @@
 // Things that can be knocked over, what they cost, and what is left of them.
 import * as T from 'three'
 import {V, at, clamp, dice, join, lathe, mix, paint, rbox, ss, tube} from './util.js'
-import {bounceGLSL, field, glassShade, lit, plain} from './light.js'
+import {bounceGLSL, cookieReceiver, cookieShade, field, glassShade, lit, plain} from './light.js'
 import {noiseGLSL} from './util.js'
 import {Body} from './bodies.js'
-import {tableBumps} from './tabletop.js'
+import {bump, tableBumps} from './tabletop.js'
+import {china, stripe} from './plate.js'
+import {biscuitMesh} from './biscuits.js'
+import {cookieMotion, makeCookies} from './cookiePhysics.js'
 import {PERCHES, RUG} from './room.js'
 import {spillHeight} from './tracks.js'
 import {createMilk, glassMass, milkGeometry, milkMass} from './milk.js'
@@ -21,7 +24,8 @@ const can = (r, h, top) => ({kind: 'can', r, h, top}), box = (w, h, d) => ({kind
 const mid = (g, h) => g.translate(0, -h / 2, 0)
 const LIST = [
   {id: 'milk', name: 'Santa’s milk', price: 85, why: 'Rug cleaning', on: 'table', x: .225, z: -.17, shape: can(.033, .125, .037), mass: glassMass + milkMass, breaks: 'glass', tint: '#f4f7f6', spill: '#f6f1e6', quiet: .7, make: () => ({solid: milkGeometry(), glass: mid(lathe([[0, 0], [.031, 0], [.033, .006], [.0365, .125], [.0345, .125], [.0312, .008], [0, .007]], 48), .125)})},
-  {id: 'cookies', name: 'Santa’s cookies', price: 64, why: 'The good china', on: 'table', x: .40, z: .11, shape: can(.075, .045, .088), mass: .4, breaks: 'china', tint: '#e9e2d3', make: () => ({solid: join([P(mid(lathe([[0, 0], [.05, 0], [.055, .004], [.088, .016], [.087, .019], [.052, .008], [0, .007]], 56), .045), '#ece5d6', .2), P(mid(lathe([[.0868, .0165], [.0885, .0175], [.0868, .0195]], 56), .045), '#a3202a', .25), ...[[0, .012, 0], [.03, .013, .02], [-.032, .013, .014], [.004, .024, -.018], [.012, .033, .012]].flatMap(([x, y, z], i) => [P(at(new T.CylinderGeometry(.026, .028, .009, 22, 1), x, y - .0145, z, i * .12, i, .09 * (i % 3 - 1)), i % 2 ? '#a8682e' : '#b97a3a', .9), ...[0, 1, 2, 3].map(k => P(at(new T.SphereGeometry(.0034, 6, 5), x + Math.cos(k * 1.7 + i) * .015, y - .0095, z + Math.sin(k * 1.7 + i) * .015), '#2a130a', .5))])])})},
+  {id: 'cookies', name: 'Cookie plate', price: 64, why: 'The good china', on: 'table', x: .40, z: .11, shape: can(.075, .045, .088), mass: .4, breaks: 'china', tint: '#e9e2d3', make: () => ({solid: join([
+    P(mid(lathe(china, 64), .045), '#ece5d6', .2), P(mid(lathe(stripe, 64), .045), '#a3202a', .25)])})},
   {id: 'globe', name: 'Snow globe from Vienna', price: 140, on: 'table', x: 1.24, z: .10, shape: can(.036, .105, .034), mass: .45, breaks: 'glass', tint: '#dcebf2', spill: '#a9c4d6', make: () => ({solid: join([P(mid(lathe([[0, 0], [.04, 0], [.041, .006], [.036, .012], [.034, .024], [.028, .03], [0, .03]], 40), .105), '#5a1a14', .3), P(mid(lathe([[.0375, .009], [.0395, .0105], [.0375, .012]], 40), .105), '#c79a48', .25, 1), P(at(new T.SphereGeometry(.03, 24, 8, 0, 6.3, 2.1, 1.1), 0, .0135, 0), '#e9f0f6', .8), ...[0, 1, 2].map(i => P(at(new T.ConeGeometry(.0105 - i * .0024, .014, 9), -.006, .001 + i * .0085, .002), '#1d5230', .7)), P(at(new T.BoxGeometry(.011, .01, .01), .012, -.004, .004), '#c96a3c', .6), P(at(new T.ConeGeometry(.0095, .008, 4), .012, .005, .004, 0, .78, 0), '#f0f4f8', .7)]), glass: at(new T.SphereGeometry(.034, 40, 28), 0, .0165, 0)})},
   {id: 'remote', name: 'The remote', price: 29, why: 'Batteries under the sofa', on: 'table', x: .84, z: .14, turn: 1.2, shape: box(.048, .018, .17), mass: .15, make: () => ({solid: join([P(rbox(.048, .018, .17, .007), '#0d0d10', .4), ...Array.from({length: 15}, (_, i) => P(at(new T.CylinderGeometry(.0042, .0042, .003, 10), (i % 3 - 1) * .0125, .0095, .05 - (i / 3 | 0) * .02), i === 0 ? '#c22a20' : '#5a5a62', .5))])})},
   {id: 'laptop', name: 'Work laptop', price: 1899, why: 'Unsaved changes', on: 'table', x: 1.02, z: -.2, turn: -.5, shape: box(.31, .02, .215), mass: 1.3, bang: 1.3, make: () => ({solid: join([P(rbox(.31, .014, .215, .005), '#9a9da3', .32, .85), P(at(new T.BoxGeometry(.27, .002, .1), 0, .007, -.035), '#131417', .6), P(at(new T.BoxGeometry(.1, .0012, .062), 0, .0072, .062), '#84878d', .3, .6), P(at(rbox(.31, .205, .006, .003), 0, .108, -.14, -.32, 0, 0), '#9a9da3', .32, .85), P(at(new T.BoxGeometry(.295, .186, .001), 0, .109, -.1362, -.32, 0, 0), '#050608', .12)]), screen: at(new T.PlaneGeometry(.287, .178), 0, .109, -.1352, -.32, 0, 0)})},
@@ -42,7 +46,7 @@ export const SPECIAL = [
 export function createProps(scene, tree, {phone = false} = {}) {
   // Somebody's quarterly numbers, still open.
   const sheet = () => { const c = Object.assign(document.createElement('canvas'), {width: 512, height: 318}), x = c.getContext('2d'), q = dice(4); x.fillStyle = '#e9eef2'; x.fillRect(0, 0, 512, 318); x.fillStyle = '#2c6b4a'; x.fillRect(0, 0, 512, 34); x.fillStyle = '#fff'; x.font = '700 18px Barlow, sans-serif'; x.fillText('Q4 final FINAL v7 (not saved)', 14, 23); for (let r = 0; r < 14; r++) for (let k = 0; k < 7; k++) { x.strokeStyle = '#c3ccd2'; x.strokeRect(k * 74, 34 + r * 21, 74, 21); x.fillStyle = r ? k && q() < .12 ? '#b3261a' : '#3a4650' : '#111'; x.font = (r ? '500' : '700') + ' 13px Barlow, sans-serif'; if (q() < .9) x.fillText(k ? (q() * 90000 | 0).toLocaleString('en') : r ? 'Item ' + r : 'Name', k * 74 + 7, 49 + r * 21) } const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return new T.MeshBasicMaterial({map: t, color: '#9fb4c8'}) }
-  const solidM = plain(), list = [], r = dice(21), group = new T.Group(); scene.add(group)
+  const solidM = plain({}, cookieReceiver), list = [], r = dice(21), group = new T.Group(); scene.add(group)
   const glass = lit(glassy(), {key: 'glass'})
   const add = (d, y) => { const {solid, glass: g, screen} = d.make(), o = new T.Group(), s = new T.Mesh(solid, solidM); s.castShadow = true; s.receiveShadow = d.id !== 'milk'; o.add(s); if (screen) o.add(new T.Mesh(screen, sheet()))
     if (g) { const m = new T.Mesh(g, glass); m.renderOrder = 3; o.add(m) } group.add(o)
@@ -54,6 +58,13 @@ export function createProps(scene, tree, {phone = false} = {}) {
   }
   for (const d of LIST) add(d, PERCHES[d.on].y)
   const tableware = list.filter(it => it.body.table)
+  const plate = list.find(it => it.id === 'cookies')
+  const cookies = makeCookies(plate), biscuits = cookieMotion(cookies, plate)
+  cookies.forEach((it, i) => {
+    it.object = biscuitMesh(i)
+    group.add(it.object)
+    list.push(it)
+  })
   const tumbler = list.find(it => it.id === 'milk')
   const milk = createMilk(tumbler.object.children[0].geometry)
   const paperTorn = GIFTS.map(([x, z, w, h, d, c, ribbon, turn], i) => add({id: 'gift' + i, gift: true, name: ['Present for Emma', 'Present for Dad', 'Present, no name', 'Present for Grandma', 'Present for the dog'][i], price: [45, 60, 20, 80, 12][i], why: 'Opened early', on: 'floor', x, z, turn, shape: box(w, h, d), mass: 2.2 + w * 8, make: () => ({solid: join([P(rbox(w, h, d, .006), c, .38), P(rbox(w + .003, h + .003, .026, .004), ribbon, .28), P(rbox(.026, h + .003, d + .003, .004), ribbon, .28), ...[-1, 1].flatMap(s => [P(at(new T.TorusGeometry(.026, .0075, 6, 20).scale(1, .75, 1.3), s * .026, h / 2 + .016, 0, 0, .3 * s, s * .5), ribbon, .28), P(at(rbox(.012, .003, .07, .001, 1), s * .02, h / 2 + .006, .035, .1, s * .5, 0), ribbon, .28)])])})}, 0))
@@ -246,7 +257,7 @@ export function createProps(scene, tree, {phone = false} = {}) {
       transparent: true, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false}), {
       key: 'pool',
       uniforms: {poolBounds: {value: bounds}, bevel: {value: tabletop ? .012 : .006}},
-      head: glassShade + `
+      head: glassShade + cookieShade + `
         uniform vec4 poolBounds;
         uniform float bevel;
         float pool(vec2 q){
@@ -273,7 +284,7 @@ export function createProps(scene, tree, {phone = false} = {}) {
         float h=dome(q);
         poolN=normalize(vec3((h-dome(q+vec2(.02,0.)))*3.,1.,(h-dome(q+vec2(0.,.02)))*3.));`,
       bump: 'normal=normalize((viewMatrix*vec4(poolN,0.)).xyz);',
-      final: 'outgoingLight+=diffuseColor.rgb*bounce(wp,poolN)*.9; outgoingLight*=shadeUnderGlass(wp);'
+      final: 'outgoingLight+=diffuseColor.rgb*bounce(wp,poolN)*.9; outgoingLight*=shadeUnderGlass(wp)*shadeUnderCookies(wp);'
     })
     const m = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material)
     m.visible = false
@@ -335,8 +346,19 @@ export function createProps(scene, tree, {phone = false} = {}) {
         it.body.p.copy(hookNow).addScaledVector(it.dir, L); if (it.body.p.y < it.r) { it.body.p.y = it.r } it.body.q.setFromUnitVectors(down, it.dir)
       } else it.body.step(dt, (speed, floor) => on.land(it, speed, floor))
     }
-    for (const it of list) { if (it.star && !it.loose) { tree.toWorld(it.hook, it.body.p); it.body.q.copy(tree.group.quaternion); continue } if (!it.broken) it.body.step(dt, (speed, floor) => on.land(it, speed, floor)) }
+    biscuits.begin()
+    for (const it of list) {
+      if (it.cookie || it.broken) continue
+      if (it.star && !it.loose) {
+        tree.toWorld(it.hook, it.body.p)
+        it.body.q.copy(tree.group.quaternion)
+      } else it.body.step(dt, (speed, floor) => on.land(it, speed, floor))
+    }
     tableBumps(tableware)
+    biscuits.step(dt, on.sound)
+    for (const it of tableware) {
+      if (!it.broken && it !== plate) for (const c of cookies) bump(it, c)
+    }
     stepBits(dt)
     for (const o of allPools) if (o.m.visible && o.size < o.goal) o.size = Math.min(o.goal, o.size + dt * (o.goal - o.size + .01) * 9)
     stepDrops(dt)
@@ -347,6 +369,11 @@ export function createProps(scene, tree, {phone = false} = {}) {
   }
   function free(it) { if (it.loose || !(it.bauble || it.star)) return; it.loose = true; it.body.awake = true; it.body.from = it.body.rest = it.body.p.y; it.body.fallT = 0; it.body.air = .001; if (it.bauble) { it.body.v.copy(it.hv || V()); it.body.v.x += it.vel.x * it.string; it.body.v.z += it.vel.z * it.string; it.body.v.clampLength(0, 4) } else it.body.v.set(0, 0, 0) }
   function draw() {
+    for (let i = 0; i < cookies.length; i++) {
+      const {p, q} = cookies[i].body
+      field.cookieAt.value[i].copy(p)
+      field.cookieAxis.value[i].set(0, 1, 0).applyQuaternion(q)
+    }
     baubles.forEach((it, i) => { const s = it.broken ? 0 : it.r; M4.compose(it.body.p, it.body.q, X.set(s, s, s)); ball.setMatrixAt(i, M4); if (it.capLoose) M4.compose(Y.copy(it.body.p).addScaledVector(Z.set(0, 1, 0).applyQuaternion(it.body.q), -1.08 * it.r), it.body.q, X.set(it.r, it.r, it.r)); cap.setMatrixAt(i, M4) }); ball.instanceMatrix.needsUpdate = cap.instanceMatrix.needsUpdate = true
     for (const it of list) { it.object.position.copy(it.body.p); it.object.quaternion.copy(it.body.q) }
     milk.draw()
@@ -371,5 +398,5 @@ export function createProps(scene, tree, {phone = false} = {}) {
     draw()
   }
   reset()
-  return {group, list, baubles, all, star, look, step, draw, reset, free, smash, burst, spill, pools, tablePools, bits, ball, cap}
+  return {group, list, cookies, baubles, all, star, look, step, draw, reset, free, smash, burst, spill, pools, tablePools, bits, ball, cap}
 }

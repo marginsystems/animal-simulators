@@ -67,12 +67,12 @@ test('a rolled strike keeps the bent palm centred and the foreleg clear of the r
   }
 })
 
-test('the plate flares past its base, with cookies rising above the rim', () => {
+test('the plate flares past its base and leaves the space over the well free', () => {
   const n = V()
   const gap = separate(V(.496, .437, .11), .0225, plate, n)
-  assert.ok(Math.abs(gap - .015) < .00001)
+  assert.ok(Math.abs(gap - (.0225 - Math.hypot(.0075, .0008))) < .00001)
   assert.ok(n.x > .99)
-  assert.ok(separate(V(.4, .459, .11), .01, plate, n) > .02)
+  assert.ok(separate(V(.4, .459, .11), .01, plate, n) < -.02)
   assert.ok(separate(V(.487, .468, .11), .01, plate, n) < 0)
   const foot = V(.496, .432, .11)
   supportPaw(foot, table.y, [plate], V(.53, table.y, .1), table)

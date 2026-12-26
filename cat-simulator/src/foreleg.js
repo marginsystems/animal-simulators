@@ -9,6 +9,24 @@ import {separate} from './clearance.js'
 const probe = V(), normal = V(), push = V(), origin = V(), before = V()
 const nearby = []
 
+// The swept sphere describes the reach of the longest toes. For a
+// downward pat the palm sits behind those toes, and their curved pads
+// reach the crumb before the middle of the paw. Keep the toes pitched
+// down as the shoulder moves forward. Blend out over the follow-through.
+const along = V(), face = V()
+export function cookiePress(w, from, to, size) {
+  if (!w.target?.cookie) return 0
+  const body = w.target.body
+  face.set(0, 1, 0).applyQuaternion(body.q)
+  if (face.y < 0) face.negate()
+  const close = ss(.111, .036, to.distanceTo(body.p)) * ss(.6, .9, face.y)
+  if (close === 0) return 0
+  along.subVectors(to, from)
+  along.addScaledVector(face, -along.dot(face)).normalize()
+  to.addScaledVector(along, -.84 * size * close).addScaledVector(face, -.57 * size * close)
+  return close
+}
+
 // z measures centimetres along the unbent model. Return a radius in metres
 // around the local bone, including the short hairs at the edge of the paw.
 export function section(paw, z, out) {

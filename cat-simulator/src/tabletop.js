@@ -28,7 +28,10 @@ export function drivePaw(body, hit, paw, dt) {
   } else {
     // Release is one collision with a moving paw (effective mass 200 g).
     // A level swipe transfers no artificial upward kick.
-    const approach = .65 + .87 * ss(.06, 1, paw.t) + .12 * ss(1, 2, paw.t)
+    // With a paw braced on the broad rim a long stroke can pull the
+    // dish out from under the load. Short taps still just nudge it.
+    const follow = body.dish ? 2.05 * ss(1, 1.8, paw.t) : .12 * ss(1, 2, paw.t)
+    const approach = .65 + .87 * ss(.06, 1, paw.t) + follow
     j = (approach - speed) / (5 + inverse)
   }
   if (j <= 0) return 0
@@ -148,7 +151,7 @@ function sample(a, b, sign, depth) {
   return depth
 }
 
-function bump(first, second) {
+export function bump(first, second) {
   const a = first.body, b = second.body
   if ((!a.awake && !b.awake) || a.p.y < table.y || b.p.y < table.y) return
   if (a.p.distanceToSquared(b.p) > (a.bound + b.bound) ** 2) return

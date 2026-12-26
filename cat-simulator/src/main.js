@@ -6,7 +6,7 @@ import {createPet, touchHead} from './pet.js'
 import {createLens} from './lens.js'
 import {below} from './below.js'
 import {flex, leg, soleBend} from './legs.js'
-import {fitForeleg} from './foreleg.js'
+import {cookiePress, fitForeleg} from './foreleg.js'
 import {reachShoulder} from './stroke.js'
 import {createAudio} from './audio.js'
 import {FILM, film, random} from './film.js'
@@ -21,6 +21,7 @@ import {SOLE, TILT} from './climb.js'
 import {FOLD} from './gait.js'
 import {createPerch} from './perch.js'
 import {createProps} from './props.js'
+import {biscuitsReady} from './biscuits.js'
 import {createPrints} from './prints.js'
 import {insideWalls, pawCentre} from './tracks.js'
 import {createCat} from './cat.js'
@@ -94,7 +95,7 @@ const setScreen = name => {
   $('#menu').inert = name !== 'menu' && name !== 'loading'
 }
 function begin() { if ($('#play').disabled) return; props.baubles.forEach(b => { b.r = b.r0 ?? b.r }); view.dawn = 1; view.mode = 'play'; document.body.classList.remove('act'); dressSet(); audio.wake(); audio.tense = 0; audio.hush(false); game.reset(); mug.show(false); view.mode = 'play'; develop(); setScreen('play'); verdict(''); $('#fall').classList.remove('on'); $('#paid').textContent = ''; shownScore = 0; said = {}; PEER.on = false; ride.clear(); lens.forget(); if (!coarse && !FILM) lock() }
-function menu() { document.body.classList.remove('act'); game.reset(); { act.t = 0; act.n = 0; act.wash = null; act.paw.set(0, 0, 0); act.lean = act.bend = act.show = 0; act.eyes = null; act.shut = undefined; lay(); for (const id of ['milk', 'cookies', 'remote', 'laptop', 'globe']) item(id).body.p.y = -2 } mug.show(false); view.mode = 'menu'; setScreen('menu'); verdict('') }
+function menu() { document.body.classList.remove('act'); game.reset(); { act.t = 0; act.n = 0; act.wash = null; act.paw.set(0, 0, 0); act.lean = act.bend = act.show = 0; act.eyes = null; act.shut = undefined; lay(); for (const id of ['milk', 'cookies', 'remote', 'laptop', 'globe']) item(id).body.p.y = -2; for (const it of props.cookies) it.body.p.y = -2 } mug.show(false); view.mode = 'menu'; setScreen('menu'); verdict('') }
 function showMug() {
   const innocent = game.ending?.innocent, bill = game.bill; if (document.pointerLockElement) document.exitPointerLock(); view.mode = 'mug'; view.t = 0; view.said = false; setScreen('over'); for (const b of props.bits) if (b && Math.hypot(b.p.x - SPOT.x, b.p.z - SPOT.z - .06) < .24) b.s = 0; // no shard sticks out from under its feet
   verdict(''); $('#fall').classList.remove('on')
@@ -399,6 +400,7 @@ function shadeUnder(m, at, from, much) {
 // `key` a soft lamp up on the left that lets the hairs of a leg stand out, `thin` a slimmer leg. `flare`, set after this, widens it into a shoulder.
 const tone = (p, calm = 0, lift = 1, thin = 1, key = 0, lines = .75) => { const w = p.userData.wrist; w.lines.value = lines; w.calm.value = calm; w.lift.value.setScalar(lift); w.thin.value = thin; w.flare.value = 1; w.bow.value = 0; w.key.value.set(1, .82, .60).multiplyScalar(key); w.keyAt.value.set(-.86, .50, .13).applyQuaternion(camera.quaternion) }
 function showPaws() {
+  field.reachAt.value.w = 0
   for (const paw of cat.paws) paw.userData.wrist.arch.value = 0
   // Keep the mouth in phase with the original sound cues, even with audio off.
   if (view.mode === 'menu' && view.study === undefined && !view.idle) {
@@ -502,16 +504,19 @@ function showPaws() {
     // A paw on the bough before its face would look twice as big as the one below, like a mitten. It is drawn a little smaller, and still lies on the wood.
     const near = 1 - (1 - clamp(tmp.distanceTo(camera.position) / .25, .66, 1)) * hang * (1 - busy), closer = (1 - near) * SOLE; tmp.y -= closer * Math.cos(TILT); tmp.x -= closer * Math.sin(TILT) * sy; tmp.z -= closer * Math.sin(TILT) * cy
     const size = lerp(.0105, .0116, busy) * near
+    const pat = busy > 0 ? cookiePress(w, shoulder, tmp, size) : 0
     const flat = soleBend(shoulder, tmp, size, -FOLD * f.curl)
     const grip = .36 * f.climb.grip * f.hang * (1 - busy)
     // Seen from above the toes lie close together. Spread, they make a hand of it.
-    flex(p, lerp(lerp(f.bend, flat, f.level || f.ground), w.bend + .12, busy),
+    const curl = pat ? lerp(w.bend + .12, soleBend(shoulder, tmp, size, -.60), pat) : w.bend + .12
+    flex(p, lerp(lerp(f.bend, flat, f.level || f.ground), curl, busy),
       lerp(f.splay - .07, w.open * .42 - .235, busy), lerp(f.sag, .32 + .24 * w.curl, busy),
       load + grip + busy * w.pressure * .47)
     const hit = me && w.touching && busy > .99 ? w.target : null
     fitForeleg(p, shoulder, tmp,
-      {size, roll: lerp(-s * f.roll, s * w.roll, busy), casts: false, claws: lerp(f.claws, w.claws, busy), reach: busy},
+      {size, roll: lerp(-s * f.roll, s * w.roll * (1 - pat), busy), casts: false, claws: lerp(f.claws, w.claws, busy), reach: busy},
       props.list, hit, load, g.mode === 'walk' ? g.p.y : 0)
+    if (busy > 0) field.reachAt.value.set(tmp.x, tmp.y, tmp.z, busy)
     if (blot.visible) blot.position.set(tmp.x + .006 * cy, g.p.y + rise + .0016, tmp.z - .006 * sy)
     const clear = Math.max(hang * (1 - busy), ss(.1, .5, busy)); for (const a of [0, 1, 2]) { tmp2.copy(tmp).lerp(shoulder, .30 * a); arms.value[2 * a + i].set(tmp2.x, tmp2.y, tmp2.z, .031 * clear) }
     shadeUnder(shades[i], tmp, shoulder, Math.max(busy, .82 * f.ground))
@@ -590,7 +595,7 @@ function hint(html, item) {
   if (html && action.innerHTML !== html) action.innerHTML = html
   action.hidden = !html
   target.hidden = !item
-  if (item) say('#target', item.name + (item.counted ? '' : '  ·  ' + money(item.price)))
+  if (item) say('#target', item.name + (item.counted || item.cookie ? '' : '  ·  ' + money(item.price)))
 }
 function hud(dt) {
   const g = game, up = g.phase === 'awake', film = g.watchTree > 0 || g.cut > 0 || !!g.ending || view.mode === 'stare'; if (film && view.mode !== 'stare') said.tree = g.real; $('#hud').classList.toggle('film', film); if (g.screen !== 'play') return; shownScore = g.score - shownScore < 1 ? g.score : shownScore + (g.score - shownScore) * Math.min(1, dt * 7); say('#points', money(shownScore)); say('#time', String(Math.ceil(up ? Math.max(0, g.alarm) : g.left)))
@@ -616,6 +621,7 @@ function hud(dt) {
     if (t.id === 'milk' && t.body.q.x ** 2 + t.body.q.z ** 2 < .15)
       cue = '<b>Aim low</b> to slide · <b>high</b> to tip'
     if (t.id === 'cookies') cue = 'Tap to nudge · ' + paw + ' to push'
+    if (t.cookie) cue = 'Tap to swat · Aim at the rim to push the plate'
     hint(g.bill.length < 1 ? cue : '', t)
   }
   else if (g.mode === 'tree' && g.h > .9 && !tree.state.gone && !g.paw.hold)
@@ -712,6 +718,7 @@ const ready = (async () => {
   menu(); later.forEach(o => { o.visible = false }); view.dawn = 0; await lens.warm(root); view.alone = true; mark('cat shaders'); start(); await pause()
   if (!FILM) await soon(26); busy = true // first the control for slow devices has its look, and the building that follows must not confuse it
   await Promise.all(['700 40px Barlow', '500 40px Barlow', '800 40px Fraunces'].map(f => document.fonts.load(f))); mug.chart()
+  await biscuitsReady()
   if (FILM) await room.photograph
   for (const o of later) await lens.warm(o, undefined, FILM ? null : pause); mark('room shaders'); later.forEach(o => { o.visible = true }); mug.show(false); if (photograph) { room.hang(photograph); photograph = null } survey(); moonFor = ''; view.alone = false; ledge.removeFromParent(); ledge.geometry.dispose(); ledge.material.dispose(); mark('room'); { dog = await createDog({phone, tick: pause});  dog.root.rotation.y = -.10; dog.root.visible = false; mug.group.add(dog.root); dog.root.visible = true; await lens.warm(dog.root); dog.root.visible = false; dog.root.traverse(o => o.userData.thin?.(phone ? .45 : .6)) } mark('ready'); busy = false; lens.anew(); $('#play').disabled = false; if (FILM) view.dawn = 1
 })()

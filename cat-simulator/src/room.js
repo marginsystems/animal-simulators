@@ -2,7 +2,7 @@
 // The cat knows nothing of this file, so it can be put into another room.
 import * as T from 'three'
 import {V, at, dice, join, lathe, paint, rbox, tube} from './util.js'
-import {GLOW, field, glassShade, lit, plain} from './light.js'
+import {GLOW, field, glassShade, cookieShade, cookieReceiver, lit, plain} from './light.js'
 import {noiseGLSL} from './util.js'
 import {createBasket} from './basket.js'
 import {windowSky} from './night.js'
@@ -108,10 +108,10 @@ export function createRoom(scene, {phone = false} = {}) {
   // Polish: the lamps of the tree lie in it as soft streaks. The picture was taken in front of the tree, so it is looked up
   // from there and not from here.
   const shine = {scenery: {value: null}, shineAt: {value: new T.Vector3(-.55, .62, -.45)}, shineOn: {value: 1}, near: {value: [0, 1, 2, 3].map(() => new T.Vector4(0, -9, 0, .01))}, ball: {value: new T.Color('#8a0f14')}}
-  const timber = lit(new T.MeshStandardMaterial({color: '#fff', roughness: .3}), {key: 'timber', colour: `vec2 q=wp.zx;vec2 g=vec2(q.x*22.,q.y*1.8+wp.y*20.);float a=fbm(g+fbm(g*.6)*2.);diffuseColor.rgb=mix(vec3(.10,.038,.014),vec3(.34,.15,.055),a*1.15)*(.8+.4*fbm(vec2(q.x*190.,q.y*7.)));`, gloss: 'roughnessFactor=.26+.2*vn(wp.xz*vec2(14.,60.));', uniforms: shine, head: glassShade + 'uniform samplerCube scenery;uniform vec3 shineAt;uniform float shineOn;uniform vec4 near[4];uniform vec3 ball;',
+  const timber = lit(new T.MeshStandardMaterial({color: '#fff', roughness: .3}), {key: 'timber', colour: `vec2 q=wp.zx;vec2 g=vec2(q.x*22.,q.y*1.8+wp.y*20.);float a=fbm(g+fbm(g*.6)*2.);diffuseColor.rgb=mix(vec3(.10,.038,.014),vec3(.34,.15,.055),a*1.15)*(.8+.4*fbm(vec2(q.x*190.,q.y*7.)));`, gloss: 'roughnessFactor=.26+.2*vn(wp.xz*vec2(14.,60.));', uniforms: shine, head: cookieShade + glassShade + 'uniform samplerCube scenery;uniform vec3 shineAt;uniform float shineOn;uniform vec4 near[4];uniform vec3 ball;',
     final: `{vec3 e=normalize(wp-cameraPosition),N=inverseTransformDirection(normal,viewMatrix);N.x+=(fbm(vec2(wp.z*40.,wp.x*4.))-.47)*.05;N.z+=(fbm(vec2(wp.z*60.,wp.x*3.)+9.)-.47)*.05;vec3 R=reflect(e,normalize(N)),far=wp+R*1.55-shineAt;float F=.04+.8*pow(max(0.,1.-max(dot(-e,N),0.)),4.);outgoingLight+=min(textureLod(scenery,far,2.2).rgb,vec3(6.))*F*.55*shineOn;
       // What stands on the table: each thing hides a part of the sky of light above it, and the first one is mirrored.
-      float open=shadeUnderGlass(wp);for(int i=0;i<4;i++){vec3 d=near[i].xyz-wp;float q=dot(d,d);open*=1.-clamp(near[i].w*near[i].w*max(d.y,0.)/(q*sqrt(q)),0.,1.)*.92;}outgoingLight*=open;
+      float open=shadeUnderGlass(wp)*shadeUnderCookies(wp);for(int i=0;i<4;i++){vec3 d=near[i].xyz-wp;float q=dot(d,d);open*=1.-clamp(near[i].w*near[i].w*max(d.y,0.)/(q*sqrt(q)),0.,1.)*.92;}outgoingLight*=open;
       vec3 m=near[0].xyz-wp;float b=dot(m,R),miss=length(m-R*b)/near[0].w;if(b>0.&&miss<1.15){vec3 n=normalize(R*b-m+R*-sqrt(max(0.,1.-miss*miss))*near[0].w);outgoingLight=mix(outgoingLight,ball*(bounce(near[0].xyz,n)*1.1+.02),smoothstep(1.15,.85,miss)*(.10+.7*F));}}`})
   const top = new T.Mesh(rbox(cw, .035, cd, .012), timber); top.position.set(cx, C.y - .0175, cz); top.castShadow = top.receiveShadow = true; group.add(top)
   const legs = new T.Mesh(join([...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => at(lathe([[.0, 0], [.014, 0], [.018, .02], [.013, .05], [.02, .2], [.028, .32], [.018, .34], [.026, .36], [.026, .39]], 20), cx + a * (cw / 2 - .07), 0, cz + b * (cd / 2 - .07))), at(rbox(cw - .1, .06, .02, .004), cx, C.y - .065, cz - cd / 2 + .06), at(rbox(cw - .1, .06, .02, .004), cx, C.y - .065, cz + cd / 2 - .06)]), timber); legs.castShadow = legs.receiveShadow = true; group.add(legs)
@@ -125,7 +125,7 @@ export function createRoom(scene, {phone = false} = {}) {
   const rug = new T.Mesh(rbox(RUG.w * 2, RUG.h, RUG.d * 2, .006, 1), lit(new T.MeshStandardMaterial({color: '#fff', roughness: 1}), {key: 'rug', colour: `vec2 q=(wp.xz-vec2(.7,.05)),a=abs(q),half2=vec2(1.25,.875);float e=min(half2.x-a.x,half2.y-a.y);vec3 red=vec3(.19,.034,.03),cream=vec3(.5,.4,.27),navy=vec3(.03,.045,.09);vec3 c=red;
     vec2 g=q/.25,f=fract(g)-.5;float dia=abs(f.x)+abs(f.y);c=mix(c,navy,step(dia,.4));c=mix(c,cream,step(abs(dia-.4),.035));c=mix(c,cream,step(dia,.12));
     if(e<.22){c=navy;float t=(a.x>1.03?q.y:q.x)/.11,z=abs(fract(t)-.5);c=mix(c,red,step(abs(e-.11),.075*(1.-1.2*z)));c=mix(c,cream,step(abs(e-.2),.008)+step(abs(e-.02),.01));}
-    float wv=.55+.45*sin(q.x*900.)*sin(q.y*900.);diffuseColor.rgb=c*(.55+.5*vn(q*220.)+.25*fbm(q*5.))*mix(1.,wv,.25);`}))
+    float wv=.55+.45*sin(q.x*900.)*sin(q.y*900.);diffuseColor.rgb=c*(.55+.5*vn(q*220.)+.25*fbm(q*5.))*mix(1.,wv,.25);`, ...cookieReceiver}))
   rug.position.set(RUG.x, RUG.h / 2, RUG.z); rug.receiveShadow = true; group.add(rug)
   // The basket, and a cushion in it. This is where the innocent live.
   const basket = createBasket(BASKET.r); basket.position.set(BASKET.x, 0, BASKET.z); group.add(basket)

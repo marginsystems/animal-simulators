@@ -9,6 +9,9 @@ const u = value => ({value})
 // No light may be too bright for a 16-bit picture: one infinite pixel would grow into a black hole in every blurred copy.
 T.ShaderChunk.opaque_fragment = 'if(!(outgoingLight.r+outgoingLight.g+outgoingLight.b<1e5))outgoingLight=vec3(.1);outgoingLight=clamp(outgoingLight,vec3(0.),vec3(200.));\n' + T.ShaderChunk.opaque_fragment
 export const field = {
+  reachAt: u(new T.Vector4(0, 0, 0, 0)),
+  cookieAt: u(Array.from({length: 5}, () => new T.Vector3(0, -9, 0))),
+  cookieAxis: u(Array.from({length: 5}, () => new T.Vector3(0, 1, 0))),
   glassBase: u(new T.Vector4(0, 0, 0, 0)), glassAxis: u(new T.Vector3(0, .125, 0)),
   ...probeUniforms, moonPower: u(1),
   glow: u([new T.Vector4(0, .5, 0, 1), new T.Vector4(0, 1.1, 0, 1), new T.Vector4(0, 1.7, 0, .6), new T.Vector4(2.32, 1.12, -.5, .55)]), glowTint: u(new T.Color(1, .52, .2)), glowPower: u(1),
@@ -16,6 +19,30 @@ export const field = {
   hall: u(new T.Vector4(-2.9, 1.2, 1.3, 0)), // the light from the hallway, once somebody is up
   ember: u(new T.Vector4(2.45, .25, -.2, 1))
 }
+// Occlusion follows both faces and the rounded edge. Tight shadows
+// where the discs meet soften and fade as the stack comes apart.
+export const cookieShade = `
+  uniform vec4 reachAt;
+  uniform vec3 cookieAt[5], cookieAxis[5];
+  float shadeUnderCookies(vec3 p){
+    float open=1.;
+    for(int i=0;i<5;i++){
+      vec3 d=cookieAt[i]-p;
+      if(d.y<.001 || dot(d,d)>.01) continue;
+      float axial=dot(d,cookieAxis[i]);
+      float r=length(d-cookieAxis[i]*axial);
+      float gap=length(max(vec2(r-.025,abs(axial)-.0045),vec2(0.)));
+      open*=1.-.62*smoothstep(.001,.005,d.y)*exp(-gap*105.);
+    }
+    return open;
+  }`
+export const cookieReceiver = {head: cookieShade, final: `{
+  vec3 d=reachAt.xyz-wp;
+  float gap=max(0.,d.y-.018);
+  float radius=.023+.4*gap;
+  float paw=reachAt.w*smoothstep(0.,.01,d.y)*exp(-gap*21.-dot(d.xz,d.xz)/(radius*radius));
+  outgoingLight*=shadeUnderCookies(wp)*(1.-.68*paw);
+}`}
 // Shared contact shadow on bare wood and on the milk that covers it.
 // A vertical glass casts a disk. As it tips, only the edge in contact
 // stays sharp, and the body casts a longer, softer shadow.
