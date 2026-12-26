@@ -279,7 +279,9 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
       const curve = new T.CatmullRomCurve3(points.map(p => V(...p))), S = 90, P = curve.getSpacedPoints(S), near = p => { let b = 0, q = 1e9; for (let i = 0; i <= S; i++) { const d = P[i].distanceToSquared(p); if (d < q) { q = d; b = i } } return b }, tg = new T.TubeGeometry(curve, 80, thick, 12); { const p = tg.attributes.position, c = V(); for (let i = 0; i < p.count; i++) { const t = Math.floor(i / 13) / 80, k = t > .94 ? Math.sqrt(max(.02, (1 - t) / .06)) : 1; c.copy(curve.getPointAt(min(1, t))); p.setXYZ(i, c.x + (p.getX(i) - c.x) * k, c.y + (p.getY(i) - c.y) * k, c.z + (p.getZ(i) - c.z) * k) } }
       const along = p => near(p) / S; dyeSkin(tg, 2, along); const tail = fur(tn, hair => scatter(tg, tn, r, (p, m) => { const i = min(S - 1, near(p)); lean.copy(P[i + 1]).sub(P[i]).normalize(); lean.x += (r() - .5) * .4; lean.y += (r() - .5) * .4; lean.z += (r() - .5) * .4; hair(p, m, lean.multiplyScalar(long > 1.5 ? .55 : 1.1), long * (.6 + r() * .6), .045 * wide) }), r); dyes.push(d => tail.userData.dye(d(2, along))); return [solid(tg, bodySkin), tail]
     }
-    const calm = tailOf(TAIL, 1.05, 1.35, many(16000)), scared = new T.Group(); scared.add(...tailOf(FRIGHT, 1.15, 1.9, many(16000))); scared.visible = false; body.add(...calm, scared); cat.frighten = on => { scared.visible = on; calm.forEach(o => { o.visible = !on }) }; return body
+    const calm = tailOf(TAIL, 1.05, 1.35, many(16000)), scared = new T.Group(); scared.add(...tailOf(FRIGHT, 1.15, 1.9, many(16000))); scared.visible = false; body.add(...calm, scared); cat.frighten = on => { scared.visible = on; calm.forEach(o => { o.visible = !on }) }
+    cat.swish = a => { const c = Math.cos(a), s = Math.sin(a); calm.forEach(o => { o.rotation.y = a; o.position.set(1 - c + 13 * s, 0, s + 13 * c - 13) }) } // it turns where it grows out of the back, so it can lie beside the feet as well
+    return body
   }
   // The paws the player sees. Both are the same shape.
   function buildPaws() {

@@ -279,7 +279,7 @@ function showPaws() {
   if (view.mode !== 'play') [...blots, ...shades].forEach(b => { b.visible = false })
   { const l = item('laptop'); l.object.visible = (view.mode === 'play' || view.mode === 'stare' || view.mode === 'ride') && !l.broken }
   const g = game, on = view.mode === 'play' && !(g.ending?.innocent); if (perch.visible = on && g.mode === 'tree') perch.place(g); paws.visible = on || view.mode !== 'play' && view.mode !== 'face'; wrist.tuck.value.set(0, 0, 0); cat.lids.neck.value = 0; if (!on) arms.value.forEach(a => { a.w = 0 }); if (!on) [...cat.paws, ...cat.hind].forEach(p => tone(p, .8, 1, view.mode === 'menu' ? .74 : view.mode === 'ride' ? .92 : .88)) // seen from in front, a thick arm behind a paw is a sleeve
-  for (const p of cat.hind) p.visible = view.mode === 'ride'; cat.frighten?.(view.mode === 'ride')
+  for (const p of cat.hind) p.visible = view.mode === 'ride'; cat.frighten?.(view.mode === 'ride'); cat.swish?.(view.mode === 'mug' ? .36 : 0) // beside the feet, so that both show under the board
   if (view.mode === 'ride') ride.hands()
   else if (view.mode === 'alibi') { cat.curl.scale.y = .01 * (1 + .016 * Math.sin(game.real * 2.4)); cat.paws[0].visible = false; tone(cat.paws[1], .7, 1, .9, 0, .5); fold(cat, {at: inBasket, size: .0092}) }
   else if (view.mode === 'stare') { // both paws on the edge, one of them still out
@@ -287,7 +287,7 @@ function showPaws() {
   } else if (view.mode === 'mug') cat.paws.forEach((p, i) => { const s = SIDES[i], h = cat.hind[i]; wrist.tuck.value.set(1, 1, 0) // it holds them up or on the board, so it does not stand on them as well
     h.visible = true; tone(h, .6); flex(h, 1.35, -.02, .8, 1); leg(h, shoulder.set(SPOT.x + s * .056, .060, SPOT.z - .006), tmp.set(SPOT.x + s * .071, .0120, SPOT.z + .052), {size: .0118, up: tmp3.set(0, 0, 1)})
     if (game.ending?.innocent) { flex(p, -1.5, .05, .3); leg(p, shoulder.set(SPOT.x + s * .056, .117, SPOT.z + .055), tmp.set(SPOT.x + s * .053, .1995 + s * .0013, SPOT.z + .106), {size: .0085}) } // up from behind the board, toes over its edge: it holds its own sign, and it is not sorry
-    else { const w = Math.sin(view.t * 1.6 + i) * .004; tone(p, .5, 1.35, 1.06); p.userData.wrist.flare.value = 1.5; flex(p, .12, .2, .8); leg(p, shoulder.set(SPOT.x + s * .046, .176, SPOT.z + .008), tmp.set(SPOT.x + s * ((view.photo ? .083 : lerp(.071, .083, ss(.46, .85, camera.aspect))) + w), .316, SPOT.z + .050), {size: .0092, up: tmp3.set(0, 0, -1)}) }
+    else { const w = Math.sin(view.t * 1.6 + i) * .004; tone(p, .5, 1.35, 1.06); p.userData.wrist.flare.value = 1.5; p.userData.wrist.bow.value = s * 1.6; flex(p, .2, .2, .8); leg(p, shoulder.set(SPOT.x + s * .041, .168, SPOT.z + .006), tmp.set(SPOT.x + s * ((view.photo ? .080 : lerp(.069, .080, ss(.46, .85, camera.aspect))) + w), .314, SPOT.z + .053), {size: .0092, up: tmp3.set(0, 0, -1)}) }
   })
   else if (view.mode === 'menu') cat.paws.forEach((p, i) => { // two paws on the edge of the table, the legs up to the shoulders behind them
     const s = SIDES[i], knead = .5 + .5 * Math.sin(game.real * 1.7 + i * Math.PI), lean = act.lean || 0, out = i ? 0 : act.bend * 2; flex(p, lerp(.02, .34, ss(0, .3, out)), .03, lerp(1.1, 2.4, out), lerp(.7 + .3 * knead, .62, ss(0, .3, out))) // leaning on the elbow, more so when it reaches, and its pads stay in the fur
