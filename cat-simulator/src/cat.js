@@ -1,6 +1,7 @@
 // The cat. Head, ears, eyes, nose, whiskers, a sitting body, a tail and two paws, all from distance functions and
 // strands, in centimetres. It knows nothing of the room.
 import * as T from 'three'
+import {createIdle} from './idle.js'
 import {V, clamp, damp, dice, mix, noise3, ss, tube} from './util.js'
 import {ball, carve, egg, limb, melt, mesh, scatter} from './sdf.js'
 import {fur, newWrist, tonedGLSL, tuckGLSL, twin, wrist, wristGLSL, wristed} from './fur.js'
@@ -160,7 +161,7 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
         while (z > 0 && headAt(x, y, z) > 0) z -= .02
         hair(V(x, y, z), V(s * .4, 1, .6).normalize(), V(s * (.16 + k * .23), .75, -.45), 1.8 + r() * 1.6, .015)
       }
-    }, r, {seg: 12, cast: false, least: .8, soft: true})
+    }, r, {seg: 12, cast: false, least: .8, soft: true, whiskers: 'face'})
     dyes.push(() => {
       const k = COATS[cat.coat].whisker || 1
       wh.userData.dye((p, n, q, a, b) => {
@@ -343,24 +344,45 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
   }
   // What the cat sees of itself: whiskers at both edges of the view. And what only the light sees: its shadow.
   function buildSelf() {
-    const w = fur(14, hair => { for (const s of [-1, 1]) for (let k = 0; k < 4; k++) hair(V(s * (2.0 + k * .30), -2.95 - r() * .15, -4.6 - r() * .4), V(s * .5, .9, -.1).normalize(), V(s * 1.5, .16 - k * .22 + r() * .06, -.25 - r() * .2), 4.6 + r() * 1.6, .034) }, r, {seg: 9, cast: false, least: .3, soft: true}); w.userData.dye((p, n, q, a, b) => { a.setRGB(.8, .75, .68); b.setRGB(1, .97, .92) }); cat.vibrissae = w
+    const w = fur(14, hair => { for (const s of [-1, 1]) for (let k = 0; k < 4; k++) hair(V(s * (2.0 + k * .30), -2.95 - r() * .15, -4.6 - r() * .4), V(s * .5, .9, -.1).normalize(), V(s * 1.5, .16 - k * .22 + r() * .06, -.25 - r() * .2), 4.6 + r() * 1.6, .034) }, r, {seg: 9, cast: false, least: .3, soft: true, whiskers: 'self'}); w.userData.dye((p, n, q, a, b) => { a.setRGB(.8, .75, .68); b.setRGB(1, .97, .92) }); cat.vibrissae = w
     const ghost = new T.MeshBasicMaterial({colorWrite: false, depthWrite: false}), shade = new T.Group(), take = (o, to) => o.children.forEach(c => { if (c.isMesh && !c.userData.dye && c.castShadow) { const m = new T.Mesh(c.geometry, ghost); m.castShadow = true; m.position.copy(c.position); to.add(m) } }), hd = new T.Group()
-    take(cat.body, shade); take(cat.head, hd); cat.ears.forEach(e => { const g = new T.Group(); g.position.copy(e.position); g.rotation.copy(e.rotation); take(e, g); hd.add(g) }); hd.position.set(0, 27.8, 3.3); shade.add(hd); shade.scale.setScalar(.01); cat.shade = shade; shade.userData.head = hd
+    take(cat.body, shade); take(cat.head, hd); cat.ears.forEach(e => { const g = new T.Group(); g.position.copy(e.position); g.rotation.copy(e.rotation); take(e, g); hd.add(g); e.userData.shadow = g }); hd.position.set(0, 27.8, 3.3); shade.add(hd); shade.scale.setScalar(.01); cat.shade = shade; shade.userData.head = hd
   }
-  // What the face does by itself. `look` is a direction in the head's own space.
-  const face = {look: V(0, 0, 1), gaze: V(0, 0, 1), pupil: .74, wish: .74, blink: 0, next: 2, slow: 0, squint: 0, ears: [0, 0], t: 0, want: V(0, 0, 1)}
+  const face = {gaze: V(0, 0, 1), pupil: .74, wish: .74, squint: 0, ears: [0, 0], want: V(0, 0, 1)}
   cat.face = face; cat.E = E; cat.lids = lids
+  cat.resetIdle = seed => {
+    cat.idle = createIdle(seed)
+    face.want.set(0, 0, 1); face.gaze.copy(face.want)
+    face.pupil = face.wish = .74; face.shut = undefined; face.squint = 0; face.ears.fill(0)
+    lids.squint.value = lids.wink.value = 0
+    for (const ear of cat.ears) ear.userData.turn = 0
+    for (const mesh of [cat.parts.whiskers, cat.vibrissae]) mesh.material.uniforms.whiskTip.value.set(0, 0, 0, 0)
+    cat.live(0)
+  }
   // The shader lays a shut lid flat, and the eyeball behind it has to follow in the same picture. So this is called before every picture, not every step.
   // It goes a little ahead of the lid, or it shows through as yellow crumbs.
   cat.seat = () => cat.eyes?.forEach((e, i) => { const shut = 1 - lids.open.value * (i ? 1 - lids.wink.value : 1); e.position.z = EYE.z - SINK * max(shut ** 3, ss(.76, .93, shut)) })
-  cat.live = (dt, random) => {
-    face.t += dt; const k = 1 - Math.exp(-dt * 14); face.gaze.lerp(face.want, k).normalize(); E.gaze.value.copy(face.gaze)
+  cat.live = (dt, mode = 'menu') => {
+    const a = cat.idle, watching = mode === 'menu' || mode === 'mug', quiet = watching || mode === 'alibi' || mode === 'play'
+    face.gaze.lerp(face.want, -Math.expm1(-dt * (watching ? 34 : 14))).normalize()
+    E.gaze.value.copy(face.gaze)
     face.pupil = damp(face.pupil, face.wish, 3, dt); E.pupil.value = face.pupil
-    if ((face.next -= dt) < 0 && face.blink <= 0) { face.slow = random() < .4 ? 1 : 0; face.blink = 1; face.next = 3 + random() * 4 }
-    if (face.blink > 0) face.blink -= dt / (face.slow ? 1.5 : .22); const b = clamp(face.blink, 0, 1), shut = face.slow ? ss(0, .35, b) * ss(1, .6, b) : Math.sin(b * PI); lids.open.value = face.shut ?? 1 - shut; lids.squint.value = damp(lids.squint.value, face.squint, 4, dt)
-    cat.ears?.forEach((e, i) => { const s = e.userData.s, tw = max(0, Math.sin(face.t * .9 + i * 2.6) - .93) * 5; e.userData.turn = damp(e.userData.turn, face.ears[i] + tw * .5, 9, dt); e.rotation.set(-.06 - face.squint * .1, s * (.38 + e.userData.turn * .7), -s * (.43 + .12 * abs(e.userData.turn)), 'YXZ') })
+    lids.open.value = face.shut ?? a.open
+    lids.squint.value = damp(lids.squint.value, face.squint + (watching ? a.soften + .19 * a.nod : 0), 4, dt)
+    cat.ears.forEach((e, i) => {
+      const s = e.userData.s, ear = a.pinnae[i], flick = quiet ? ear.flick * a.rest : 0
+      const turn = e.userData.turn = damp(e.userData.turn, face.ears[i] + (quiet ? (ear.swivel + .12 * a.nod) * a.rest : 0), 12, dt)
+      e.rotation.set(-.06 - face.squint * .1 - .21 * flick, s * (.38 + turn * .7 + .31 * flick), -s * (.43 + .12 * abs(turn) + .16 * flick), 'YXZ')
+      e.userData.shadow.rotation.copy(e.rotation)
+    })
+    for (const mesh of [cat.parts.whiskers, cat.vibrissae]) {
+      const u = mesh.material.uniforms
+      if (mode === 'study') u.whisk.value.set(0, 0, 0, 0)
+      else u.whisk.value.fromArray(a.whisk)
+      u.whiskTip.value.lerp(u.whisk.value, -Math.expm1(-21 * dt))
+    }
   }
   const inv = new T.Matrix4(); cat.before = head => { inv.copy(head.matrixWorld).invert(); E.headInv.value.setFromMatrix4(inv); const e = E.headInv.value.elements, l = hypot(e[0], e[1], e[2]); for (let i = 0; i < 9; i++) e[i] /= l }
-  cat.make = async (mark = () => {}) => { cat.head = buildHead(); mark('head'); await tick(); cat.body = buildBody(); mark('body'); await tick(); cat.paws = buildPaws(); cat.hind = cat.paws.splice(2); await tick(); cat.curl = buildCurl({phone, skin: bodySkin, dyes, cat}); mark('curl'); await tick(); cat.live(.001, r); buildSelf(); cat.dress(cat.coat); return cat }
+  cat.make = async (mark = () => {}) => { cat.head = buildHead(); mark('head'); await tick(); cat.body = buildBody(); mark('body'); await tick(); cat.paws = buildPaws(); cat.hind = cat.paws.splice(2); await tick(); cat.curl = buildCurl({phone, skin: bodySkin, dyes, cat}); mark('curl'); await tick(); buildSelf(); cat.resetIdle(1); cat.dress(cat.coat); return cat }
   return cat
 }

@@ -78,7 +78,7 @@ const game = createGame({tree, props, on: {
 }})
 const setScreen = name => { game.screen = name; document.body.dataset.screen = name; for (const [id, on] of [['#hud', 'play'], ['#over', 'over'], ['#rest', 'pause']]) $(id).inert = name !== on; $('#menu').inert = name !== 'menu' && name !== 'loading' }
 function begin() { if ($('#play').disabled) return; props.baubles.forEach(b => { b.r = b.r0 ?? b.r }); view.dawn = 1; view.mode = 'play'; document.body.classList.remove('act'); dressSet(); audio.wake(); audio.tense = 0; audio.hush(false); game.reset(); mug.show(false); view.mode = 'play'; develop(); setScreen('play'); verdict(''); $('#fall').classList.remove('on'); $('#paid').textContent = ''; shownScore = 0; said = {}; PEER.on = false; ride.clear(); lens.forget(); if (!coarse && !FILM) lock() }
-function menu() { document.body.classList.remove('act'); game.reset(); { act.t = 0; act.n = 0; lay(); for (const id of ['milk', 'cookies', 'remote', 'laptop', 'globe']) item(id).body.p.y = -2 } mug.show(false); view.mode = 'menu'; setScreen('menu'); verdict('') }
+function menu() { document.body.classList.remove('act'); game.reset(); { act.t = 0; act.n = 0; act.paw.set(0, 0, 0); act.lean = act.bend = act.show = 0; act.eyes = null; act.shut = undefined; lay(); for (const id of ['milk', 'cookies', 'remote', 'laptop', 'globe']) item(id).body.p.y = -2 } mug.show(false); view.mode = 'menu'; setScreen('menu'); verdict('') }
 function showMug() {
   const innocent = game.ending?.innocent, bill = game.bill; if (document.pointerLockElement) document.exitPointerLock(); view.mode = 'mug'; view.t = 0; view.said = false; setScreen('over'); for (const b of props.bits) if (b && Math.hypot(b.p.x - SPOT.x, b.p.z - SPOT.z - .06) < .24) b.s = 0; // no shard sticks out from under its feet
   verdict(''); $('#fall').classList.remove('on')
@@ -103,7 +103,7 @@ function lay() { const b = act.b = item(DARLINGS[act.n % DARLINGS.length]) || it
 const roll = new T.Quaternion(), ZED = V(0, 0, 1)
 // Two taps to see whether anybody minds. Then all the way to the edge, looking at you. A pause. A flick.
 function perform(dt) {
-  let t = act.t; const b = act.b, busy = game.real - point.at < 2.5, REST = -.100, live = view.mode === 'menu'; if (!b) return; if (!(busy && t > 4 && t < 5)) t = act.t += dt; act.eyes = null; act.shut = undefined; act.wide = 0
+  let t = act.t; const b = act.b, busy = game.real - point.at < 2.5, REST = -.100, live = view.mode === 'menu'; if (!b) return; if (!view.idle && !(busy && t > 4 && t < 5)) t = act.t += dt; act.eyes = null; act.shut = undefined; act.wide = 0
   const travel = PEEK.x + REST - LIP - .004, tap = (at, d) => ss(at, at + .16, t) * d, goal = -(tap(5.7, .010) + tap(6.8, .010) + ss(7.7, 10.1, t) * (travel - .020)) + (t > 10.1 && t < 10.9 ? .0016 * Math.sin(t * 9) : 0), was = act.x
   if (t < 10.9) act.x = goal; else if (!act.drop) { if (!act.v) { act.v = -.42; if (live) audio.play('whack') } act.x += act.v * dt; if (PEEK.x + REST + act.x < LIP) { act.off = true; act.vy -= 9.81 * dt; act.y += act.vy * dt } if (act.y < -.42 && !act.crash) { act.crash = t; if (live) audio.play('glass', .9) } }
   b.body.q.premultiply(roll.setFromAxisAngle(ZED, -(act.x - was) / b.r))
@@ -113,8 +113,21 @@ function perform(dt) {
   const reach = ss(5.0, 5.5, t) * (1 - ss(11.3, 11.9, t)), back = .012 * (1 - ss(5.66, 5.72, t) + ss(5.95, 6.2, t) * (1 - ss(6.72, 6.8, t)) + ss(7.05, 7.3, t) * (1 - ss(7.55, 7.7, t)) + ss(10.4, 10.8, t) * (1 - ss(10.86, 10.92, t))), hand = t < 10.92 ? act.x : Math.max(act.x, -travel - .035)
   act.paw.set((REST + hand + .043 + .044 + back) * reach, .012 * reach, .012 * reach); act.bend = .5 * reach; act.lean = ss(0, 1, -hand / travel) * reach; act.show = ss(4.2, 5.7, t) * (1 - ss(11.6, 13.2, t))
   const at = t - (act.crash || 99)
-  act.eyes = t < 4.4 ? null : t < 5.8 ? [.02, -.04] : t < 6.4 ? [-.5, .15] : t < 11 ? [.03, -.05] : t < 12.7 ? [-1.25, .95] : t < 15.1 ? [.03, -.04] : t < 16.6 ? [-.45, .1] : null
-  if (t > 7.7 && t < 11 || t > 15.1) act.wide = 1; if (t > 9.7 && t < 11) act.shut = 1 - .5 * ss(9.8, 10.15, t) * ss(10.95, 10.87, t); if (t > 12.9 && t < 15) act.shut = 1 - .38 * ss(12.9, 13.2, t) - .62 * ss(13.7, 14, t) * ss(14.7, 14.35, t); act.twitch = at > 0 && at < .5 ? Math.sin(at * 6.28) : 0
+  // Find the bauble before each tap, then look straight at the witness for
+  // the final push. The reaching shoulder carries the eyes along with it.
+  if (t >= 4.4 && t < 16.6) {
+    const tall = camera.aspect < 1, lean = act.lean
+    const watching = t >= 4.83 && t < 5.96 || t >= 6.39 && t < 9.38 || t >= 15.1
+    if (watching) {
+      const dx = b.body.p.x - PEEK.x + .070 * lean, dz = b.body.p.z - PEEK.z
+      const dy = PEEK.y - .010 * lean - b.body.p.y, yaw = (tall ? .1 : -.10) - .16 * lean
+      const x = (Math.atan2(dx, dz) - yaw) / .51
+      const y = (Math.atan2(dy, Math.hypot(dx, dz)) - .07 * lean) / .43
+      act.eyes = {x: clamp(x, -1.95, 1), y: clamp(y, -.84, .9)}
+    } else if (t >= 10.86 && t < 12.7) act.eyes = {x: -1.43, y: 1.25}
+    else act.eyes = {x: (tall ? .06 : .24) + .44 * lean, y: -.09}
+  }
+  if (t > 7.7 && t < 11 || t > 15.1) act.wide = 1; if (t > 9.7 && t < 11) act.shut = 1 - .5 * ss(9.8, 10.15, t) * ss(10.95, 10.87, t); if (t > 12.9 && t < 15) act.shut = 1 - .38 * ss(12.9, 13.2, t) * ss(15, 14.66, t) - .62 * ss(13.7, 14, t) * ss(14.7, 14.35, t); act.twitch = at > 0 && at < .5 ? Math.sin(at * 6.28) : 0
   if (live) document.body.classList.toggle('act', t > 5 && t < 15 && !busy)
 }
 // THE STARE. The first small thing that falls in a round is also seen from where it lands: it comes down, and over
@@ -136,24 +149,46 @@ const CURL = {x: Math.cos(3.7), z: Math.sin(3.7)} // the low side of the basket
 const turnNow = {x: -.12, y: -.2, z: 0}
 function live(dt) {
   const f = cat.face; if (!cat.head) return
-  if (view.study !== undefined) { turnNow.x = turnNow.y = turnNow.z = 0; f.want.set(0, 0, 1); f.wish = .52; f.ears[0] = f.ears[1] = 0; f.shut = 0 ? 0 : undefined } else
-  if (view.mode === 'menu') { // it looks up at the tree, until you give it something better
-    const fresh = game.real - point.at < 5, glance = ss(.55, .8, Math.sin(game.real * .55 + 2.2)), wx = fresh ? point.x : act.eyes ? act.eyes[0] : lerp(-.62, .02, glance), wy = fresh ? point.y : act.eyes ? act.eyes[1] : lerp(.12, -.05, glance)
-    turnNow.y = damp(turnNow.y, -.02 + wx * .30, 2.2, dt); turnNow.x = damp(turnNow.x, .0 + wy * .13, 2.2, dt); turnNow.z = damp(turnNow.z, .05 - wx * .05, 2, dt); f.want.set(clamp(wx * .26 + .02, -.34, .34), clamp(-wy * .30 + .02, -.3, .3), 1).normalize(); f.wish = act.wide ? (act.t > 9.7 && act.t < 10.9 ? .5 : .95) : fresh ? .86 : .74; f.shut = act.shut; perform(dt); f.squint = 0; f.ears[0] = -.1 - (act.twitch || 0) * .9; f.ears[1] = .1
+  const mode = view.study === undefined ? view.mode : 'study', idle = cat.idle
+  const fresh = mode === 'menu' && game.real - point.at < 5
+  if (mode === 'menu') perform(dt)
+  const scripted = mode === 'menu' && !!act.eyes, focus = fresh ? point : scripted ? act.eyes : null
+  const active = mode === 'play' && (game.mode !== 'walk' || game.still < .25 || game.paw.out > 0 || game.crouch > 0)
+  idle.step(dt, {mode, focus, active, scripted, intent: scripted ? act.show : 0})
+  if (mode === 'study') { turnNow.x = turnNow.y = turnNow.z = 0; f.want.set(0, 0, 1); f.wish = .52; f.ears[0] = f.ears[1] = 0; f.shut = 1 } else
+  if (mode === 'menu') {
+    const {x, y, neckX, neckY, interest, tilt, sniff, chin} = idle
+    turnNow.y = damp(turnNow.y, -.02 + neckX * .30, 6.6, dt)
+    turnNow.x = damp(turnNow.x, neckY * .16 - .012 * chin - .014 * sniff + .047 * idle.nod, 6, dt)
+    turnNow.z = damp(turnNow.z, .045 - neckX * .055 + tilt, 4.5, dt)
+    // The eyes get there first and counter-rotate as the head catches up.
+    f.want.set(clamp(x * .51 - turnNow.y, -.37, .37), clamp(-y * .43 + turnNow.x + .02, -.31, .31), 1).normalize()
+    f.wish = act.wide ? (act.t > 9.7 && act.t < 10.9 ? .5 : .95) : (fresh ? .83 : .69) + .11 * interest
+    f.shut = act.shut; f.squint = 0; f.ears[0] = -.1 - act.twitch * .9; f.ears[1] = .1
   } else if (view.mode === 'face') { // it has seen what it has done
     const t = 2.1 - game.cut, side = ss(1.25, 1.4, t); turnNow.x = damp(turnNow.x, -.04, 8, dt); turnNow.y = damp(turnNow.y, -.16 * side, 7, dt); turnNow.z = damp(turnNow.z, .03, 6, dt); f.want.set(-.42 * side, -.04, 1).normalize(); f.wish = .82; f.squint = 0; f.ears[0] = -.55 * ss(.1, .3, t); f.ears[1] = .55 * ss(.1, .3, t); f.shut = t > .75 && t < .95 ? .1 : 1
   } else if (view.mode === 'ride') { ride.live(dt, game.treeDown)
   } else if (view.mode === 'alibi') { // fast asleep, all night, ask anybody
     const t = view.a = (view.a || 0) + dt, peek = ss(.75, .95, t) * ss(2.35, 2.15, t); f.shut = .95 * peek; cat.lids.wink.value = 1; f.squint = 0; f.wish = .72; f.ears[0] = -.1 - .7 * ss(.30, .42, t) * ss(.75, .55, t); f.ears[1] = -.35
-    turnNow.x = .16 + .012 * Math.sin(game.real * 2.4); turnNow.y = .10; turnNow.z = -.20; tmp.copy(camera.position); const s = ss(1.25, 1.4, t); cat.head.worldToLocal(tmp).normalize(); f.want.set(lerp(-.4, clamp(tmp.x, -.4, .4), s), lerp(.02, clamp(tmp.y, -.3, .3), s), 1).normalize()
+    turnNow.x = .16 + .014 * idle.chin; turnNow.y = .10; turnNow.z = -.20; tmp.copy(camera.position); const s = ss(1.25, 1.4, t); cat.head.worldToLocal(tmp).normalize(); f.want.set(lerp(-.4, clamp(tmp.x, -.4, .4), s), lerp(.02, clamp(tmp.y, -.3, .3), s), 1).normalize()
   } else if (view.mode === 'stare') {
     PEER.t += dt; const b = PEER.it.body.p
     if (PEER.out === undefined) { // Once the thing has left the picture, time all but stops. The eyes come up. Yes?
       project.copy(b).project(camera); const r = PEER.it.reach / (camera.position.distanceTo(b) * Math.tan(camera.fov * .00873)); if (b.y < .10 || Math.abs(project.y) > 1 + r || Math.abs(project.x) > 1 + r / camera.aspect) { PEER.out = PEER.t; PEER.said = false }
     }
     const since = PEER.out === undefined ? -1 : PEER.t - PEER.out, last = ss(0, .10, since); game.hold = since >= 0 && since < .95; if (since > .32 && !PEER.said) { PEER.said = true; audio.play('chirp', .7) } tmp.copy(b).lerp(camera.position, last); root.worldToLocal(tmp2.copy(tmp)).sub(HEAD); const yaw = Math.atan2(tmp2.x, tmp2.z), pitch = Math.atan2(-tmp2.y, Math.hypot(tmp2.x, tmp2.z)); cat.head.worldToLocal(tmp).normalize(); f.want.set(clamp(tmp.x, -.42, .42), clamp(tmp.y, -.34, .34), 1).normalize(); turnNow.x = damp(turnNow.x, clamp(pitch * .72, .3, .75), 7, dt); turnNow.y = damp(turnNow.y, clamp(yaw * (.35 + .5 * last), -.7, .7), 8, dt); turnNow.z = damp(turnNow.z, .10 + .12 * last, 5, dt); f.wish = .86; f.squint = 0; f.ears[0] = -.1; f.ears[1] = .1; f.shut = 1
-  } else if (view.mode === 'mug') { turnNow.x = damp(turnNow.x, .05, 6, dt); turnNow.y = damp(turnNow.y, .0, 6, dt); turnNow.z = damp(turnNow.z, .055, 6, dt); f.want.set(0, .03, 1).normalize(); f.wish = view.t < .5 ? .1 : .3; f.squint = game.ending?.innocent === false ? .2 : .75; f.ears[0] = -.35; f.ears[1] = .35; f.shut = game.ending?.innocent === false ? .56 * (1 - ss(0, .1, view.t % 4.2 - 3.2) * ss(.55, .3, view.t % 4.2 - 3.2)) : undefined }
-  cat.live(dt, random)
+  } else if (view.mode === 'mug') {
+    const guilty = game.ending?.innocent === false, glance = ss(1.55, 2.4, view.t)
+    turnNow.x = damp(turnNow.x, .05 + glance * .07 * idle.neckY, 6, dt)
+    turnNow.y = damp(turnNow.y, glance * .11 * idle.neckX, 6, dt)
+    turnNow.z = damp(turnNow.z, .055 + glance * idle.tilt * .6, 6, dt)
+    f.want.set(glance * .15 * idle.x, .03 - glance * .12 * idle.y, 1).normalize()
+    f.wish = view.t < .5 ? .1 : .3; f.squint = guilty ? .2 : .75; f.ears[0] = -.35; f.ears[1] = .35
+    f.shut = guilty ? .56 * idle.open : undefined
+  } else if (mode === 'play') {
+    f.ears[0] = f.ears[1] = 0; f.shut = undefined; f.squint = 0
+  }
+  cat.live(dt, mode)
 }
 let moonFor = '', roomShade = null
 // From the cat to the middle of the wreck, on the level.
@@ -206,22 +241,26 @@ function look(dt) {
   const tall = camera.aspect < 1
   if (view.mode === 'menu') {
     const into = view.study === undefined ? act.lean || 0 : 0; pose(turnNow, PEEK.x - .034 * into, PEEK.y - .278 - .010 * into, PEEK.z - .03, (tall ? .1 : -.10) - .16 * into); root.rotation.z = .13 * into; cat.head.rotation.z -= .06 * into; // the whole cat goes with the paw
+    if (view.study === undefined) {
+      cat.head.position.y += .25 * cat.idle.chin + .045 * cat.idle.sniff - .105 * cat.idle.nod
+      cat.head.position.z += .14 * cat.idle.chest + .16 * cat.idle.sniff
+    }
     const hx = PEEK.x, hy = PEEK.y, hz = PEEK.z
     // A long lens at the height of its eyes, the way one photographs a face.
     if (tall) { const low = .088 * ss(.5, .72, camera.aspect); const show = view.study === undefined ? act.show || 0 : 0, go = -.050 * show - .038 * into; eye.set(hx + .10 - .04 * show + go, hy + .045 - low, hz + .80 + .22 * show); to.set(hx - .012 + go, hy + .012 - low, hz); lookFrom(eye, to, 24) }
     else { const w = clamp((camera.aspect - 1) / .78, 0, 1); eye.set(hx + .015, hy + .035, hz + .62); to.set(hx - .072 * w - .004, hy + .006, hz); lookFrom(eye, to, 20) }
     if (view.study !== undefined) { eye.set(hx + Math.sin(view.study - .12) * .5, hy - .01, hz + Math.cos(view.study - .12) * .5); to.set(hx, hy - .01, hz); if (view.close) to.set(root.position.x + .018, HEAD.y * .01 + .003, root.position.z + .05); lookFrom(eye, to, view.close ? 8 : 24) }
-    const sway = Math.sin(game.real * .35) * .004; camera.position.x += sway; const d = camera.position.distanceTo(tmp.set(hx, hy, hz + .035)); aim.near = d - .035; aim.far = d + .025; aim.aperture = 2.6; aim.exposure = 1.3
+    const d = camera.position.distanceTo(tmp.set(hx, hy, hz + .035)); aim.near = d - .035; aim.far = d + .025; aim.aperture = 2.6; aim.exposure = 1.3
   } else if (view.mode === 'face') {
     const f = facingTree(tmp2).clone(), P = game.p; pose(turnNow, P.x, P.y, P.z, Math.atan2(f.x, f.z)); const z = tall ? .62 : .40; eye.set(P.x + f.x * z + f.z * .04, P.y + .272, P.z + f.z * z - f.x * .04); to.set(P.x + f.x * .03, P.y + .289, P.z + f.z * .03); if (game.shake > 0) to.y += Math.sin(game.real * 73) * .004 * game.shake; lookFrom(eye, to, 22 - 2.5 * ss(2.1, 0, game.cut)); const d = z - .06; aim.near = d - .035; aim.far = d + .03; aim.aperture = 2.2; aim.exposure = 1.75
   } else if (view.mode === 'ride') { // from the floor, in front of the falling tree
     ride.place(game.real); eye.copy(ride.eye); const fov = ride.aim(to, tall); if (game.shake > 0) { to.x += Math.sin(game.real * 61) * .02 * game.shake; to.y += Math.sin(game.real * 73) * .025 * game.shake } lookFrom(eye, to, fov); const d = eye.distanceTo(ride.head); aim.near = d * .7; aim.far = d + 1.4; aim.aperture = .8; aim.exposure = 2.15
   } else if (view.mode === 'alibi') { // its chin on the low side of the basket
-    const o = CURL, y = .154 + .002 * Math.sin(game.real * 2.4); pose(turnNow, BASKET.x + o.x * .20, y - .278, BASKET.z + o.z * .20, Math.atan2(o.x, o.z)); const z = tall ? .95 : .62; eye.set(BASKET.x + o.x * (.24 + z) - o.z * .10, .20, BASKET.z + o.z * (.24 + z) + o.x * .10); const m = tall ? .008 : 0; to.set(BASKET.x + o.x * .15 - o.z * m, .143, BASKET.z + o.z * .15 + o.x * m); lookFrom(eye, to, (tall ? clamp(15.6 / camera.aspect, 20, 32) : 17.5) - 1.5 * ss(0, 2.6, view.a || 0)); const d = eye.distanceTo(tmp2.set(BASKET.x + o.x * .25, .13, BASKET.z + o.z * .25)); aim.near = d - .06; aim.far = d + .08; aim.aperture = 1.6; aim.exposure = 1.9
+    const o = CURL, y = .154 + .0028 * cat.idle.chin; pose(turnNow, BASKET.x + o.x * .20, y - .278, BASKET.z + o.z * .20, Math.atan2(o.x, o.z)); const z = tall ? .95 : .62; eye.set(BASKET.x + o.x * (.24 + z) - o.z * .10, .20, BASKET.z + o.z * (.24 + z) + o.x * .10); const m = tall ? .008 : 0; to.set(BASKET.x + o.x * .15 - o.z * m, .143, BASKET.z + o.z * .15 + o.x * m); lookFrom(eye, to, (tall ? clamp(15.6 / camera.aspect, 20, 32) : 17.5) - 1.5 * ss(0, 2.6, view.a || 0)); const d = eye.distanceTo(tmp2.set(BASKET.x + o.x * .25, .13, BASKET.z + o.z * .25)); aim.near = d - .06; aim.far = d + .08; aim.aperture = 1.6; aim.exposure = 1.9
   } else if (view.mode === 'stare') { // flat on the floor, looking up
     const E = PEER.edge, f = PEER.dir, up = E.y + .052; pose(turnNow, E.x - f.x * .012, up - .278, E.z - f.z * .012, Math.atan2(f.x, f.z)); eye.copy(PEER.eye); tmp.copy(PEER.it.body.p); to.set(E.x, up, E.z).lerp(tmp, .10); lookFrom(eye, to, Math.atan((tall ? .172 : .103) / eye.distanceTo(tmp2.set(E.x, up, E.z))) * 114.6); { tmp2.set(-f.z, 0, f.x).applyQuaternion(q1.copy(camera.quaternion).invert()); const a = Math.atan2(tmp2.y, tmp2.x); camera.rotateZ(clamp(Math.atan(Math.tan(a)), -1, 1) * .62); const v = camera.fov * .01745; camera.rotateY(-v * camera.aspect * (tall ? .10 : .13)); camera.rotateX(v * (tall ? -.06 : .05)) } /* clear of the numbers */; const d = eye.distanceTo(tmp2.set(E.x, up, E.z)); aim.near = d * .62; aim.far = d + .08; aim.aperture = 1.1; aim.exposure = 2.3
   } else if (view.mode === 'mug') {
-    let wideLens = 0; pose(turnNow, SPOT.x, 0, SPOT.z, 0); const two = !tall && dog?.root.visible, k = clamp((camera.aspect - 1) / .78, 0, 1), z = tall ? .98 : two ? 1.02 : .86, side = two ? .17 * k : 0; eye.set(SPOT.x + side, .235, SPOT.z + z); to.set(SPOT.x + side, tall ? .12 : two ? .185 : .165, SPOT.z);
+    let wideLens = 0; pose(turnNow, SPOT.x, 0, SPOT.z, 0); cat.head.position.y += .24 * cat.idle.chin; const two = !tall && dog?.root.visible, k = clamp((camera.aspect - 1) / .78, 0, 1), z = tall ? .98 : two ? 1.02 : .86, side = two ? .17 * k : 0; eye.set(SPOT.x + side, .235, SPOT.z + z); to.set(SPOT.x + side, tall ? .12 : two ? .185 : .165, SPOT.z);
     if (dog?.root.visible) { const stack = camera.aspect < .7, both = tall && !stack; mug.box.visible = stack; stack ? dog.root.position.set(.045, .27, -.14) : dog.root.position.set(.33, 0, -.02); if (stack) { const q = ss(.47, .62, camera.aspect); wideLens = 7 * q; eye.set(SPOT.x + .025, .33 - .11 * q, SPOT.z + 1.56); to.set(SPOT.x + .02, .262 - .13 * q, SPOT.z) } else if (both) { const q = view.photo ? 0 : 1; wideLens = 7 * q; eye.set(SPOT.x + .165, .25 - .12 * q, SPOT.z + 1.36); to.set(SPOT.x + .165, .20 - .155 * q, SPOT.z) } else { eye.z = SPOT.z + Math.max(.98, 1.4 / camera.aspect); eye.x = to.x = SPOT.x + .155 } } else mug.box.visible = false
     lookFrom(eye, to, 33 + wideLens); const d = eye.z - SPOT.z - .06; aim.near = d - .06; aim.far = d + .3; aim.aperture = 1.6; aim.exposure = 1.2
   } else {
@@ -259,8 +298,8 @@ function look(dt) {
 const quat = new T.Quaternion(), shoulder = V(), foot = V(), self = new T.Group(); self.scale.setScalar(.01); scene.add(self)
 function showSelf() {
   const g = game, on = view.mode === 'play' && !(g.ending?.innocent); self.visible = on && !view.low; if (!cat.shade) return; cat.shade.visible = on && g.mode !== 'tree'; if (!on) return
-  self.position.copy(camera.position); self.quaternion.copy(camera.quaternion); self.scale.setScalar(.01 * (1 + .02 * Math.sin(g.real * 2.1))); self.position.y += g.gait.dip * .16
-  cat.shade.position.set(g.p.x + Math.sin(g.yaw) * .09, g.p.y - .02, g.p.z + Math.cos(g.yaw) * .09); cat.shade.rotation.y = g.yaw + Math.PI; cat.shade.userData.head.rotation.x = -g.pitch * .6
+  self.position.copy(camera.position); self.quaternion.copy(camera.quaternion); self.translateY(.0006 * cat.idle.chin * cat.idle.rest); self.position.y += g.gait.dip * .16
+  cat.shade.position.set(g.p.x + Math.sin(g.yaw) * .09, g.p.y - .02, g.p.z + Math.cos(g.yaw) * .09); cat.shade.rotation.y = g.yaw + Math.PI; cat.shade.userData.head.position.y = 27.8 + .24 * cat.idle.chin * cat.idle.rest; cat.shade.userData.head.rotation.x = -g.pitch * .6
 }
 const SIDES = [-1, 1], inBasket = v => v.set(BASKET.x + .01 * (v.x * CURL.z + v.z * CURL.x), v.y * .01, BASKET.z + .01 * (v.z * CURL.z - v.x * CURL.x))
 const inView = (p, size) => { const q = tmp2.copy(p).applyMatrix4(camera.matrixWorldInverse), h = -q.z * Math.tan(camera.fov * .00873); return q.z < 0 && Math.abs(q.y) < h + size && Math.abs(q.x) < h * camera.aspect + size }
@@ -284,7 +323,7 @@ function showPaws() {
   const g = game, on = view.mode === 'play' && !(g.ending?.innocent); if (perch.visible = on && g.mode === 'tree') perch.place(g); paws.visible = on || view.mode !== 'play' && view.mode !== 'face'; wrist.tuck.value.set(0, 0, 0); cat.lids.neck.value = 0; if (!on) arms.value.forEach(a => { a.w = 0 }); if (!on) [...cat.paws, ...cat.hind].forEach(p => tone(p, .8, 1, view.mode === 'menu' ? .74 : view.mode === 'ride' ? .92 : .88, 0, view.mode === 'menu' ? .5 : .75)); cat.paws.forEach(p => { p.userData.pads.visible = view.mode !== 'menu' }) // seen from in front, a thick arm behind a paw is a sleeve. And from the side a pad is a red cut
   for (const p of cat.hind) p.visible = view.mode === 'ride'; cat.frighten?.(view.mode === 'ride'); cat.swish?.(view.mode === 'mug' ? .36 : 0) // beside the feet, so that both show under the board
   if (view.mode === 'ride') ride.hands()
-  else if (view.mode === 'alibi') { cat.curl.scale.y = .01 * (1 + .016 * Math.sin(game.real * 2.4)); cat.paws[0].visible = false; tone(cat.paws[1], .7, 1, .9, 0, .5); fold(cat, {at: inBasket, size: .0092}) }
+  else if (view.mode === 'alibi') { cat.curl.scale.y = .01 * (1 + .031 * cat.idle.chest); cat.paws[0].visible = false; tone(cat.paws[1], .7, 1, .9, 0, .5); fold(cat, {at: inBasket, size: .0092}) }
   else if (view.mode === 'stare') { // both paws on the edge, one of them still out
     const E = PEER.edge, f = PEER.dir, a = Math.atan2(f.x, f.z); cat.paws.forEach((p, i) => {
       // The one that did it shows its open palm and waves, clear of the whiskers, the elbow behind the edge. Then it lies down beside the other.
@@ -299,22 +338,28 @@ function showPaws() {
     else { const w = Math.sin(view.t * 1.6 + i) * .004; tone(p, .5, 1.35, 1.06); p.userData.wrist.flare.value = 1.5; p.userData.wrist.bow.value = s * 1.6; flex(p, .2, .2, .8); leg(p, shoulder.set(SPOT.x + s * .041, .168, SPOT.z + .006), tmp.set(SPOT.x + s * ((view.photo ? .080 : lerp(.069, .080, ss(.46, .85, camera.aspect))) + w), .314, SPOT.z + .053), {size: .0092, up: tmp3.set(0, 0, -1)}) }
   })
   else if (view.mode === 'menu') cat.paws.forEach((p, i) => { // two paws on the edge of the table, the legs up to the shoulders behind them
-    const s = SIDES[i], knead = .5 + .5 * Math.sin(game.real * 1.7 + i * Math.PI), lean = act.lean || 0, out = i ? 0 : act.bend * 2, hold = ss(0, .3, out), limp = out * ss(10.95, 11.15, act.t), w = p.userData.wrist
+    const breath = view.study === undefined ? cat.idle.chest : 0
+    const s = SIDES[i], knead = .5 + .24 * breath + s * .32 * cat.idle.neckX, lean = act.lean || 0, out = i ? 0 : act.bend * 2, hold = ss(0, .3, out), limp = out * ss(10.95, 11.15, act.t), w = p.userData.wrist
     // It leans on its elbow. When it reaches, the elbow comes up beside the chest. Once the bauble is gone the arm is long and slim, wider at the shoulder and at the paw.
     flex(p, lerp(.02, .1, hold) - .04 * limp, .03, lerp(1.1, 2.2, out) - limp, lerp(.7 + .3 * knead, .62, hold)); w.thin.value = lerp(.74, 1, out) - .25 * limp; w.flare.value = lerp(1, 1.55, out) + .25 * limp
-    tmp.set(PEEK.x + s * .046 + .003, .4298 + .0017 * out - .0012 * knead, PEEK.z + .066 + i * .006); if (!i) tmp.add(act.paw); else tmp.x -= .040 * lean
-    leg(p, shoulder.set(PEEK.x + s * .036 - .050 * lean, .4300 - .012 * (i ? lean : 0) + .020 * out - .017 * limp, PEEK.z - .050 + .020 * (out - limp)), tmp, {size: .0086, least: .82, roll: -s * .10 - out * .34})
+    tmp.set(PEEK.x + s * .046 + .003, .4292 + .0017 * out, PEEK.z + .066 + i * .006); if (!i) tmp.add(act.paw); else tmp.x -= .040 * lean
+    leg(p, shoulder.set(PEEK.x + s * .036 - .050 * lean, .4300 + .0018 * breath - .012 * (i ? lean : 0) + .020 * out - .017 * limp, PEEK.z - .050 + .020 * (out - limp)), tmp, {size: .0086, least: .82, roll: -s * .10 - out * .34})
   })
   { // what rests on the table darkens the wood under it, and on the menu the bauble is mirrored in it
     const n = room.shine.near.value, off = v => v.set(0, -9, 0, .01); if (view.mode === 'menu') { const b = act.b; b && b.body.p.y > .3 && b.body.p.x > LIP - b.r ? n[0].set(b.body.p.x, b.body.p.y, b.body.p.z, b.r) : off(n[0]); if (b) room.shine.ball.value.set(b.tint || '#8a0f14'); cat.paws.forEach((p, i) => { const q = p.userData.at; n[1 + i].set(q.x, q.y + .004, q.z + .006, .0135) }); off(n[3]) }
     else { off(n[0]); ['milk', 'cookies', 'globe'].forEach((id, i) => { const it = item(id), q = it.body.p, r = id === 'cookies' ? .062 : .036; !it.broken && q.y > .41 && q.x > LIP ? n[1 + i].set(q.x, .42 + r * .8, q.z, r) : off(n[1 + i]) }) }
   }
   // Stretched out on the trunk it is slimmer than sitting.
-  root.visible = view.mode !== 'play'; if (cat.body) { const lie = view.mode === 'alibi'; cat.parts.headFur.material.uniforms.gloss.value = lie ? .4 : 1; cat.body.visible = view.mode !== 'stare' && !lie; cat.curl.visible = lie; cat.body.rotation.x = 0; cat.body.position.set(0, 0, 0); cat.body.scale.set(1, 1, 1); if (view.mode === 'ride') { cat.body.scale.set(.93, 1.03, .80); cat.body.position.y = -.4 } if (!lie) cat.lids.wink.value = 0 } if (!on) return
+  root.visible = view.mode !== 'play'; if (cat.body) { const lie = view.mode === 'alibi'; cat.parts.headFur.material.uniforms.gloss.value = lie ? .4 : 1; cat.body.visible = view.mode !== 'stare' && !lie; cat.curl.visible = lie; cat.body.rotation.x = 0; cat.body.position.set(0, 0, 0); cat.body.scale.set(1, 1, 1); if (view.mode === 'ride') { cat.body.scale.set(.93, 1.03, .80); cat.body.position.y = -.4 } if (!lie) cat.lids.wink.value = 0 }
+  if ((view.mode === 'menu' && view.study === undefined) || view.mode === 'mug') {
+    const b = cat.idle.chest
+    cat.body.scale.set(1 + .016 * b, 1 + .012 * b, 1 + .022 * b)
+  }
+  if (!on) return
   const cy = Math.cos(g.yaw), sy = Math.sin(g.yaw), w = g.paw, k = view.peep || 0, hang = g.gait.hang; cat.paws.forEach((p, i) => {
     const s = SIDES[i], me = w.side === s, out = me ? w.out : 0, busy = out, f = g.gait.paw(g, i), blot = blots[i]; blot.visible = false
     const load = f.ground * (1 - busy) * f.load
-    { const beside = s * lerp(.046, .022 - .115 * .8 * k * (me ? 1 : 0), busy) + g.gait.sway * (1 - busy), behind = lerp(.06 - f.forward, -.045, busy); shoulder.set(g.eye.x + beside * cy + behind * sy, g.eye.y - lerp(.15 - .008 * f.curl - g.crouch * .018, lerp(.205, .125, hang), busy), g.eye.z - beside * sy + behind * cy) } // one that reaches comes up from under the chin, wherever the head leans
+    { const beside = s * lerp(.046, .022 - .115 * .8 * k * (me ? 1 : 0), busy) + g.gait.sway * (1 - busy), behind = lerp(.06 - f.forward, -.045, busy); shoulder.set(g.eye.x + beside * cy + behind * sy, g.eye.y + .0026 * cat.idle.chest * cat.idle.rest * (1 - busy) - lerp(.15 - .008 * f.curl - g.crouch * .018, lerp(.205, .125, hang), busy), g.eye.z - beside * sy + behind * cy) } // one that reaches comes up from under the chin, wherever the head leans
     tmp.set(g.p.x + f.x * cy - f.z * sy, g.p.y + f.y - .0025 * load, g.p.z - f.x * sy - f.z * cy)
     // Constrain an incoming paw to the actual ledge before contact. It
     // must see the same rim, rug and nearby props as the first stance.
@@ -475,6 +520,7 @@ const ready = (async () => {
   const dim = new T.Scene(), pm = new T.PMREMGenerator(renderer); dim.background = new T.Color(.03, .035, .05); envTarget = pm.fromScene(dim, 0, .1, 10, {size: 128}); scene.environment = envTarget.texture; scene.environmentIntensity = .55; pm.dispose(); wetCam.update(renderer, dim); cat.E.wet.value = room.shine.scenery.value = wetCube.texture; props.look.scenery.value = cube.texture
   // Until the room is there, the table under its paws is only a shade, with a little of the fire on the far edge.
   const {x0, x1, z0, z1, y} = PERCHES.table, ledge = new T.Mesh(new T.BoxGeometry(x1 - x0, .035, z1 - z0, 1, 1, 12).translate((x0 + x1) / 2, y - .0175, (z0 + z1) / 2), new T.MeshBasicMaterial({vertexColors: true})); { const g = ledge.geometry, p = g.attributes.position, c = []; for (let i = 0; i < p.count; i++) { const k = ss(z0 + .26, z0, p.getZ(i)); c.push(.030 * k + .0012, .012 * k + .0012, .005 * k + .0016) } g.setAttribute('color', new T.Float32BufferAttribute(c, 3)) } scene.add(ledge)
+  if (!FILM) cat.resetIdle(Date.now() % 1e9)
   menu(); later.forEach(o => { o.visible = false }); view.dawn = 0; await lens.warm(root); view.alone = true; mark('cat shaders'); start(); await pause()
   if (!FILM) await soon(26); busy = true // first the control for slow devices has its look, and the building that follows must not confuse it
   await Promise.all(['700 40px Barlow', '500 40px Barlow', '800 40px Fraunces'].map(f => document.fonts.load(f))); mug.chart()
@@ -490,6 +536,7 @@ function item(id) { return props.all.find(o => o.id === id) }
 const until = (f, most) => { for (let t = 0; t < most && !f(); t += STEP) advance(STEP) }
 const crime = innocent => { begin(); for (const id of ['milk', 'vase', 'clock', 'laptop']) game.count(item(id)); for (const b of props.baubles.filter(b => b.special).slice(0, 3)) game.count(b); game.treeDown = true; game.count({name: 'The tree', price: 1250}); for (const id of ['milk', 'vase', 'clock']) props.smash(item(id), 4, random); tree.set(.34, .30, .2, .2); advance(4); game.ending = {innocent, t: 9}; game.total = innocent ? game.score * 2 : game.score; game.screen = 'over'; showMug(); advance(1.6) }
 const shots = {
+  idle: {about: 'Watching the room before reaching for the bauble', set() { view.idle = true; perform(0) }},
   menu: {about: 'What a stranger sees first', set() { advance(2.2) }},
   start: {about: 'The first second of a round', set() { begin(); advance(.6) }},
   room: {about: 'The room from the floor', set() { place(.35, 1.55, -1.0, .75, -1.4); advance(.6) }},
@@ -524,6 +571,6 @@ const shots = {
   face: {about: 'Work light: the face from the front', set() { view.study = 0; advance(1) }}, 'face-34': {about: 'Work light: three quarters', set() { view.study = -.6; advance(1) }}, eye: {about: 'Work light: one eye', set() { view.study = 0; view.close = true; advance(1) }}, 'eye-34': {about: 'Work light: one eye from the other side', set() { view.study = -.6; view.close = true; advance(1) }}, side: {about: 'Work light: from the side', set() { view.study = 1.45; advance(1) }}
 }
 film({ready, lens, advance, draw, press: (n, d) => game.press(n, d), look: (x, y = 0) => game.look(x, y), get bot() { return game.bot }, set bot(on) { game.bot = on },
-  reset() { spare = 0; audio.hush(false); audio.tense = 0; game.bot = false; game.real = 0; view = {mode: 'menu', t: 0, dawn: 1}; Object.assign(turnNow, {x: -.12, y: -.2, z: 0}); Object.assign(cat.face, {t: 0, blink: 0, next: 30}); point.at = -9; if (cat.coat !== 'orange') wear('orange'); menu() },
+  reset(seed) { spare = 0; frameDt = 0; audio.hush(false); audio.tense = 0; game.bot = false; game.real = 0; view = {mode: 'menu', t: 0, dawn: 1}; Object.assign(turnNow, {x: -.12, y: -.2, z: 0}); cat.resetIdle(seed); point.at = -9; if (cat.coat !== 'orange') wear('orange'); menu() },
   shots, state: () => ({screen: game.screen, score: game.score, left: +game.left.toFixed(1), noise: +game.noise.toFixed(0), phase: game.phase, mode: game.mode, bill: game.bill.length, tree: game.treeDown ? 'down' : +tree.state.angle.toFixed(2), x: +game.p.x.toFixed(2), z: +game.p.z.toFixed(2)}), sound: (name, seconds) => audio.offline(name, seconds), rewind: () => audio.rewind(), track: (from, seconds) => audio.track(from, seconds)})
 if (FILM) window.cat3 = {game, tree, props, cat, view, wear, scene, lens, T, field, camera, aim, wrist, paws, ride, flex, leg, act, PEEK, selfie, renderer}

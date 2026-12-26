@@ -71,19 +71,48 @@ vec3 tucked(vec3 p){float x=abs(p.x),k=max(tuck.x*smoothstep(12.5,7.5,p.y)*smoot
 // White fur stays white by a fire: the light on it is taken for nearly neutral, as an eye would. `k` is how much.
 export const tonedGLSL = `vec3 toned(vec3 c,float k){return mix(c,dot(c,vec3(.30,.55,.15))*vec3(1.15,1.,.81),k);}`
 const n4 = v => v.toFixed(4), EYE_AT = `vec3(sign(root.x)*${n4(EYE.x)},${n4(EYE.y)},${n4(EYE.z)})`
-const vertex = (shadow, face, paw) => `
+// A pad turns first and the fine ends trail behind. Rotate each original segment
+// about its start, preserving its length even during a quick change of direction.
+const whiskGLSL = (view, seg) => `
+uniform vec4 whisk,whiskTip;
+vec3 swept(vec3 v,vec2 a){
+  vec2 s=sin(a),c=cos(a);
+  v.xz=mat2(c.x,s.x,-s.x,c.x)*v.xz;
+  v.xy=mat2(c.y,s.y,-s.y,c.y)*v.xy;
+  return v;
+}
+void fanWhisker(vec3 seat,vec3 dir,vec3 tip,float len,float t,inout vec3 p,inout vec3 tangent){
+  vec2 start=root.x<0. ? whisk.xy : whisk.zw;
+  vec2 endAngle=root.x<0. ? whiskTip.xy : whiskTip.zw;
+  if(dot(start,start)+dot(endAngle,endAngle)==0.)return;
+  // The camera looks down -Z. Brow hairs sit above the muzzle and turn much less.
+  vec2 gain=sign(root.x)*(.92+.16*shape.z)*${view === 'self' ? 'vec2(-.4,.4)' : 'vec2(root.y>1. ? .24 : 1.)'};
+  start*=gain;endAngle*=gain;
+  const float count=${seg}.;
+  p=seat;
+  int steps=int(t*count+.5);
+  for(int i=0;i<steps;i++){
+    float u=(float(i)+.5)/count;
+    // The derivative of the original quadratic at the midpoint is the exact chord per unit t.
+    p+=len/count*swept(mix(dir,tip,u),mix(start,endAngle,smoothstep(.05,1.,u)));
+  }
+  tangent=swept(tangent,mix(start,endAngle,smoothstep(.05,1.,t)));
+}`
+const vertex = (shadow, face, paw, whiskers, seg) => `
 attribute vec3 root,normalDir,lean,tintA,tintB;attribute vec3 shape;attribute float tuft;${face ? 'attribute vec3 shutRoot,shutNormal;' : ''}
 uniform vec2 screen;uniform vec3 breeze;uniform float puff${shadow ? '' : ',wider'};
 varying vec3 vA,vB,vT,vN,vW;varying float vt,vRand,vCover,vRoot${face && !shadow ? ',vSheen' : ''};
 #include <common>
 ${shadow ? '' : '#include <shadowmap_pars_vertex>'}
 ${face ? lidGLSL : ''}${paw === 'legs' ? tuckGLSL : paw ? wristGLSL : ''}
+${whiskers ? whiskGLSL(whiskers, seg) : ''}
 void main(){
   float t=position.y,len=shape.x;
   ${face ? `float lid=lidAt(root),shut0=1.-open*(root.x>0.?1.-wink:1.);if(lid<.03+.04*shut0*shut0){gl_Position=vec4(2.,2.,2.,1.);return;}len*=mix(.35,1.,smoothstep(.05,.45,lid));{vec3 e=root-${EYE_AT};len*=1.+1.7*shut0*smoothstep(${n4(1.95 * K)},${n4(1.35 * K)},length(e))*smoothstep(.04,.30,lid);}` : ''}
   vec3 seat=root,up=normalDir,comb=lean;${face ? `{float k=shut0*shut0*shut0;seat=necked(mix(root,shutRoot,k));up=normalize(mix(normalDir,shutNormal,k));vec3 along=lean-up*dot(lean,up);comb=mix(lean,along*(length(lean)/max(length(along),.05)),k);}` : ''}
   vec3 dir=normalize(up*(.75+puff)+comb),tip=normalize(up*(.16+puff)+comb*1.35+breeze*(.4+shape.z));
   vec3 c=seat+len*(dir*t+(tip-dir)*t*t*.5),tangent=normalize(dir+(tip-dir)*t);
+  ${whiskers ? 'fanWhisker(seat,dir,tip,len,t,c,tangent);' : ''}
   vec3 nd=up;${paw === 'legs' ? 'c+=tucked(root)-root;' : paw ? `
   // Reaching changes the length of the foreleg. Keep the nap over the toes the same length and angle.
   float unscale=length(modelMatrix[0].xyz)/length(modelMatrix[2].xyz);
@@ -187,7 +216,7 @@ function material(face, paw) {
   }
 }
 // hairs: list of {root, normal, lean, length, width}. `dye(root, normal, rand, a, b)` gives root and tip colour.
-export function fur(count, fill, random, {face = false, seg = detail.hair, cast = true, least = .12, soft = false, paw = false, mixed = false} = {}) {
+export function fur(count, fill, random, {face = false, seg = detail.hair, cast = true, least = .12, soft = false, paw = false, mixed = false, whiskers = false} = {}) {
   const g = strand(seg), D = {root: new Float32Array(count * 3), normalDir: new Float32Array(count * 3), lean: new Float32Array(count * 3), shape: new Float32Array(count * 3)}; let n = 0; if (face) { D.shutRoot = new Float32Array(count * 3); D.shutNormal = new Float32Array(count * 3) }
   fill((root, normal, lean, length, width, shut) => { if (n >= count) return; if (face) { const [q, m] = shut || [root, normal]; D.shutRoot.set([q.x, q.y, q.z], n * 3); D.shutNormal.set([m.x, m.y, m.z], n * 3) } D.root.set([root.x, root.y, root.z], n * 3); D.normalDir.set([normal.x, normal.y, normal.z], n * 3); D.lean.set([lean.x, lean.y, lean.z], n * 3); D.shape.set([length, width, random()], n * 3); n++ })
   // Shuffled, so that any first part of the list is an even, thinner coat: that is what casts shadows and what a phone may drop.
@@ -202,13 +231,24 @@ export function fur(count, fill, random, {face = false, seg = detail.hair, cast 
   }
   g.setAttribute('tuft', new T.InstancedBufferAttribute(tufts, 1, true))
   const m = material(face, paw); let look = m.look
-  if (soft || least !== .12) {
+  if (soft || least !== .12 || whiskers) {
     look = m.look.clone()
     // A whisker adds what it covers to the alpha of the picture. By that the lens knows it, and keeps it sharp in front of what is not.
     if (soft) Object.assign(look, {alphaToCoverage: false, transparent: true, defines: {SOFT_WHISKER: 1}, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneFactor})
     Object.assign(look.uniforms, field, {screen, breeze, turn, least: {value: least}})
   }
   const o = new T.Mesh(g, look); o.customDepthMaterial = m.cast; o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false
+  if (whiskers) {
+    // Forward and lift in radians for the -X pad, then the +X pad.
+    const angles = {whisk: {value: new T.Vector4(0, 0, 0, 0)}, whiskTip: {value: new T.Vector4(0, 0, 0, 0)}}
+    look.vertexShader = vertex(false, face, paw, whiskers, seg)
+    Object.assign(look.uniforms, angles)
+    if (cast) {
+      const depth = o.customDepthMaterial = m.cast.clone()
+      depth.vertexShader = vertex(true, face, paw, whiskers, seg)
+      Object.assign(depth.uniforms, m.cast.uniforms, angles)
+    }
+  }
   // Further off fewer hairs do: `part` says how many of them are drawn, `wide` how much thicker they are for it.
   o.userData.part = o.userData.wide = 1; o.onBeforeRender = (a, b, c, d, m) => { if (m.uniforms.wider.value !== o.userData.wide) { m.uniforms.wider.value = o.userData.wide; m.uniformsNeedUpdate = true } }; o.onBeforeShadow = () => { g.instanceCount = Math.ceil(n * (o.userData.shade || .28) * Math.min(1, o.userData.part * 1.4)) }; o.onAfterShadow = () => { g.instanceCount = Math.ceil(n * o.userData.part) }; o.userData.thin = (k, wide = 1) => { o.userData.part = k; o.userData.wide = wide; g.instanceCount = Math.ceil(n * k) }
   const p = new T.Vector3(), q = new T.Vector3(), a = new T.Color(), b = new T.Color()

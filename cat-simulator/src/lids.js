@@ -37,14 +37,17 @@ float lidAt(vec3 p){
   float a=atan(q.x,max(q.z,.02)),b=atan(q.y,length(q.xz));b-=a*.24+.0;
   float t=clamp((a+.03)/(a<-.03?.76:.80),-1.,1.),s=pow(1.-t*t,.68);
   float o=open*(p.x>0.?1.-wink:1.),shut=(1.-o)*(1.-o)*(1.-o);
+  // Soften the steep inside corner halfway through a blink. Leave the
+  // open socket and the final line of contact exactly where they were.
+  float halfway=4.*o*(1.-o);b+=.135*a*halfway;
   // Shut, the lower lid comes up to meet the upper one, in a flat line that rises towards the ear.
-  float low=mix(-.55*s*(1.-.55*squint)-.05*smoothstep(-.5,-1.,t),-.27*s+.15*t-.05,shut),high=mix(low,.60*s*(1.-.2*squint),o);
+  float low=mix(-.55*s*(1.-.55*squint)-.05*smoothstep(-.5,-1.,t),-.27*s+.15*t-.05,shut)+.06*s*halfway,high=mix(low,.60*s*(1.-.2*squint),o);
   // The corners end round, not in a slit.
   float end=.13*smoothstep(.84,1.,abs(t))+.03*shut*smoothstep(.35,1.,abs(t));
   return max(max(max(b-high,low-b)+end,abs(a+.03)-(a<-.03?.86:.80)),(length(q)-${n(REACH)})*2.6);
 }`
 export function lidAt(px, py, pz, open = 1) {
   const s = Math.sign(px) || 1; let x = (px - s * EYE.x) * s, y = py - EYE.y, z = pz - EYE.z; if (z < -.1 || x * x + y * y + z * z > 4.6 * K * K) return 1
-  const c = Math.cos(EYE.out), i = Math.sin(EYE.out), X = x * c - z * i, Z = z * c + x * i, a = Math.atan2(X, Math.max(Z, .02)), b = Math.atan2(y, Math.hypot(X, Z)) - a * .24
-  const shut = (1 - open) ** 3, w = a < -.03 ? .86 : .80, t = Math.max(-1, Math.min(1, (a + .03) / w)), q = Math.pow(1 - t * t, .68), low = -.55 * q * (1 - shut) + (-.27 * q + .15 * t - .05) * shut, high = low + (.60 * q - low) * open; const f = Math.max(0, Math.min(1, (Math.abs(t) - .84) / .16)), end = .13 * f * f * (3 - 2 * f) + .03 * shut * ((g => g * g * (3 - 2 * g))(Math.max(0, Math.min(1, (Math.abs(t) - .35) / .65)))); return Math.max(b - high + end, low - b + end, Math.abs(a + .03) - w, (Math.hypot(x, y, z) - REACH) * 2.6)
+  const c = Math.cos(EYE.out), i = Math.sin(EYE.out), X = x * c - z * i, Z = z * c + x * i, a = Math.atan2(X, Math.max(Z, .02)), halfway = 4 * open * (1 - open), b = Math.atan2(y, Math.hypot(X, Z)) - a * (.24 - .135 * halfway)
+  const shut = (1 - open) ** 3, w = a < -.03 ? .86 : .80, t = Math.max(-1, Math.min(1, (a + .03) / w)), q = Math.pow(1 - t * t, .68), low = -.55 * q * (1 - shut) + (-.27 * q + .15 * t - .05) * shut + .06 * q * halfway, high = low + (.60 * q - low) * open; const f = Math.max(0, Math.min(1, (Math.abs(t) - .84) / .16)), end = .13 * f * f * (3 - 2 * f) + .03 * shut * ((g => g * g * (3 - 2 * g))(Math.max(0, Math.min(1, (Math.abs(t) - .35) / .65)))); return Math.max(b - high + end, low - b + end, Math.abs(a + .03) - w, (Math.hypot(x, y, z) - REACH) * 2.6)
 }
