@@ -1,11 +1,13 @@
 // Things that can be knocked over, what they cost, and what is left of them.
 import * as T from 'three'
 import {V, at, clamp, dice, join, lathe, mix, paint, rbox, ss, tube} from './util.js'
-import {bounceGLSL, field, lit, plain} from './light.js'
+import {bounceGLSL, field, glassShade, lit, plain} from './light.js'
 import {noiseGLSL} from './util.js'
 import {Body} from './bodies.js'
+import {tableBumps} from './tabletop.js'
 import {PERCHES, RUG} from './room.js'
 import {spillHeight} from './tracks.js'
+import {createMilk, glassMass, milkGeometry, milkMass} from './milk.js'
 
 // Gold leaf with glitter: every grain has a tilt of its own and flashes when it faces the eye, as bright as the light around it allows.
 const STAR = {key: 'star', gloss: 'roughnessFactor=.26+.22*vn(lp.xy*900.);', final: `{
@@ -18,7 +20,7 @@ const can = (r, h, top) => ({kind: 'can', r, h, top}), box = (w, h, d) => ({kind
 // Everything is built round its middle.
 const mid = (g, h) => g.translate(0, -h / 2, 0)
 const LIST = [
-  {id: 'milk', name: 'Santa’s milk', price: 85, why: 'Rug cleaning', on: 'table', x: .225, z: -.17, shape: can(.033, .125, .037), mass: .32, breaks: 'glass', tint: '#f4f7f6', spill: '#f6f1e6', quiet: .7, make: () => ({solid: P(mid(lathe([[0, .006], [.0285, .006], [.031, .085], [0, .085]]), .125), new T.Color(1.7, 1.58, 1.34), .35), glass: mid(lathe([[0, 0], [.031, 0], [.033, .006], [.0365, .125], [.0345, .125], [.0312, .008], [0, .007]], 48), .125)})},
+  {id: 'milk', name: 'Santa’s milk', price: 85, why: 'Rug cleaning', on: 'table', x: .225, z: -.17, shape: can(.033, .125, .037), mass: glassMass + milkMass, breaks: 'glass', tint: '#f4f7f6', spill: '#f6f1e6', quiet: .7, make: () => ({solid: milkGeometry(), glass: mid(lathe([[0, 0], [.031, 0], [.033, .006], [.0365, .125], [.0345, .125], [.0312, .008], [0, .007]], 48), .125)})},
   {id: 'cookies', name: 'Santa’s cookies', price: 64, why: 'The good china', on: 'table', x: .40, z: .11, shape: can(.075, .045, .088), mass: .4, breaks: 'china', tint: '#e9e2d3', make: () => ({solid: join([P(mid(lathe([[0, 0], [.05, 0], [.055, .004], [.088, .016], [.087, .019], [.052, .008], [0, .007]], 56), .045), '#ece5d6', .2), P(mid(lathe([[.0868, .0165], [.0885, .0175], [.0868, .0195]], 56), .045), '#a3202a', .25), ...[[0, .012, 0], [.03, .013, .02], [-.032, .013, .014], [.004, .024, -.018], [.012, .033, .012]].flatMap(([x, y, z], i) => [P(at(new T.CylinderGeometry(.026, .028, .009, 22, 1), x, y - .0145, z, i * .12, i, .09 * (i % 3 - 1)), i % 2 ? '#a8682e' : '#b97a3a', .9), ...[0, 1, 2, 3].map(k => P(at(new T.SphereGeometry(.0034, 6, 5), x + Math.cos(k * 1.7 + i) * .015, y - .0095, z + Math.sin(k * 1.7 + i) * .015), '#2a130a', .5))])])})},
   {id: 'globe', name: 'Snow globe from Vienna', price: 140, on: 'table', x: 1.24, z: .10, shape: can(.036, .105, .034), mass: .45, breaks: 'glass', tint: '#dcebf2', spill: '#a9c4d6', make: () => ({solid: join([P(mid(lathe([[0, 0], [.04, 0], [.041, .006], [.036, .012], [.034, .024], [.028, .03], [0, .03]], 40), .105), '#5a1a14', .3), P(mid(lathe([[.0375, .009], [.0395, .0105], [.0375, .012]], 40), .105), '#c79a48', .25, 1), P(at(new T.SphereGeometry(.03, 24, 8, 0, 6.3, 2.1, 1.1), 0, .0135, 0), '#e9f0f6', .8), ...[0, 1, 2].map(i => P(at(new T.ConeGeometry(.0105 - i * .0024, .014, 9), -.006, .001 + i * .0085, .002), '#1d5230', .7)), P(at(new T.BoxGeometry(.011, .01, .01), .012, -.004, .004), '#c96a3c', .6), P(at(new T.ConeGeometry(.0095, .008, 4), .012, .005, .004, 0, .78, 0), '#f0f4f8', .7)]), glass: at(new T.SphereGeometry(.034, 40, 28), 0, .0165, 0)})},
   {id: 'remote', name: 'The remote', price: 29, why: 'Batteries under the sofa', on: 'table', x: .84, z: .14, turn: 1.2, shape: box(.048, .018, .17), mass: .15, make: () => ({solid: join([P(rbox(.048, .018, .17, .007), '#0d0d10', .4), ...Array.from({length: 15}, (_, i) => P(at(new T.CylinderGeometry(.0042, .0042, .003, 10), (i % 3 - 1) * .0125, .0095, .05 - (i / 3 | 0) * .02), i === 0 ? '#c22a20' : '#5a5a62', .5))])})},
@@ -43,8 +45,17 @@ export function createProps(scene, tree, {phone = false} = {}) {
   const solidM = plain(), list = [], r = dice(21), group = new T.Group(); scene.add(group)
   const glass = lit(glassy(), {key: 'glass'})
   const add = (d, y) => { const {solid, glass: g, screen} = d.make(), o = new T.Group(), s = new T.Mesh(solid, solidM); s.castShadow = true; s.receiveShadow = d.id !== 'milk'; o.add(s); if (screen) o.add(new T.Mesh(screen, sheet()))
-    if (g) { const m = new T.Mesh(g, glass); m.renderOrder = 3; o.add(m) } group.add(o); const h = d.shape.h, b = new Body(d.shape, d.mass, d.light ? {bounce: .02, grip: .5} : d.breaks ? {bounce: .12} : {}), it = {...d, object: o, body: b, home: V(d.x, y + h / 2 + .0003, d.z), reach: Math.max(d.shape.r ?? d.shape.w / 2, h / 2)}; list.push(it); return it }
+    if (g) { const m = new T.Mesh(g, glass); m.renderOrder = 3; o.add(m) } group.add(o)
+    const h = d.shape.h, material = d.light ? {bounce: .02, grip: .5} : d.breaks ? {bounce: .12} : {}
+    const b = new Body(d.shape, d.mass, {...material, prop: d.id})
+    const it = {...d, object: o, body: b, home: V(d.x, y + h / 2 + .0003, d.z), reach: Math.max(d.shape.r ?? d.shape.w / 2, h / 2)}
+    list.push(it)
+    return it
+  }
   for (const d of LIST) add(d, PERCHES[d.on].y)
+  const tableware = list.filter(it => it.body.table)
+  const tumbler = list.find(it => it.id === 'milk')
+  const milk = createMilk(tumbler.object.children[0].geometry)
   const paperTorn = GIFTS.map(([x, z, w, h, d, c, ribbon, turn], i) => add({id: 'gift' + i, gift: true, name: ['Present for Emma', 'Present for Dad', 'Present, no name', 'Present for Grandma', 'Present for the dog'][i], price: [45, 60, 20, 80, 12][i], why: 'Opened early', on: 'floor', x, z, turn, shape: box(w, h, d), mass: 2.2 + w * 8, make: () => ({solid: join([P(rbox(w, h, d, .006), c, .38), P(rbox(w + .003, h + .003, .026, .004), ribbon, .28), P(rbox(.026, h + .003, d + .003, .004), ribbon, .28), ...[-1, 1].flatMap(s => [P(at(new T.TorusGeometry(.026, .0075, 6, 20).scale(1, .75, 1.3), s * .026, h / 2 + .016, 0, 0, .3 * s, s * .5), ribbon, .28), P(at(rbox(.012, .003, .07, .001, 1), s * .02, h / 2 + .006, .035, .1, s * .5, 0), ribbon, .28)])])})}, 0))
   // --- baubles: one instanced ball with a cap, each on its own hook ---
   const N = Math.min(tree.hooks.length, phone ? 34 : 46), hooks = tree.hooks.slice(0, N), look = {catAt: {value: V(0, -9, 0)}, catFrame: {value: V(1, 1, 0)}, selfie: {value: null}, scenery: {value: null}, keyAt: {value: V(0, 9, 0)}, keyC: {value: new T.Color(0)}}
@@ -105,7 +116,9 @@ export function createProps(scene, tree, {phone = false} = {}) {
       if (rings >= ROPE) return; side.addScaledVector(dir, -side.dot(dir)); if (side.lengthSq() < 1e-6) side.set(dir.y, dir.z, dir.x).cross(dir); a.copy(side.normalize()); b.crossVectors(dir, a); const o = rings * SIDES
       for (let i = 0; i < SIDES; i++) { const t = i / SIDES * 6.28319, c = Math.cos(twist), s = Math.sin(twist), w = 1 + flat, px = Math.cos(t) * w, py = Math.sin(t) / w, l = Math.hypot(px / w / w, py * w * w), nx = px / w / w / l, ny = py * w * w / l, k = Math.sqrt(1 - cap * cap); for (const [j, d] of [[0, 'x'], [1, 'y'], [2, 'z']]) { rp[(o + i) * 3 + j] = p[d] + (a[d] * (px * c - py * s) + b[d] * (px * s + py * c)) * r; rn[(o + i) * 3 + j] = (a[d] * (nx * c - ny * s) + b[d] * (nx * s + ny * c)) * k + dir[d] * cap } if (open) { const i2 = (i + 1) % SIDES, q = o - SIDES; ri[ix++] = q + i; ri[ix++] = q + i2; ri[ix++] = o + i; ri[ix++] = q + i2; ri[ix++] = o + i2; ri[ix++] = o + i } } rings++ }
     const live = stream.filter(d => d.flat === 0 && wet[d.k] === d); let run = []; for (const d of live) d.roped = false
-    const lay = () => { const n = run.length; if (n > 2) {
+    // Each run needs three rings for each cap. Keep the individual beads
+    // visible if a broken stream has no room left for a complete run.
+    const lay = () => { const n = run.length; if (n > 2 && rings + n + 6 <= ROPE) {
       let P = run.map(d => d.p); for (let k = 0; k < 5; k++) P = P.map((p, i) => i && i < n - 1 ? V().copy(p).multiplyScalar(2).add(P[i - 1]).add(P[i + 1]).multiplyScalar(.25) : p); const gap = i => (P[Math.max(0, i)].distanceTo(P[Math.min(n - 1, i + 1)]))
       const F = run.map(d => .75 * Math.exp(-d.t * 9)), R = run.map((d, i) => d.r * clamp(Math.sqrt(.0021 / Math.max(.0008, (gap(i - 1) + gap(i)) * .5)), .28, 1.12) * (1 + Math.min(.5, d.t * 5) * Math.sin(d.n * .82 + 1.6 * Math.sin(d.n * .23))) * (.55 + .45 * ss(-1, 4, i) + .3 * Math.exp(-((i - 4) ** 2) / 6)) * (.22 + .78 * ss(-1, 7, n - 1 - i))), S = R.map((q, i) => (R[Math.max(0, i - 1)] + 2 * q + R[Math.min(n - 1, i + 1)]) / 4)
       along.copy(P[1]).sub(P[0]).normalize(); for (const t of [.97, .7, .35]) ring(c0.copy(P[0]).addScaledVector(along, -S[0] * t), S[0] * Math.sqrt(1 - t * t), along, t < .9, -t)
@@ -122,59 +135,120 @@ export function createProps(scene, tree, {phone = false} = {}) {
   const sheetM = new T.Mesh(sheetG, lit(new T.MeshStandardMaterial({color: '#fff', roughness: .14, side: T.DoubleSide}), {key: 'crown', uniforms: {tear, scenery: look.scenery}, vertex: 'attribute vec3 spot;varying vec3 vSpot;//head\nvSpot=spot;', head: wetHead + 'varying vec3 vSpot;uniform float tear;', colour: 'float web=.7*vn(vSpot.xy*3.2+vec2(vSpot.z*3.1,-vSpot.z*2.5))+.3*vn(vSpot.xy*7.+vec2(-vSpot.z*6.,vSpot.z*5.))-tear*(.40+.80*vSpot.z);if(web<0.)discard;', final: wetGlow})); sheetM.frustumCulled = false; group.add(sheetM)
   const lip = a => { const f = (.5 + .5 * Math.cos(11 * a + .8 * Math.sin(2 * a + splash.turn))) ** 2; return [.50 + .11 * Math.sin(2 * a + splash.turn * 3) + .05 * f, .82 + .15 * Math.sin(3 * a + splash.turn) + .30 * f] }
   function rise() {
-    const t = splash.age; sheetM.visible = t < .2; if (!sheetM.visible) return; tear.value = clamp((t - .022) / .10, 0, 1) * 1.2
+    const scale = splash.scale ?? 1, t = splash.age / Math.sqrt(scale)
+    sheetM.visible = t < .2
+    if (!sheetM.visible) return
+    tear.value = clamp((t - .022) / .10, 0, 1) * 1.2
     for (let i = 0; i < ROUND; i++) {
       const a = i / ROUND * 6.28319, x = Math.cos(a), z = Math.sin(a), [out, up] = lip(a), [o2, u2] = lip(a + .03), da = (o2 - out) / .03, db = (u2 - up) / .03
       for (let j = 0; j < ROWS; j++) {
         const h = j / (ROWS - 1), age = Math.max(0, t - LATE * (1 - h)), kr = .6 + .4 * h, ku = .35 + .65 * h, r = FROM + out * kr * age, k = (j * ROUND + i) * 3
         const tr = out * (.4 * age + kr * LATE), ty = up * (.65 * age + ku * LATE) - 9.81 * age * LATE, nr = ty * r, ny = -tr * r, na = tr * db * ku * age - ty * da * kr * age, l = Math.hypot(nr, ny, na)
-        sp[k] = splash.p.x + x * r; sp[k + 1] = splash.p.y + Math.max(0, up * ku * age - 4.905 * age * age); sp[k + 2] = splash.p.z + z * r; sn[k] = (nr * x - na * z) / l; sn[k + 1] = ny / l; sn[k + 2] = (nr * z + na * x) / l
+        sp[k] = splash.p.x + scale * x * r
+        sp[k + 1] = splash.p.y + scale * Math.max(0, up * ku * age - 4.905 * age * age)
+        sp[k + 2] = splash.p.z + scale * z * r
+        sn[k] = (nr * x - na * z) / l; sn[k + 1] = ny / l; sn[k + 2] = (nr * z + na * x) / l
       }
     }
     sheetG.attributes.position.needsUpdate = sheetG.attributes.normal.needsUpdate = true
   }
-  function crown(p, tint, random) {
-    splash.p.set(p.x, spillHeight(p.x, p.z) + .0005, p.z); splash.turn = random() * 6.283; splash.age = 0; sheetM.material.color.set(tint); const n = Math.floor(D * .6), q = V(), v = V()
-    const thrown = (a, h, size, k = 1, hide = 0) => { const [out, up] = lip(a), x = Math.cos(a), z = Math.sin(a), side = out * (.6 + .4 * h) * k, d = drop(q.set(p.x + x * FROM, splash.p.y, p.z + z * FROM), v.set(x * side, up * (.35 + .65 * h) * k, z * side), size, tint, .3); d.wait = LATE * (1 - h); d.hide = hide }
+  const table = PERCHES.table
+  const onTable = (x, z) => x >= table.x0 && x <= table.x1 && z >= table.z0 && z <= table.z1
+  const support = p => p.y >= table.y - .004 && onTable(p.x, p.z) ? table.y : spillHeight(p.x, p.z)
+  function crown(p, tint, random, amount) {
+    splash.p.set(p.x, support(p) + .0005, p.z)
+    splash.turn = random() * 6.283
+    splash.age = 0
+    sheetM.material.color.set(tint)
+    // A partially emptied glass makes a smaller crown. Scale launch speed
+    // and flight time together so the droplets stay on the crest under gravity.
+    splash.scale = Math.cbrt(amount)
+    const speed = Math.sqrt(splash.scale), start = FROM * splash.scale
+    const n = Math.floor(D * .6 * splash.scale ** 2), q = V(), v = V()
+    const toss = (a, side, up, size, soft) => {
+      const x = Math.cos(a), z = Math.sin(a)
+      q.set(p.x + x * start, splash.p.y, p.z + z * start)
+      v.set(x * side, up, z * side).multiplyScalar(speed)
+      return drop(q, v, size * speed, tint, soft)
+    }
+    const thrown = (a, h, size, k = 1, hide = 0) => {
+      const [out, up] = lip(a)
+      const d = toss(a, out * (.6 + .4 * h) * k, up * (.35 + .65 * h) * k, size, .3)
+      d.wait = speed * LATE * (1 - h)
+      d.hide = speed * hide
+    }
     for (let i = 0; i < n; i++) {
       const u = i / n, a = random() * 6.283
       if (i < 11) { let best = 0, top = 0; for (let k = 0; k < 12; k++) { const b = (i + k / 12) / 11 * 6.283, y = lip(b)[1]; if (y > top) { top = y; best = b } } thrown(best, 1, .0030 + .0015 * random(), 1.0) } // a bead at the tip of each finger
       else if (u < .62) { const h = random(); thrown(a, h, .0007 + .0028 * random() ** 3, .95 + .1 * random(), .035 + .06 * (1 - h) + .03 * random()) } // what the sheet tears into
-      else { const out = .5 + random() * 1.7, up = random() < .3 ? 1.3 + random() * .9 : .25 + random() * .9; drop(q.set(p.x + Math.cos(a) * FROM, splash.p.y, p.z + Math.sin(a) * FROM), v.set(Math.cos(a) * out, up, Math.sin(a) * out), .0004 + .0011 * random() ** 2, tint, .5) } // spray
+      else { const out = .5 + random() * 1.7, up = random() < .3 ? 1.3 + random() * .9 : .25 + random() * .9; toss(a, out, up, .0004 + .0011 * random() ** 2, .5) } // spray
+    }
+  }
+  function stepDrop(d, dt) {
+    if (!d || d.flat >= 1) return
+    if (d.hide > 0) d.hide -= dt
+    if (d.wait > 0) { d.wait -= dt; return }
+    if (d.flat > 0) { d.flat = Math.min(1, d.flat + dt * 14); return }
+    if (d.t !== undefined) d.t += dt
+    const {p, v} = d, before = p.y
+    v.y -= 9.81 * dt
+    p.addScaledVector(v, dt)
+    if (v.y >= 0) return
+    // Check the point where the flight crosses the top, including a fast
+    // stream just clearing the edge. Milk underneath can't stick to the table.
+    let floor = spillHeight(p.x, p.z)
+    if (before >= table.y - .004 && p.y <= table.y + .002) {
+      const back = clamp((p.y - table.y) / v.y, 0, dt)
+      const x = p.x - back * v.x, z = p.z - back * v.z
+      if (onTable(x, z)) {
+        p.set(x, table.y, z)
+        floor = table.y
+      }
+    }
+    if (p.y > floor + .002) return
+    p.y = floor + d.r * .12
+    d.flat = .01
+    if (d.amount) {
+      spill(p, tumbler.spill, .25 * Math.sqrt(d.amount), true)
+      d.amount = 0
     }
   }
   function stepDrops(dt) {
-    for (const d of wet) {
-      if (!d || d.flat >= 1) continue
-      if (d.hide > 0) d.hide -= dt
-      if (d.wait > 0) { d.wait -= dt; continue }
-      if (d.flat > 0) { d.flat = Math.min(1, d.flat + dt * 14); continue }
-      if (d.t !== undefined) d.t += dt
-      d.v.y -= 9.81 * dt
-      d.p.addScaledVector(d.v, dt)
-      if (d.v.y > 0) continue
-      // Spray can clear the rug. Rest the flattened bead on its own landing surface.
-      const t = PERCHES.table, floor = spillHeight(d.p.x, d.p.z)
-      if (d.p.y < floor + .002) {
-        d.p.y = floor + d.r * .12
-        d.flat = .01
-      } else if (d.v.y < 0 && d.p.x > t.x0 && d.p.x < t.x1 && d.p.z > t.z0 && d.p.z < t.z1 &&
-          d.p.y < t.y + .002 && d.p.y > t.y - .03) {
-        d.p.y = t.y + .0005
-        d.flat = .01
-      }
+    for (const d of wet) stepDrop(d, dt)
+    // A burst of spray can recycle a visual slot on mobile before the milk
+    // that occupied it has landed. Finish that flight exactly once.
+    for (const d of stream) if (d.amount && wet[d.k] !== d) stepDrop(d, dt)
+  }
+  function pour(it, dt, random) {
+    if (it.broken || !it.level || dt <= 0) return
+    const amount = milk.step(it.body, dt)
+    it.level = milk.level
+    if (amount) it.body.setMass(glassMass + milkMass * it.level)
+    it.owed += amount
+    // Sample by volume so slow motion doesn't multiply the particle count.
+    if (!it.owed || (amount && it.level && it.owed < 1 / 80)) return
+    const r = .002 + .0055 * Math.sqrt(clamp(amount / dt / 4, 0, 1))
+    const bead = drop(milk.rim, milk.velocity, r, it.spill, .15, true)
+    bead.amount = it.owed
+    it.owed = 0
+    if (random() < .08) {
+      const v = milk.velocity.clone()
+      v.x += (random() - .5) * .5
+      v.z += (random() - .5) * .5
+      drop(milk.rim, v, r * .34, it.spill, .2)
     }
   }
-  // What spins in the air throws out what is in it.
-  function pour(it, dt, random) { if (it.level === undefined) it.level = 1; if (it.broken || it.body.fallT < .02 || it.level < .22) return; const up = V(0, 1, 0).applyQuaternion(it.body.q); if (up.y > .75) return; it.level -= dt * 5.5; it.owed = (it.owed || 0) + dt * 420; const h = it.body.shape.h / 2, low = V(0, -1, 0).addScaledVector(up, up.y), rim = it.body.p.clone().addScaledVector(up, h).addScaledVector(low, .027), v = V(), full = .0035 + .0045 * Math.sqrt(Math.sin(Math.PI * clamp((it.level - .22) / .78, 0, 1))); while (it.owed > 1) { it.owed--; const a = it.level * 9, stray = random() < .08, j = stray ? .5 : .012; v.copy(it.body.v).addScaledVector(up, .62 + .14 * Math.sin(a * 2.3)); v.x += Math.sin(a * 1.7) * .035 + (random() - .5) * j; v.y += (random() - .5) * j; v.z += Math.cos(a * 2.1) * .035 + (random() - .5) * j; drop(rim, v, stray ? .0009 + .0026 * random() ** 2 : full, it.spill, stray ? .2 : .15, !stray) } }
   function stepBits(dt) { for (let i = 0; i < S; i++) { const b = bits[i]; if (!b || b.rest) continue; b.v.y -= 9.81 * dt; b.p.addScaledVector(b.v, dt); const w = b.w.length(); if (w > .01) b.q.premultiply(Q.setFromAxisAngle(X.copy(b.w).divideScalar(w), w * dt)); let g = .003; const t = PERCHES.table; if (b.p.x > t.x0 && b.p.x < t.x1 && b.p.z > t.z0 && b.p.z < t.z1 && b.p.y > t.y - .06) g = t.y + .003; if (b.p.y < g) { b.p.y = g; if (b.v.y < 0) b.v.y *= -.3; b.v.x *= .72; b.v.z *= .72; b.w.multiplyScalar(.6); if (Math.abs(b.v.y) < .12) { b.rest = true; Y.set(0, 1, 0).applyQuaternion(b.q); b.q.premultiply(Q.setFromUnitVectors(Y, Z.set((i % 7 - 3) * .05, Y.y < 0 ? -1 : 1, (i % 5 - 2) * .06).normalize())) } } } }
-  const pools = Array.from({length: 4}, () => {
+  function poolMesh(tabletop) {
+    const bounds = tabletop ? new T.Vector4((table.x1 + table.x0) / 2, (table.z1 + table.z0) / 2,
+      (table.x1 - table.x0) / 2, (table.z1 - table.z0) / 2) : new T.Vector4(RUG.x, RUG.z, RUG.w, RUG.d)
     const material = lit(new T.MeshPhysicalMaterial({color: '#fff', roughness: .08,
       transparent: true, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false}), {
       key: 'pool',
-      uniforms: {rugBounds: {value: new T.Vector4(RUG.x, RUG.z, RUG.w, RUG.d)}},
-      head: `
-        uniform vec4 rugBounds;
+      uniforms: {poolBounds: {value: bounds}, bevel: {value: tabletop ? .012 : .006}},
+      head: glassShade + `
+        uniform vec4 poolBounds;
+        uniform float bevel;
         float pool(vec2 q){
           float a=atan(q.y,q.x),l=length(q);
           vec2 o=vec2(cos(a),sin(a));
@@ -188,37 +262,69 @@ export function createProps(scene, tree, {phone = false} = {}) {
         float dome(vec2 q){return sqrt(clamp(-pool(q)/.13,0.,1.));}
         vec3 poolN;`,
       colour: `
-        // Feather inwards on the selected surface. The wool has a rounded edge.
-        vec2 edge=rugBounds.zw-abs(wp.xz-rugBounds.xy);
-        float rug=step(${RUG.h * .5},wp.y);
-        float margin=min(edge.x,edge.y)*mix(-1.,1.,rug);
-        float support=smoothstep(0.,max(fwidth(margin),mix(.0005,.006,rug)),margin);
+        // Clip to the raised surface, or outside the rug on the bare boards.
+        vec2 edge=poolBounds.zw-abs(wp.xz-poolBounds.xy);
+        float raised=step(${RUG.h * .5},wp.y);
+        float margin=min(edge.x,edge.y)*mix(-1.,1.,raised);
+        float support=smoothstep(0.,max(fwidth(margin),mix(.0005,bevel,raised)),margin);
         vec2 q=lp.xz*2.;
         float d=pool(q),aa=max(.02,.55*fwidth(d));
         diffuseColor.a*=support*(1.-smoothstep(-aa,aa,d));
         float h=dome(q);
         poolN=normalize(vec3((h-dome(q+vec2(.02,0.)))*3.,1.,(h-dome(q+vec2(0.,.02)))*3.));`,
       bump: 'normal=normalize((viewMatrix*vec4(poolN,0.)).xyz);',
-      final: 'outgoingLight+=diffuseColor.rgb*bounce(wp,poolN)*.9;'
+      final: 'outgoingLight+=diffuseColor.rgb*bounce(wp,poolN)*.9; outgoingLight*=shadeUnderGlass(wp);'
     })
     const m = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material)
     m.visible = false
     m.renderOrder = 2
     group.add(m)
     return {m, size: 0, goal: 0}
-  })
-  let poolAt = 0
-  const spill = ({x, z}, colour, size) => {
-    const o = pools[poolAt = (poolAt + 1) % pools.length]
-    Object.assign(o, {x, z, colour, size: .02, goal: size})
+  }
+  // Only the floor pools are offered to the paw tracks in game.js.
+  const pools = Array.from({length: 8}, () => poolMesh(false))
+  const tablePools = Array.from({length: 4}, () => poolMesh(true))
+  const allPools = [...pools, ...tablePools]
+  function spill(p, colour, size, merge = false) {
+    const {x, z} = p, y = support(p)
+    const layer = y === table.y ? tablePools : pools
+    const free = layer.find(o => !o.goal)
+    let near, distance = Infinity
+    if (merge) for (const o of layer) {
+      if (!o.goal || o.y !== y || o.colour !== colour) continue
+      const d = Math.hypot(x - o.x, z - o.z)
+      if (d < distance) { near = o; distance = d }
+    }
+    if (near && (!free || distance < .04 + .32 * near.goal)) {
+      // Pool area grows with volume. In-flight milk isn't counted here yet.
+      near.goal = Math.hypot(near.goal, size)
+      return
+    }
+    const o = free || layer.reduce((a, b) => a.goal < b.goal ? a : b)
+    Object.assign(o, {x, y, z, colour, size: Math.min(.02, size), goal: size})
     o.m.material.color.set(colour)
-    o.m.position.set(x, spillHeight(x, z) + .0015, z)
+    o.m.position.set(x, y + .0015, z)
     o.m.visible = true
   }
 
   const all = [...list, ...baubles], hookNow = V(), acc = V()
-  function resetOne(it) { it.capLoose = false; if (it.bauble) it.body.R = it.r; it.gone = it.broken = it.loose = it.counted = false; it.slip = 0; it.fall = null; const b = it.body; b.v.set(0, 0, 0); b.w.set(0, 0, 0); b.awake = false; b.air = b.fallT = 0; b.rest = it.home?.y ?? 9; if (it.bauble) { it.dir.set(0, -1, 0); it.vel.set(0, 0, 0); b.q.identity(); return } if (it.star) { b.q.identity(); it.object.visible = true; return } b.p.copy(it.home); b.from = b.p.y; b.q.setFromAxisAngle(V(0, 1, 0), it.turn || 0); it.object.visible = true }
-  function smash(it, speed, random) { it.broken = true; (it.burst ??= V()).copy(it.body.p); const p = it.body.p, v = it.body.v; if (it.object) it.object.visible = false; if (it.bauble) { it.capLoose = true; it.body.R = it.r * .24; it.body.v.multiplyScalar(.3).add(V((random() - .5) * .9, 1.1, (random() - .5) * .9)); it.body.w.set((random() - .5) * 30, 0, (random() - .5) * 30); it.body.awake = true } burst(p, v, it.bauble ? it.r : Math.min(.06, it.reach * .55), it.tint, it.bauble ? 84 : 80, random, clamp(speed / 4, .5, 1.5), !it.bauble && it.breaks === 'glass' ? 1 : 0, !!it.bauble); if (it.spill) { spill(p, it.spill, .25); crown(p, it.spill, random) } }
+  function resetOne(it) { it.capLoose = false; if (it.bauble) it.body.R = it.r; it.gone = it.broken = it.loose = it.counted = false; it.slip = 0; it.fall = null; const b = it.body; b.v.set(0, 0, 0); b.w.set(0, 0, 0); b.awake = false; b.air = b.fallT = b.still = b.touching = 0; b.rest = it.home?.y ?? 9; if (it.bauble) { it.dir.set(0, -1, 0); it.vel.set(0, 0, 0); b.q.identity(); return } if (it.star) { b.q.identity(); it.object.visible = true; return } b.p.copy(it.home); b.from = b.p.y; b.q.setFromAxisAngle(V(0, 1, 0), it.turn || 0); it.object.visible = true }
+  function smash(it, speed, random) {
+    if (it.broken) return
+    it.broken = true
+    it.burst ??= V()
+    it.burst.copy(it.body.p)
+    const p = it.body.p, v = it.body.v
+    if (it.object) it.object.visible = false
+    if (it.bauble) { it.capLoose = true; it.body.R = it.r * .24; it.body.v.multiplyScalar(.3).add(V((random() - .5) * .9, 1.1, (random() - .5) * .9)); it.body.w.set((random() - .5) * 30, 0, (random() - .5) * 30); it.body.awake = true }
+    burst(p, v, it.bauble ? it.r : Math.min(.06, it.reach * .55), it.tint, it.bauble ? 84 : 80, random, clamp(speed / 4, .5, 1.5), !it.bauble && it.breaks === 'glass' ? 1 : 0, !!it.bauble)
+    if (it.spill) {
+      const amount = it === tumbler ? milk.empty() + it.owed : 1
+      if (it === tumbler) it.level = it.owed = 0
+      if (amount > 0) spill(p, it.spill, .25 * Math.sqrt(amount), true)
+      if (amount > .08) crown(p, it.spill, random, amount)
+    }
+  }
   // on: {land(it, speed, floor)} — called when something comes down after a flight.
   function step(dt, random, on) {
     for (const it of baubles) {
@@ -229,18 +335,41 @@ export function createProps(scene, tree, {phone = false} = {}) {
         it.body.p.copy(hookNow).addScaledVector(it.dir, L); if (it.body.p.y < it.r) { it.body.p.y = it.r } it.body.q.setFromUnitVectors(down, it.dir)
       } else it.body.step(dt, (speed, floor) => on.land(it, speed, floor))
     }
-    for (const it of list) { if (it.star && !it.loose) { tree.toWorld(it.hook, it.body.p); it.body.q.copy(tree.group.quaternion); continue } if (!it.broken) it.body.step(dt, (speed, floor) => on.land(it, speed, floor)); if (it.id === 'milk') pour(it, dt, random) }
-    stepBits(dt); for (const o of pools) if (o.m.visible && o.size < o.goal) o.size = Math.min(o.goal, o.size + dt * (o.goal - o.size + .01) * 9); stepDrops(dt); splash.age += dt
+    for (const it of list) { if (it.star && !it.loose) { tree.toWorld(it.hook, it.body.p); it.body.q.copy(tree.group.quaternion); continue } if (!it.broken) it.body.step(dt, (speed, floor) => on.land(it, speed, floor)) }
+    tableBumps(tableware)
+    stepBits(dt)
+    for (const o of allPools) if (o.m.visible && o.size < o.goal) o.size = Math.min(o.goal, o.size + dt * (o.goal - o.size + .01) * 9)
+    stepDrops(dt)
+    // The lip is already at the end of this step. Newly emitted drops
+    // should leave it on the next one, especially as slow motion starts.
+    pour(tumbler, dt, random)
+    splash.age += dt
   }
   function free(it) { if (it.loose || !(it.bauble || it.star)) return; it.loose = true; it.body.awake = true; it.body.from = it.body.rest = it.body.p.y; it.body.fallT = 0; it.body.air = .001; if (it.bauble) { it.body.v.copy(it.hv || V()); it.body.v.x += it.vel.x * it.string; it.body.v.z += it.vel.z * it.string; it.body.v.clampLength(0, 4) } else it.body.v.set(0, 0, 0) }
   function draw() {
     baubles.forEach((it, i) => { const s = it.broken ? 0 : it.r; M4.compose(it.body.p, it.body.q, X.set(s, s, s)); ball.setMatrixAt(i, M4); if (it.capLoose) M4.compose(Y.copy(it.body.p).addScaledVector(Z.set(0, 1, 0).applyQuaternion(it.body.q), -1.08 * it.r), it.body.q, X.set(it.r, it.r, it.r)); cap.setMatrixAt(i, M4) }); ball.instanceMatrix.needsUpdate = cap.instanceMatrix.needsUpdate = true
-    for (const it of list) { it.object.position.copy(it.body.p); it.object.quaternion.copy(it.body.q); if (it.id === 'milk') { const k = it.level ?? 1, o = it.object.children[0]; o.scale.y = k; o.position.y = -(1 - k) * it.body.shape.h / 2 } }
+    for (const it of list) { it.object.position.copy(it.body.p); it.object.quaternion.copy(it.body.q) }
+    milk.draw()
     for (let i = 0; i < S; i++) { const b = bits[i]; if (b) shards.setMatrixAt(i, M4.compose(b.p, b.q, X.set(b.s, b.s, b.s))) } shards.instanceMatrix.needsUpdate = true
     pourOut(); rise(); for (let i = 0; i < D; i++) { const d = wet[i]; if (!d) continue; if (d.roped && !d.flat || d.hide > 0) { drops.setMatrixAt(i, M4.makeScale(0, 0, 0)); continue } const f = d.flat, s = d.v.length(), k = 1 + Math.min(1.6, s * .55) * (d.soft ?? 1) * (1 - Math.min(1, f * 4)); if (f > 0) Q.setFromAxisAngle(Y.set(0, 1, 0), Math.atan2(-d.v.z, d.v.x)); else Q.setFromUnitVectors(Z.set(0, 1, 0), s < .01 ? Y.set(0, 1, 0) : Y.copy(d.v).divideScalar(s)); const wide = Math.min(d.r, .0052) * (1 + f * 1.4), along = 1 + f * Math.min(.9, Math.hypot(d.v.x, d.v.z) * .55); drops.setMatrixAt(i, M4.compose(d.p, Q, f > 0 ? X.set(wide * along, d.r * Math.max(.12, 1 - f), wide) : X.set(d.r / Math.sqrt(k), d.r * k, d.r / Math.sqrt(k)))) } drops.instanceMatrix.needsUpdate = true
-    for (const o of pools) o.m.scale.set(o.size, 1, o.size)
+    for (const o of allPools) o.m.scale.set(o.size, 1, o.size)
   }
-  function reset() { all.forEach(resetOne); for (const it of baubles) { it.last = it.hv = null } bits.length = wet.length = stream.length = 0; splash.age = 9; for (const it of list) it.level = 1; for (let i = 0; i < D; i++) drops.setMatrixAt(i, new T.Matrix4().makeScale(0, 0, 0)); const z = new T.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < S; i++) shards.setMatrixAt(i, z); for (const o of pools) { o.m.visible = false; o.size = 0 } const on = {land() {}}; step(1e-3, () => .5, on); draw() }
+  function reset() {
+    all.forEach(resetOne)
+    for (const it of baubles) it.last = it.hv = null
+    bits.length = wetAt = wet.length = stream.length = 0
+    splash.age = 9
+    milk.reset()
+    tumbler.level = 1
+    tumbler.body.setMass(tumbler.mass)
+    tumbler.owed = 0
+    const z = new T.Matrix4().makeScale(0, 0, 0)
+    for (let i = 0; i < D; i++) drops.setMatrixAt(i, z)
+    for (let i = 0; i < S; i++) shards.setMatrixAt(i, z)
+    for (const o of allPools) { o.m.visible = false; o.size = o.goal = 0 }
+    step(1e-3, () => .5, {land() {}})
+    draw()
+  }
   reset()
-  return {group, list, baubles, all, star, look, step, draw, reset, free, smash, burst, spill, pools, bits, ball, cap}
+  return {group, list, baubles, all, star, look, step, draw, reset, free, smash, burst, spill, pools, tablePools, bits, ball, cap}
 }

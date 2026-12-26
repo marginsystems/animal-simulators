@@ -19,14 +19,33 @@ function can(p, shape, out) {
   return out.set(p.x * k, t * h - half, p.z * k)
 }
 
-export function contact(it, eye, yaw, side) {
+// Store the sight line to the centre at pickup. The player can steer the
+// paw with the reticle, but neither the head lean nor the object's own
+// translation should make a low push creep up the side of a moving glass.
+export function pawAim(it, eye, yaw, pitch, sight) {
+  if (!it || !Number.isFinite(pitch) || !['milk', 'cookies', 'globe'].includes(it.id)) return null
+  const {p, shape} = it.body
+  const d = sight || new Vector3().subVectors(p, eye)
+  const range = Math.hypot(d.x, d.z)
+  const relative = Math.atan2(-d.x, -d.z) - yaw
+  const angle = Math.atan2(Math.sin(relative), Math.cos(relative))
+  const across = range * Math.tan(clamp(angle, -1, 1))
+  const radius = shape.top ?? shape.r
+  const half = shape.h / 2
+  const lift = it.id === 'cookies' ? .018 - half :
+    clamp(Math.hypot(range, across) * Math.tan(pitch) - d.y, .021 - half, half - .012)
+  return {sight: d, lift, offset: clamp(across / radius, -.73, .73)}
+}
+
+export function contact(it, eye, yaw, side, target = null) {
   const {p, q, shape} = it.body
   const dir = new Vector3(p.x - eye.x, 0, p.z - eye.z), distance = dir.length()
   if (distance < 1e-7) dir.set(-Math.sin(yaw), 0, -Math.cos(yaw))
   else dir.divideScalar(distance)
 
   // A little to the left or right of centre, using the actual line of push.
-  const slant = side * (shape.kind === 'ball' ? .32 : shape.kind === 'can' ? .21 : 0)
+  const slant = target ? target.offset / Math.sqrt(1 - target.offset ** 2) :
+    side * (shape.kind === 'ball' ? .32 : shape.kind === 'can' ? .21 : 0)
   const near = new Vector3(-dir.x - slant * dir.z, 0, -dir.z + slant * dir.x).normalize()
   if (shape.kind === 'ball') {
     const r = it.r ?? shape.r
@@ -43,15 +62,29 @@ export function contact(it, eye, yaw, side) {
   const extent = box ? size.length() : Math.hypot(Math.max(shape.r, top), half)
   // Aim just above the middle. Even the low remote leaves room for the
   // paw underneath. Looking straight down, approach from above the object.
-  const lift = Math.max(.017 - half, Math.min(.032, .30 * half))
+  const lift = target?.lift ?? Math.max(.017 - half, Math.min(.032, .30 * half))
   const aim = new Vector3(0, lift, 0)
+  if (target) {
+    // The pads grip a glancing edge, but some of the stroke slips
+    // towards its normal. Retain the remaining moment about the centre.
+    dir.lerp(near.clone().negate(), .28).normalize()
+    const up = new Vector3(0, 1, 0).applyQuaternion(q)
+    if (up.y > .6) {
+      aim.copy(up).multiplyScalar(lift)
+      near.addScaledVector(up, -near.dot(up)).normalize()
+    } else {
+      // On its side the reachable height is set by the glass diameter.
+      // A second push can roll it along the wood without aiming below it.
+      aim.y = clamp(lift, -.012, .012)
+    }
+  }
   if (eye.y > p.y + half) near.lerp(eye.clone().sub(p).normalize(), ss(1.25 * extent, .35 * extent, distance))
   near.normalize()
 
   // Approach the inflated shape from the outside. The last exterior
   // sample gives a surface normal even when the toes meet a corner.
   const center = new Vector3(), point = new Vector3()
-  let lo = 0, hi = extent + lift + TOE_REACH
+  let lo = 0, hi = extent + Math.abs(lift) + TOE_REACH
   // A dish has a flared lip below a raised stack. Use the same compound
   // surface as the walking paw instead of pressing on the hidden can.
   if (it.id === 'cookies') {

@@ -10,6 +10,7 @@ import {createTracks} from './tracks.js'
 import {supportPaw} from './clearance.js'
 import {climbRadius} from './climb.js'
 import {beginReach, newPaw, reach, release, swat} from './stroke.js'
+import {drivePaw} from './tabletop.js'
 import {STEP, createGait, press} from './gait.js'
 
 export const EYE_UP = .25, ROUND = 75, ALARM = 9
@@ -151,6 +152,11 @@ export function createGame({tree, props, on}) {
     if (g.mode === 'tree') { tree.push(dir.x / flat * .52, dir.z / flat * .52, g.h); tree.shake(a.copy(g.eye).addScaledVector(dir, .3), .13); on.sound('rustle'); noise(1.2) }
     else { const d = Math.hypot(tree.group.position.x - g.p.x, tree.group.position.z - g.p.z); if (d < 1.15 && !tree.state.gone) { tree.push(dir.x / flat * .2, dir.z / flat * .2, .8); tree.shake(a.copy(g.eye).addScaledVector(dir, .35), .12); on.sound('rustle') } }
     if (!it) return
+    if (it.body.table) {
+      const impulse = drivePaw(it.body, hit, w)
+      if (impulse) on.sound(it.ring ? 'bell' : 'tink', clamp(impulse * 3, .18, .8))
+      return
+    }
     const p = it.body.p, pow = 1.5 + Math.min(1, w.t) * .7
     // A short inward component gives a glancing blow a little spin.
     b.copy(hit.dir)
@@ -189,7 +195,20 @@ export function createGame({tree, props, on}) {
         b.copy(hit.dir)
         // A tentative test first, then small pulses as the toes press in.
         const speed = (.03 + .055 * ss(.3, 2.2, w.creep)) * (.22 + .78 * w.pressure)
-        if (it.bauble && !it.loose) { const lean = .75 * ss(0, 1.5, w.creep); it.vel.x += (b.x * lean - it.dir.x) * 60 * dt - it.vel.x * 6 * dt; it.vel.z += (b.z * lean - it.dir.z) * 60 * dt - it.vel.z * 6 * dt; if ((it.slip += dt * .62) > 1.25) { props.free(it); on.sound('tink', .4) } }
+        if (it.body.table) {
+          const body = it.body
+          if (body.air < .05) {
+            const up = a.set(0, 1, 0).applyQuaternion(body.q).y
+            if (up < .988 && up > .5) g.teeter = true
+            const push = drivePaw(body, hit, w, dt)
+            w.tick -= dt
+            if (push && w.tick < 0 && body.v.lengthSq() > .0003) {
+              w.tick = .1 + random() * .08
+              on.sound('scrape', .3 + .5 * w.pressure)
+            }
+          }
+        }
+        else if (it.bauble && !it.loose) { const lean = .75 * ss(0, 1.5, w.creep); it.vel.x += (b.x * lean - it.dir.x) * 60 * dt - it.vel.x * 6 * dt; it.vel.z += (b.z * lean - it.dir.z) * 60 * dt - it.vel.z * 6 * dt; if ((it.slip += dt * .62) > 1.25) { props.free(it); on.sound('tink', .4) } }
         else if (it.star && !it.loose) { if ((it.slip += dt) > 1.4) { props.free(it); it.body.v.set(b.x * .3, 0, b.z * .3); it.body.w.set(b.z * 2, 0, -b.x * 2) } }
         else if (it.body.air < .05) { const B = it.body, up = V(0, 1, 0).applyQuaternion(B.q).y; B.awake = true; B.still = 0; if (up < .988 && up > .5 && !it.gift && !it.light && (it.price > 20)) g.teeter = true; if (up > .9 && !it.gift) { const v = B.v.x * b.x + B.v.z * b.z; if (v < speed) { B.v.x += b.x * (speed - v); B.v.z += b.z * (speed - v) } } else if (it.gift) { B.v.x += b.x * .02; B.v.z += b.z * .02 } if ((w.tick = (w.tick || 0) - dt) < 0) { w.tick = .1 + random() * .08; on.sound('scrape', .8) } }
       }
@@ -214,7 +233,7 @@ export function createGame({tree, props, on}) {
   function noise(n) { if (n > 4) g.alert = 1.9; if (g.phase === 'night') g.noise = Math.min(100, g.noise + n) }
   g.landed = (it, speed, floor) => {
     const b2 = it.body, drop = b2.rest - b2.p.y, air = b2.fallT; if (g.screen !== 'play') { if (speed > 1.6 && it.breaks) props.smash(it, speed, random); return }
-    if (drop < .12 && speed < 1.4) { if (speed > .35) on.sound(it.light ? 'pad' : 'tink', .5); return }
+    if (drop < .12 && (speed < 1.4 || b2.table && b2.p.y >= PERCHES.table.y)) { if (speed > .35) on.sound(it.light ? 'pad' : 'tink', .5); return }
     const real = {height: drop, air, speed}, loud = clamp(speed / 4, .3, 1.4) * (it.bang || 1)
     if (it.breaks && speed > 1.7) { props.smash(it, speed, random); on.sound(it.breaks === 'glass' ? 'glass' : it.breaks === 'wood' ? 'wood' : 'china', it.bauble && !it.special ? .55 : 1); noise((it.bauble ? 3.2 : 11 * (it.quiet || 1)) * loud) }
     else { on.sound(it.light ? 'pad' : it.ring ? 'bell' : 'thud', clamp(speed / 3, .2, 1)); noise(it.light ? .2 : 6 * loud) }
@@ -306,7 +325,16 @@ export function createGame({tree, props, on}) {
       // The wreck, then the face of whoever did it, then the bill, then the people.
       if (g.cut > 0 && (g.cut -= raw) <= 0) { g.wakeIn = 1.3; on.bill() } if (g.wakeIn > 0 && (g.wakeIn -= raw) <= 0) noise(100)
       // Worth watching: something dear has left its ledge and is on the way down.
-      if (!g.watch && !g.ending) for (const it of props.all) if (!it.broken && !it.counted && !it.gift && it.price >= 29 && (it.special || !it.bauble) && it.body.awake && it.body.v.y < -.3 && it.body.p.y < it.body.rest - .008 && it.body.p.y > .28 && !g.watchTree) { g.watch = it; g.fell = null; g.watchHold = undefined; g.watchAge = 0; on.falls(it); break }
+      if (!g.watch && !g.ending) for (const it of props.all) {
+        const body = it.body
+        if (it.broken || it.counted || it.gift || !(it.price >= 29) || (!it.special && it.bauble) || !body.awake || g.watchTree) continue
+        // A tipping glass descends several centimetres around its foot.
+        // Keep control until the prop really leaves the wood.
+        if (body.table && body.p.y >= PERCHES.table.y) continue
+        if (body.v.y < -.3 && body.p.y < body.rest - .008 && body.p.y > .28) {
+          g.watch = it; g.fell = null; g.watchHold = undefined; g.watchAge = 0; on.falls(it); break
+        }
+      }
     }
     // How fast the tree moves away from the cat: that is the moment to hit it.
     g.swing = tree.state.rate.x * -Math.sin(g.yaw) + tree.state.rate.z * -Math.cos(g.yaw); tree.step(dt, g.treeHooks); if (g.fizz !== undefined) { g.fizz -= dt; if (g.fizz > 0) tree.power.value = Math.max(1, tree.power.value - dt * 5); if (g.fizz < 0) { if (!g.fizzed) { g.fizzed = true; on.sound('fizz') } tree.power.value = Math.max(g.cut > 0 || !(g.watchTree > 0) ? 0 : Math.min(tree.power.value, .55), tree.power.value - dt * (.35 + random() * 1.4) * (g.cut > 0 ? 1.1 : 1)) } }

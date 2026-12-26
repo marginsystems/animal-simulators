@@ -447,7 +447,20 @@ function showPaws() {
   })
   { // what rests on the table darkens the wood under it, and on the menu the bauble is mirrored in it
     const n = room.shine.near.value, off = v => v.set(0, -9, 0, .01); if (view.mode === 'menu') { const b = act.b; b && b.body.p.y > .3 && b.body.p.x > LIP - b.r ? n[0].set(b.body.p.x, b.body.p.y, b.body.p.z, b.r) : off(n[0]); if (b) room.shine.ball.value.set(b.tint || '#8a0f14'); cat.paws.forEach((p, i) => { const q = p.userData.at; n[1 + i].set(q.x, q.y + .004, q.z + .006, .0135) }); off(n[3]) }
-    else { off(n[0]); ['milk', 'cookies', 'globe'].forEach((id, i) => { const it = item(id), q = it.body.p, r = id === 'cookies' ? .062 : .036; !it.broken && q.y > .41 && q.x > LIP ? n[1 + i].set(q.x, .42 + r * .8, q.z, r) : off(n[1 + i]) }) }
+    else {
+      off(n[0])
+      off(n[1])
+      for (const [i, id] of [[2, 'cookies'], [3, 'globe']]) {
+        const it = item(id), pos = it.body.p, r = id === 'cookies' ? .062 : .036
+        if (!it.broken && pos.y > .41 && pos.x > LIP) n[i].set(pos.x, .42 + r * .8, pos.z, r)
+        else off(n[i])
+      }
+    }
+    const glass = item('milk'), {p, q, shape} = glass.body
+    const base = field.glassBase.value, axis = field.glassAxis.value
+    axis.set(0, shape.h, 0).applyQuaternion(q)
+    const visible = !glass.broken && view.mode !== 'menu' && p.y >= PERCHES.table.y
+    base.set(p.x - axis.x / 2, p.y - axis.y / 2, p.z - axis.z / 2, visible ? .45 + .55 * glass.level : 0)
   }
   // Stretched out on the trunk it is slimmer than sitting.
   root.visible = view.mode !== 'play'; if (cat.body) { const lie = view.mode === 'alibi'; cat.parts.headFur.material.uniforms.gloss.value = lie ? .4 : 1; cat.body.visible = view.mode !== 'stare' && !lie; cat.curl.visible = lie; cat.body.rotation.x = 0; cat.body.position.set(0, 0, 0); cat.body.scale.set(1, 1, 1); if (view.mode === 'ride') { cat.body.scale.set(.93, 1.03, .80); cat.body.position.y = -.4 } if (!lie) cat.lids.wink.value = 0 }
@@ -592,10 +605,19 @@ function hud(dt) {
   const held = g.paw.hold && g.paw.target
   if (g.ending || g.watch || film || g.wakeIn > 0 || up && !g.inBasket && g.alarm < ALARM - 3) hint('')
   else if (up) hint(g.inBasket ? 'Hold still. Look innocent.' : 'Get to your basket. Look innocent.')
-  else if (held && !held.broken) hint(g.paw.touching && g.bill.length < 2 ? 'Let go to <b>whack</b>' : '', held)
+  else if (held && !held.broken) {
+    const cue = held.body.table && g.paw.t < .82 ? 'Hold for a harder <b>whack</b>' : 'Let go to <b>whack</b>'
+    hint(g.paw.touching && g.bill.length < 2 ? cue : '', held)
+  }
   else if (g.goal && g.mode !== 'tree' && !(said.jumps > 3) && !g.paw.hold && !(t && g.bill.length < 1))
     hint(leap + (g.goal.tree ? ' to climb the tree' : ' to jump onto ' + g.goal.name))
-  else if (t) hint(g.bill.length < 1 ? paw + ' to push' : '', t)
+  else if (t) {
+    let cue = paw + ' to push'
+    if (t.id === 'milk' && t.body.q.x ** 2 + t.body.q.z ** 2 < .15)
+      cue = '<b>Aim low</b> to slide · <b>high</b> to tip'
+    if (t.id === 'cookies') cue = 'Tap to nudge · ' + paw + ' to push'
+    hint(g.bill.length < 1 ? cue : '', t)
+  }
   else if (g.mode === 'tree' && g.h > .9 && !tree.state.gone && !g.paw.hold)
     hint(coarse ? 'Tap <b>Paw</b> as the tree swings away' : '<b>Click</b> as the tree swings away')
   else hint('')

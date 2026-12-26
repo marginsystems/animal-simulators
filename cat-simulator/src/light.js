@@ -9,12 +9,25 @@ const u = value => ({value})
 // No light may be too bright for a 16-bit picture: one infinite pixel would grow into a black hole in every blurred copy.
 T.ShaderChunk.opaque_fragment = 'if(!(outgoingLight.r+outgoingLight.g+outgoingLight.b<1e5))outgoingLight=vec3(.1);outgoingLight=clamp(outgoingLight,vec3(0.),vec3(200.));\n' + T.ShaderChunk.opaque_fragment
 export const field = {
+  glassBase: u(new T.Vector4(0, 0, 0, 0)), glassAxis: u(new T.Vector3(0, .125, 0)),
   ...probeUniforms, moonPower: u(1),
   glow: u([new T.Vector4(0, .5, 0, 1), new T.Vector4(0, 1.1, 0, 1), new T.Vector4(0, 1.7, 0, .6), new T.Vector4(2.32, 1.12, -.5, .55)]), glowTint: u(new T.Color(1, .52, .2)), glowPower: u(1),
   sky: u(new T.Color(.05, .085, .17)), skyFrom: u(new T.Vector3(.3, .5, -.8).normalize()), ground: u(new T.Color(.05, .028, .016)), time: u(0),
   hall: u(new T.Vector4(-2.9, 1.2, 1.3, 0)), // the light from the hallway, once somebody is up
   ember: u(new T.Vector4(2.45, .25, -.2, 1))
 }
+// Shared contact shadow on bare wood and on the milk that covers it.
+// A vertical glass casts a disk. As it tips, only the edge in contact
+// stays sharp, and the body casts a longer, softer shadow.
+export const glassShade = `
+  uniform vec4 glassBase;
+  uniform vec3 glassAxis;
+  float shadeUnderGlass(vec3 p){
+    vec3 d=p-glassBase.xyz;
+    float t=clamp(dot(d,glassAxis)/dot(glassAxis,glassAxis),0.,1.);
+    float gap=max(0.,length(d-t*glassAxis)-mix(.031,.0365,t));
+    return 1.-glassBase.w*(.55*exp(-45.*gap)+.23*exp(-220.*gap));
+  }`
 // What the lens is focused on. The lamps ask, so that one is drawn either as a lamp or as a disc.
 export const focus = {sharp: u(new T.Vector2(.1, .1)), aperture: u(1)}
 export const bounceGLSL = `

@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {Body} from '../src/bodies.js'
 import {createGame} from '../src/game.js'
-import {contact} from '../src/touch.js'
+import {glassMass, milkMass} from '../src/milk.js'
+import {contact, pawAim} from '../src/touch.js'
 import {V} from '../src/util.js'
 
 // The round and impulses are real. The test holds the prop still between
 // ticks so we can inspect exactly when the paw first transfers momentum.
 function table() {
-  const body = new Body({kind: 'can', r: .033, h: .125, top: .037}, .32)
+  const body = new Body({kind: 'can', r: .033, h: .125, top: .037}, glassMass + milkMass, {prop: 'milk'})
   body.p.set(.225, .4825, -.17)
   const milk = {id: 'milk', body, reach: .065, price: 85}
   const noop = () => {}, sounds = []
@@ -32,8 +33,10 @@ test('a quick tap strikes once, only after the rendered paw reaches the glass', 
   assert.ok(game.paw.out > .5 && !game.paw.touching)
   while (!game.paw.touching && game.time < .2) frames(1)
   const w = game.paw
-  assert.ok(w.touching && w.out === 1 && body.v.length() > 1)
-  assert.ok(w.at.distanceTo(contact(milk, game.eye, game.yaw, w.side).center) < .001)
+  assert.ok(w.touching && w.out === 1 && body.v.length() > .1 && body.v.length() < .25)
+  assert.equal(body.v.y, 0)
+  const aim = pawAim(milk, game.eye, game.yaw, game.pitch, w.sight)
+  assert.ok(w.at.distanceTo(contact(milk, game.eye, game.yaw, w.side, aim).center) < .001)
   const v = body.v.clone()
   frames(60)
   assert.ok(v.equals(body.v))
@@ -59,7 +62,8 @@ test('the wrist curls on lift and the toe load builds only after a soft touch', 
   frames(3)
   assert.ok(w.at.distanceTo(loaded) < .032, 'a loaded paw only recoils a short way')
   frames(5)
-  assert.ok(body.v.length() > 1 && body.w.length() > .1)
+  assert.ok(body.v.length() > .3 && body.v.length() < .65 && body.w.length() > 1)
+  assert.equal(body.v.y, 0)
 })
 
 test('an escaping prop, a broken target and a jump during windup cannot take a hit', () => {

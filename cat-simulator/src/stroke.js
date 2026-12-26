@@ -1,7 +1,7 @@
 // The paw centre is shared by the rendered wrist and the gameplay contact.
 // Coordinates stay in the room throughout a gesture, including its recovery.
 import {V, clamp, damp, lerp, ss} from './util.js'
-import {contact, TOE_REACH} from './touch.js'
+import {contact, pawAim, TOE_REACH} from './touch.js'
 import {separate} from './clearance.js'
 import {PERCHES} from './room.js'
 
@@ -122,7 +122,8 @@ function surface(g) {
   const ray = V().subVectors(it.body.p, g.eye)
   if (ray.length() - it.reach * .6 > (g.mode === 'tree' ? .83 : .71) ||
       ray.normalize().dot(g.facing(V())) < .55) return null
-  const hit = contact(it, g.eye, g.yaw, w.side)
+  const target = pawAim(it, g.eye, g.yaw, g.pitch, w.sight)
+  const hit = contact(it, g.eye, g.yaw, w.side, target)
   // A thin prop can settle a fraction of a millimetre into the table
   // after first contact. Keep the pad supported without losing the push.
   const floor = support(g, hit.center)
@@ -136,6 +137,8 @@ function empty(g) {
 
 export function beginReach(g, target) {
   const w = g.paw
+  w.sight = pawAim(target, g.eye, g.yaw, g.pitch)?.sight
+  w.startedUpright = w.sight && V(0, 1, 0).applyQuaternion(target.body.q).y > .7
   if (target) {
     const d = V().subVectors(target.body.p, g.eye)
     w.side = d.x * Math.cos(g.yaw) - d.z * Math.sin(g.yaw) > 0 ? 1 : -1
@@ -147,6 +150,16 @@ export function beginReach(g, target) {
 
 export function reach(g, dt) {
   const w = g.paw, hit = surface(g), end = hit ? hit.center : empty(g)
+  if (w.creep && w.startedUpright && w.target?.body.table) {
+    const {q} = w.target.body
+    // Let a toppling rim slip out from under a loaded paw. Reaching for
+    // the newly exposed base is a separate gesture.
+    if (1 - 2 * (q.x ** 2 + q.z ** 2) < .68) {
+      w.hold = false
+      w.target = null
+      return null
+    }
+  }
   const high = w.target?.bauble && !w.target.loose
   const distance = g.eye.distanceTo(end)
   g.leanTo = hit ? clamp(distance + g.lean - .35, 0, .25) : .045
