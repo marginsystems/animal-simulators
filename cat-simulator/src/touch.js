@@ -2,8 +2,11 @@
 // A round toe envelope keeps the target continuous as it crosses a box edge.
 import {Vector3} from 'three'
 import {clamp, ss} from './util.js'
+import {separate} from './clearance.js'
 
-const TOES = .0225
+// The longest toes end 2.17 model units ahead of the palm. At the
+// reaching scale that is 25.2 mm, plus a little compressible fur.
+export const TOE_REACH = .0265
 
 // Nearest point in a solid of revolution. Project onto the inclined side in
 // a radial cross section, including the two end discs and their rims.
@@ -28,9 +31,9 @@ export function contact(it, eye, yaw, side) {
   if (shape.kind === 'ball') {
     const r = it.r ?? shape.r
     if (it.bauble && !it.loose) near.y = -.40
-    else near.y = Math.max(0, (.017 - r) / (r + TOES))
+    else near.y = Math.max(0, (.017 - r) / (r + TOE_REACH))
     const normal = near.normalize(), point = p.clone().addScaledVector(normal, r)
-    return {point, center: point.clone().addScaledVector(normal, TOES), dir, normal}
+    return {point, center: point.clone().addScaledVector(normal, TOE_REACH), dir, normal}
   }
 
   const box = shape.kind === 'box', half = shape.h / 2
@@ -41,25 +44,41 @@ export function contact(it, eye, yaw, side) {
   // Aim just above the middle. Even the low remote leaves room for the
   // paw underneath. Looking straight down, approach from above the object.
   const lift = Math.max(.017 - half, Math.min(.032, .30 * half))
-  const aim = new Vector3(0, lift, 0), inverse = q.clone().invert()
+  const aim = new Vector3(0, lift, 0)
   if (eye.y > p.y + half) near.lerp(eye.clone().sub(p).normalize(), ss(1.25 * extent, .35 * extent, distance))
-  near.normalize().applyQuaternion(inverse)
-  aim.applyQuaternion(inverse)
+  near.normalize()
 
   // Approach the inflated shape from the outside. The last exterior
   // sample gives a surface normal even when the toes meet a corner.
   const center = new Vector3(), point = new Vector3()
-  let lo = 0, hi = extent + lift + TOES
+  let lo = 0, hi = extent + lift + TOE_REACH
+  // A dish has a flared lip below a raised stack. Use the same compound
+  // surface as the walking paw instead of pressing on the hidden can.
+  if (it.id === 'cookies') {
+    const normal = new Vector3()
+    aim.add(p)
+    for (let i = 0; i < 16; i++) {
+      const t = (lo + hi) * .5
+      center.copy(aim).addScaledVector(near, t)
+      if (separate(center, TOE_REACH, it, normal) > 0) lo = t
+      else hi = t
+    }
+    point.copy(center).addScaledVector(normal, -TOE_REACH)
+    return {point, center, normal, dir}
+  }
+  const inverse = q.clone().invert()
+  near.applyQuaternion(inverse)
+  aim.applyQuaternion(inverse)
   for (let i = 0; i < 16; i++) {
     const t = (lo + hi) * .5
     center.copy(aim).addScaledVector(near, t)
     if (box) point.copy(center).clamp(low, size)
     else can(center, shape, point)
-    if (center.distanceToSquared(point) > TOES * TOES) hi = t
+    if (center.distanceToSquared(point) > TOE_REACH * TOE_REACH) hi = t
     else lo = t
   }
   const normal = center.clone().sub(point).normalize().applyQuaternion(q)
   point.applyQuaternion(q).add(p)
-  center.copy(point).addScaledVector(normal, TOES)
+  center.copy(point).addScaledVector(normal, TOE_REACH)
   return {point, center, dir, normal}
 }

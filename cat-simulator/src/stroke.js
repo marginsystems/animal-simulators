@@ -1,7 +1,7 @@
 // The paw centre is shared by the rendered wrist and the gameplay contact.
 // Coordinates stay in the room throughout a gesture, including its recovery.
 import {V, clamp, damp, lerp, ss} from './util.js'
-import {contact} from './touch.js'
+import {contact, TOE_REACH} from './touch.js'
 import {separate} from './clearance.js'
 import {PERCHES} from './room.js'
 
@@ -24,7 +24,21 @@ function across(p, yaw, x) {
   return p
 }
 
-const TOES = .0225 // same rounded contact as touch.js
+// The head peeks around a loaded paw. The shoulder stays on its own side
+// of the chest. Slide the scapula forward on a long reach, and draw the
+// elbow back for close work so the fixed-length wrist has room to turn.
+export function reachShoulder(out, g, to) {
+  const w = g.paw, sy = Math.sin(g.yaw), cy = Math.cos(g.yaw)
+  const ahead = (g.eye.x - to.x) * sy + (g.eye.z - to.z) * cy
+  const extend = ss(.14, .40, ahead)
+  const behind = Math.max(.166 - ahead, .065 - .115 * extend)
+  const side = w.side * (.055 + .011 * w.lift - .009 * extend)
+  const height = g.eye.y - .144 + .018 * w.lift - .006 * w.pressure
+  return out.set(g.eye.x + side * cy + behind * sy,
+    g.mode === 'walk' ? Math.max((PERCHES[g.perch]?.y ?? 0) + .096, height) : height,
+    g.eye.z - side * sy + behind * cy)
+}
+
 const normal = V(), travel = V(), sample = V(), goal = V()
 
 function support(g, p) {
@@ -39,11 +53,13 @@ function support(g, p) {
 // Repeat at corners where moving off one solid can meet another.
 function movePaw(g, to, hit) {
   const w = g.paw, p = w.at
+  const guard = w.swing?.struck ? w.swing : null
+  if (guard) to.addScaledVector(guard.outward, Math.max(0, guard.limit - to.dot(guard.outward)))
   const steps = Math.max(1, Math.ceil(p.distanceTo(to) / .010))
   travel.subVectors(to, p).divideScalar(steps)
   // contact() works with the rigid body. The visible profile can protrude
   // further (tapered glasses, raised rims). Keep its chosen contact exact.
-  const inset = hit && g.obstacles ? Math.max(0, separate(hit.center, TOES, w.target, normal)) : 0
+  const inset = hit && g.obstacles ? Math.max(0, separate(hit.center, TOE_REACH, w.target, normal)) : 0
   for (let j = 0; j < steps; j++) {
     sample.copy(p)
     p.add(travel)
@@ -54,7 +70,7 @@ function movePaw(g, to, hit) {
       let moved = false
       for (const it of g.obstacles) {
         if (it.broken) continue
-        let d = separate(p, TOES, it, normal)
+        let d = separate(p, TOE_REACH, it, normal)
         if (d <= 0) continue
         if (it === w.target && inset) d -= Math.max(0, inset - .5 * p.distanceTo(hit.center))
         if (d < .000001) continue
@@ -63,6 +79,13 @@ function movePaw(g, to, hit) {
         moved = true
       }
       if (!moved) break
+    }
+    // A round object that stays put can deflect an otherwise clear
+    // stroke into the supporting leg. Stop at the last free sample.
+    if (guard && p.dot(guard.outward) < guard.limit - .00001 &&
+        !g.obstacles.some(it => !it.broken && separate(sample, TOE_REACH, it, normal) > .00001)) {
+      p.copy(sample)
+      break
     }
     if (sample.distanceToSquared(p) < 1e-14) break // blocked squarely
   }
@@ -73,13 +96,12 @@ function movePaw(g, to, hit) {
 function canTouch(g, end) {
   if (end.y < support(g, end) - .000001) return false
   if (!g.obstacles) return true
-  const from = across(g.eye.clone(), g.yaw, .04 * g.paw.side)
-  from.y -= .13
+  const from = reachShoulder(V(), g, end)
   const length = travel.subVectors(from, end).length()
   travel.normalize()
   for (const it of g.obstacles) {
     if (it.broken || it === g.paw.target) continue
-    let gap = -separate(end, TOES, it, normal)
+    let gap = -separate(end, TOE_REACH, it, normal)
     if (gap < -.000001) return false
     // The signed distance bounds how far the narrower wrist can travel
     // without meeting this item, including its rotated corners.
@@ -100,7 +122,12 @@ function surface(g) {
   const ray = V().subVectors(it.body.p, g.eye)
   if (ray.length() - it.reach * .6 > (g.mode === 'tree' ? .83 : .71) ||
       ray.normalize().dot(g.facing(V())) < .55) return null
-  return contact(it, g.eye, g.yaw, w.side)
+  const hit = contact(it, g.eye, g.yaw, w.side)
+  // A thin prop can settle a fraction of a millimetre into the table
+  // after first contact. Keep the pad supported without losing the push.
+  const floor = support(g, hit.center)
+  if (hit.center.y < floor && floor - hit.center.y <= .002) hit.center.y = floor
+  return hit
 }
 
 function empty(g) {
@@ -145,9 +172,9 @@ export function reach(g, dt) {
   const press = w.touching ? ss(0, .105, w.creep) * (.83 + .17 * Math.cos(13 * w.creep)) : 0
   w.pressure = damp(w.pressure, press, 32, dt)
   if (w.touching) {
-    const pressed = goal.copy(end).addScaledVector(hit.normal, -.002 * w.pressure)
+    const pressed = goal.copy(end).addScaledVector(hit.normal, -.001 * w.pressure)
     pressed.y = Math.max(pressed.y, support(g, pressed))
-    const blocked = g.obstacles?.some(it => it !== w.target && !it.broken && separate(pressed, TOES, it, normal) > 0)
+    const blocked = g.obstacles?.some(it => it !== w.target && !it.broken && separate(pressed, TOE_REACH, it, normal) > 0)
     if (!blocked) w.at.copy(pressed)
   }
   return w.touching ? hit : null
@@ -174,7 +201,9 @@ export function swat(g, dt, impact) {
   w.swipe = Math.max(0, 1 - a.age / (a.wind + .255))
   w.out = lerp(a.startOut, 1, ss(0, .85, t)) * ss(.255, .095, after)
   w.pressure = damp(w.pressure, 0, 35, dt)
-  w.lift = ss(0, .32, t) * ss(1, .42, t)
+  // A loaded paw has only a short windup. Scale the distance with the
+  // time available so it doesn't jerk back a full paw length on release.
+  w.lift = a.wind / .118 * ss(0, .40, t) * ss(1, .42, t)
   w.curl = .65 * w.lift + .52 * ss(.04, .14, after) * ss(.245, .15, after)
   if (!a.struck) {
     const hit = a.aimed && surface(g)
@@ -194,6 +223,16 @@ export function swat(g, dt, impact) {
       a.forward.copy(hit.dir)
     }
     a.end.copy(w.at)
+    // Save the space for the planted leg. A flick under the chin can
+    // only travel as far inward as the chest centreline. Beyond the
+    // supporting toes the same stroke can follow all the way through.
+    const base = g.mode === 'walk' && g.p ? g.p : g.eye
+    const dx = a.end.x - base.x, dz = a.end.z - base.z
+    const cy = Math.cos(a.yaw), sy = Math.sin(a.yaw)
+    const ahead = -dx * sy - dz * cy
+    a.outward = V(w.side * cy, 0, -w.side * sy)
+    const margin = lerp(.01, -.18, ss(.13, .24, ahead))
+    a.limit = Math.min(a.end.dot(a.outward), base.dot(a.outward) + margin)
     impact(w.touching ? w.target : null, w.touching ? hit : null)
     return
   }

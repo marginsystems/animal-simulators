@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Body} from '../src/bodies.js'
-import {contact} from '../src/touch.js'
+import {contact, TOE_REACH} from '../src/touch.js'
+import {TOES} from '../src/paws.js'
 import {V} from '../src/util.js'
 
 function prop(shape, y = .42) {
@@ -14,9 +15,23 @@ function touch(it, eye, side = 1) {
   const {point, center, normal, dir} = contact(it, eye, .71, side)
   assert.ok(Math.abs(normal.length() - 1) < 1e-8)
   assert.ok(Math.abs(dir.length() - 1) < 1e-8 && dir.y === 0)
-  assert.ok(center.clone().addScaledVector(normal, -.0225).distanceTo(point) < 1e-8)
+  assert.ok(center.clone().addScaledVector(normal, -TOE_REACH).distanceTo(point) < 1e-8)
   return {point, center, normal, dir}
 }
+
+test('the contact patch allows one millimetre of pressure before the toes reach the surface', () => {
+  const tip = .0116 * Math.max(...TOES.map(toe => toe.z + toe.l))
+  assert.ok(TOE_REACH - tip >= .001 && TOE_REACH - tip < .002)
+})
+
+test('a push meets the lip of the plate or the cookies on top', () => {
+  const it = {...prop({kind: 'can', r: .075, top: .088, h: .045}), id: 'cookies'}
+  const {p} = it.body
+  const edge = touch(it, p.clone().add(V(.24, .22, 0))).point.sub(p)
+  assert.ok(Math.abs(Math.hypot(edge.x, edge.z) - .0885) < .00001)
+  const above = touch(it, p.clone().add(V(0, .22, 0))).point
+  assert.ok(Math.abs(above.y - .476) < .00001)
+})
 
 test('either paw can press the sloping wall of the milk glass', () => {
   const it = prop({kind: 'can', r: .033, h: .125, top: .037})

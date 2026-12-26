@@ -7,6 +7,7 @@ import {createLens} from './lens.js'
 import {below} from './below.js'
 import {flex, leg, soleBend} from './legs.js'
 import {fitForeleg} from './foreleg.js'
+import {reachShoulder} from './stroke.js'
 import {createAudio} from './audio.js'
 import {FILM, film, random} from './film.js'
 import {field} from './light.js'
@@ -336,8 +337,33 @@ function look(dt) {
     // A cat watches what it has pushed all the way to the floor.
     const w = g.watch
     { // While it pushes, it leans its head to the other side to see the edge.
-      const W = g.paw, T0 = W.target, on = W.hold && T0 && !w && g.mode !== 'tree' && T0.body.p.y > g.p.y - .05 ? 1 : 0; view.peep = damp(view.peep || 0, on, on ? 2.6 : 5, dt || .1); if (on) view.peepSide = W.side
-      if (view.peep > .002) { const k = view.peep, s = view.peepSide || 1, cy = Math.cos(g.yaw), sy = Math.sin(g.yaw); const close = T0 ? clamp(T0.body.p.distanceTo(eye) - T0.reach * .6 - .24, 0, .07) * k : 0; view.lean = damp(view.lean || 0, close, 6, dt || .1); eye.x -= s * cy * .115 * k + sy * view.lean; eye.z += s * sy * .115 * k - cy * view.lean; eye.y -= .035 * k + .02 * view.lean / .07; if (T0) { view.peepAt ??= V(); view.peepAt.copy(T0.body.p); } if (view.peepAt) { tmp2.copy(view.peepAt).sub(eye).normalize(); tmp.lerp(tmp2, .75 * k).normalize() } }
+      const W = g.paw, target = W.target
+      const watching = target && !w && g.mode !== 'tree' && target.body.p.y > g.p.y - .05
+      const on = W.hold && watching
+      view.peep = damp(view.peep || 0, on ? 1 : 0, on ? 2.6 : 5, dt || .1)
+      if (on) view.peepSide = W.side
+      // A tap directly under the chin needs room at the bottom of the
+      // picture. Ease the head back until impact, without moving the rig.
+      const at = target?.body.p
+      const near = watching && (W.hold || W.swing && !W.swing.struck)
+        ? ss(.22, .065, Math.hypot(at.x - eye.x, at.z - eye.z) - target.reach) * ss(-.28, -.76, g.pitch)
+        : 0
+      view.drawBack = damp(view.drawBack || 0, near, near ? 10 : 5, dt || .1)
+      if (view.peep > .002 || view.drawBack > .002) {
+        const k = view.peep, side = view.peepSide || 1, cy = Math.cos(g.yaw), sy = Math.sin(g.yaw)
+        const forward = at ? clamp(at.distanceTo(eye) - target.reach * .6 - .24, 0, .07) * k : 0
+        view.lean = damp(view.lean || 0, forward, 6, dt || .1)
+        const across = side * (.115 - .064 * view.drawBack) * k
+        const lean = view.lean - .084 * view.drawBack
+        eye.x -= cy * across + sy * lean
+        eye.z += sy * across - cy * lean
+        eye.y -= .035 * k + .02 * lean / .07
+        if (at) { view.peepAt ??= V(); view.peepAt.copy(at) }
+        if (view.peepAt) {
+          tmp2.copy(view.peepAt).sub(eye).normalize()
+          tmp.lerp(tmp2, .75 * k).normalize()
+        }
+      }
     }
     if (view.follow > .01 && view.at) { tmp2.copy(view.at).sub(eye).normalize(); tmp.lerp(tmp2, view.follow).normalize() }
     if (view.follow > .3 && w && view.at) { const over = ss(.2, .9, view.follow), dx = view.at.x - eye.x, dz = view.at.z - eye.z, l = Math.hypot(dx, dz) || 1, k = Math.min(g.mode === 'tree' ? .42 : .55, Math.max(0, l - .06)) * over; eye.x += dx / l * k; eye.z += dz / l * k; eye.y += .03 * over; tmp.copy(view.at).sub(eye).normalize() }
@@ -430,10 +456,13 @@ function showPaws() {
     cat.body.scale.set(1 + .016 * b, 1 + .012 * b, 1 + .022 * b)
   }
   if (!on) return
-  const cy = Math.cos(g.yaw), sy = Math.sin(g.yaw), w = g.paw, k = view.peep || 0, hang = g.gait.hang; cat.paws.forEach((p, i) => {
+  const cy = Math.cos(g.yaw), sy = Math.sin(g.yaw), w = g.paw, hang = g.gait.hang; cat.paws.forEach((p, i) => {
     const s = SIDES[i], me = w.side === s, out = me ? w.out : 0, busy = out, f = g.gait.paw(g, i), blot = blots[i]; blot.visible = false
     const load = f.ground * (1 - busy) * f.load
-    { const beside = s * lerp(.046, .022 - .115 * .8 * k * (me ? 1 : 0), busy) + g.gait.sway * (1 - busy), behind = lerp(.06 - f.forward, -.045, busy); shoulder.set(g.eye.x + beside * cy + behind * sy, g.eye.y + .0026 * cat.idle.chest * cat.idle.rest * (1 - busy) - lerp(.15 - .008 * f.curl - g.crouch * .018, lerp(.205, .125, hang), busy), g.eye.z - beside * sy + behind * cy) } // one that reaches comes up from under the chin, wherever the head leans
+    const beside = s * .046 + g.gait.sway, behind = .06 - f.forward
+    shoulder.set(g.eye.x + beside * cy + behind * sy,
+      g.eye.y - .15 + .008 * f.curl + g.crouch * .018 + .0026 * cat.idle.chest * cat.idle.rest,
+      g.eye.z - beside * sy + behind * cy)
     pawCentre(tmp, g, f, cy, sy, load)
     // Constrain an incoming paw to the actual ledge before contact. It
     // must see the same rim, rug and nearby props as the first stance.
@@ -450,11 +479,12 @@ function showPaws() {
     if (perch.visible) tmp.lerp(perch.target(foot, f.climb), f.hang)
     if (!(out > .02 || inView(tmp, .06))) { p.visible = false; for (const a of [0, 2, 4]) arms.value[a + i].w = 0; shades[i].visible = false; return }
     { const dark = .50 * f.ground * (1 - busy) * ss(.034, 0, f.up); if (dark > .02) { blot.visible = true; blot.material.uniforms.dark.value = dark; blot.position.set(tmp.x + .006 * cy, g.p.y + rise + .0016, tmp.z - .006 * sy); blot.rotation.y = f.yaw } }
-    tone(p, .78, lerp(1.05, lerp(1.5, 1.25, hang), busy), lerp(lerp(.95, .92, hang), .88, busy), lerp(lerp(1.08, 1.58, busy), .5, hang), 1); p.userData.wrist.bow.value = s * lerp(.35, .6, busy) // the player looks at the paw that does something, so it gets some light, and its leg stays out of the way
+    tone(p, .78, lerp(1.05, lerp(1.5, 1.25, hang), busy), lerp(lerp(.95, .92, hang), .88, busy), lerp(lerp(1.08, 1.58, busy), .5, hang), 1)
+    p.userData.wrist.bow.value = s * lerp(.35, .30 + .12 * w.lift, busy)
     // The centre already includes the toe clearance used by the simulation.
     if (busy > 0) {
       tmp.lerp(w.at, busy)
-      shoulder.y += (.026 * w.lift - .009 * w.pressure) * busy
+      shoulder.lerp(reachShoulder(tmp2, g, tmp), busy)
     }
     // A paw on the bough before its face would look twice as big as the one below, like a mitten. It is drawn a little smaller, and still lies on the wood.
     const near = 1 - (1 - clamp(tmp.distanceTo(camera.position) / .25, .66, 1)) * hang * (1 - busy), closer = (1 - near) * SOLE; tmp.y -= closer * Math.cos(TILT); tmp.x -= closer * Math.sin(TILT) * sy; tmp.z -= closer * Math.sin(TILT) * cy
@@ -462,12 +492,12 @@ function showPaws() {
     const flat = soleBend(shoulder, tmp, size, -FOLD * f.curl)
     const grip = .36 * f.climb.grip * f.hang * (1 - busy)
     // Seen from above the toes lie close together. Spread, they make a hand of it.
-    flex(p, lerp(lerp(f.bend, flat, f.level || f.ground), w.bend + .15, busy),
-      lerp(f.splay - .07, w.open * .42 - .235, busy), lerp(f.sag, .66 + .85 * w.curl, busy),
+    flex(p, lerp(lerp(f.bend, flat, f.level || f.ground), w.bend + .12, busy),
+      lerp(f.splay - .07, w.open * .42 - .235, busy), lerp(f.sag, .32 + .24 * w.curl, busy),
       load + grip + busy * w.pressure * .47)
     const hit = me && w.touching && busy > .99 ? w.target : null
     fitForeleg(p, shoulder, tmp,
-      {size, roll: lerp(-s * f.roll, s * w.roll, busy), casts: false, claws: lerp(f.claws, w.claws, busy)},
+      {size, roll: lerp(-s * f.roll, s * w.roll, busy), casts: false, claws: lerp(f.claws, w.claws, busy), reach: busy},
       props.list, hit, load, g.mode === 'walk' ? g.p.y : 0)
     if (blot.visible) blot.position.set(tmp.x + .006 * cy, g.p.y + rise + .0016, tmp.z - .006 * sy)
     const clear = Math.max(hang * (1 - busy), ss(.1, .5, busy)); for (const a of [0, 1, 2]) { tmp2.copy(tmp).lerp(shoulder, .30 * a); arms.value[2 * a + i].set(tmp2.x, tmp2.y, tmp2.z, .031 * clear) }

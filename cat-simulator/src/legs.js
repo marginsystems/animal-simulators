@@ -8,7 +8,14 @@ export const flex = (p, bend, splay = 0, sag = 0, stands = 0) => { const w = p.u
 // taper stand like a sleeve behind the paw. `up` is where the back of the paw looks.
 export function leg(p, from, to, {size = .0096, roll = 0, up = UP, most = 1.9, least = .5, claws = 0, casts = true} = {}) {
   p.visible = true; p.scale.setScalar(size); wristed(mid.set(0, 0, 0), p.userData.wrist); (p.userData.at ??= new Vector3()).copy(to); p.position.copy(to)
-  for (let i = 0; i < 3; i++) { way.copy(p.position).sub(from).normalize(); high.copy(up).addScaledVector(way, -up.dot(way)).normalize(); p.position.copy(to).addScaledVector(way, -mid.z * size).addScaledVector(high, -mid.y * size) }
+  for (let i = 0; i < 3; i++) {
+    way.copy(p.position).sub(from).normalize()
+    high.copy(up).addScaledVector(way, -up.dot(way)).normalize()
+    // Compensate the curved wrist in the same plane as the rolled paw.
+    // Otherwise the palm swings away from its contact during a swat.
+    if (roll) high.applyAxisAngle(way, roll)
+    p.position.copy(to).addScaledVector(way, -mid.z * size).addScaledVector(high, -mid.y * size)
+  }
   p.up.copy(up); p.lookAt(to2.copy(p.position).add(way)); p.up.copy(UP); if (roll) p.rotateZ(roll)
   p.scale.z = size * Math.min(most, Math.max(least, p.position.distanceTo(from) / (17 * size))); p.userData.unsheathe(claws)
   if (p.children[0].castShadow !== casts) p.traverse(o => { if (o.isMesh) o.castShadow = casts })

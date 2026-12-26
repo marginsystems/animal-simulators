@@ -3,10 +3,10 @@ import test from 'node:test'
 import {Body} from '../src/bodies.js'
 import {separate} from '../src/clearance.js'
 import {beginReach, newPaw, reach, release, swat} from '../src/stroke.js'
-import {contact} from '../src/touch.js'
+import {contact, TOE_REACH} from '../src/touch.js'
 import {V} from '../src/util.js'
 
-const dt = 1 / 120, n = V(), radius = .0225
+const dt = 1 / 120, n = V(), radius = TOE_REACH
 function prop(id, shape, x, z, yaw = 0) {
   const body = new Body(shape)
   body.p.set(x, .42 + shape.h / 2, z)
@@ -92,4 +92,32 @@ test('a barrier moved behind the toes stops pressure immediately and a broken on
 test('an unobstructed tap on a low remote lands once and clears its buttons on recovery', () => {
   const remote = prop('remote', {kind: 'box', w: .048, h: .018, d: .17}, .43, -.12, 1.2)
   assert.deepEqual(flick(table(remote)), [remote])
+})
+
+test('a low remote settling after the first touch keeps taking pressure above the table', () => {
+  const remote = prop('remote', {kind: 'box', w: .048, h: .018, d: .17}, .43, -.12, 1.2)
+  const g = table(remote)
+  hold(g)
+  assert.ok(g.paw.touching)
+  remote.body.p.y -= .0007
+  assert.ok(reach(g, dt))
+  assert.ok(g.paw.at.y >= .437 && g.paw.pressure > .5)
+  remote.body.p.y -= .02
+  assert.equal(reach(g, dt), null)
+})
+
+test('a close swat leaves the other foreleg room to support the chest', () => {
+  for (const side of [-1, 1]) {
+    const target = glass(.4 + side * .03, .058), g = table(target)
+    hold(g)
+    assert.equal(g.paw.side, side)
+    assert.ok(g.paw.touching)
+    release(g)
+    let struck = false
+    while (g.paw.swing) {
+      swat(g, dt, it => { struck = it === target })
+      if (struck) assert.ok((g.paw.at.x - g.eye.x) * side >= .009)
+    }
+    assert.ok(struck)
+  }
 })

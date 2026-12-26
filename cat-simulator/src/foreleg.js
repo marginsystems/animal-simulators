@@ -44,13 +44,17 @@ export function fitForeleg(paw, from, to, options, items, held, plant, shelf) {
   if (!nearby.length) return
   const wrist = paw.userData.wrist
   const bend = wrist.bend.value, flat = soleBend(from, to, options.size)
+  const reaching = ss(0, .85, options.reach || 0)
   origin.copy(from)
   before.copy(to)
   for (let pass = 0; pass < 10; pass++) {
     let worst = .0002, fraction = 0, arc = 0
     for (let i = 0; i <= 45; i++) {
       const z = 1 - i * .4
-      const radius = section(paw, z, probe) * (i === 0 ? .66 : 1)
+      // Taper the reaching toe envelope towards the tip. Otherwise the
+      // second probe pushes the palm back just before the contact lock.
+      const taper = i === 0 ? .66 : 1 - reaching * .34 * ss(0, 1, z)
+      const radius = section(paw, z, probe) * taper
       for (const it of nearby) {
         // At the instant of contact the physics solver owns the toes.
         // The rest of the limb still has to clear the object being hit.
@@ -72,15 +76,29 @@ export function fitForeleg(paw, from, to, options, items, held, plant, shelf) {
     if (worst <= .0002) break
     // Project the constraint onto both endpoints, keeping a loaded toe
     // fixed in height. A reaching toe at the contact patch stays put.
-    if (arc > .2 && push.y > .25 && wrist.arch.value < 3.6) {
-      const raise = Math.min(3.6 - wrist.arch.value, (worst + .001) * push.y / (arc * options.size))
+    // Only the ten centimetres above the wrist stretch. A full arch
+    // compressed into a short reach doubles the limb back on itself.
+    // Keep a shallow curve and carry the remaining lift at the shoulder.
+    const length = 17 * paw.scale.z / options.size - 7
+    const maxArch = 3.6 + (Math.min(1.2, .10 * length) - 3.6) * reaching
+    if (arc > .2 && push.y > .25 && wrist.arch.value < maxArch) {
+      const raise = Math.min(maxArch - wrist.arch.value, (worst + .001) * push.y / (arc * options.size))
       wrist.arch.value += raise
       worst = Math.max(0, worst - raise * arc * options.size * push.y)
     }
     const toe = held ? 0 : (1 - fraction) * (1 - .96 * plant)
     const scale = Math.min(.055, (worst + .0012) / Math.max(.04, fraction ** 2 + (1 - fraction) * toe))
     from.addScaledVector(push, scale * fraction)
-    from.sub(origin).clampLength(0, .092).add(origin)
+    from.sub(origin).clampLength(0, .092)
+    // Allow the shoulder to rise, but don't let a sideways collision
+    // drag it across the chest or shove it up against the toes.
+    const slide = Math.hypot(from.x, from.z)
+    const limit = .092 - .071 * reaching
+    if (slide > limit) {
+      from.x *= limit / slide
+      from.z *= limit / slide
+    }
+    from.add(origin)
     to.addScaledVector(push, scale * toe)
     if (plant > 0) {
       to.sub(before).clampLength(0, .010 + .044 * (1 - plant)).add(before)

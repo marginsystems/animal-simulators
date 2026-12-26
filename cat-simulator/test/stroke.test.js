@@ -54,8 +54,11 @@ test('the wrist curls on lift and the toe load builds only after a soft touch', 
   const speed = body.v.length()
   frames(140)
   assert.ok(body.v.length() > speed)
+  const loaded = w.at.clone()
   game.press('paw', false)
-  frames(8)
+  frames(3)
+  assert.ok(w.at.distanceTo(loaded) < .032, 'a loaded paw only recoils a short way')
+  frames(5)
   assert.ok(body.v.length() > 1 && body.w.length() > .1)
 })
 
