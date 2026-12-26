@@ -4,7 +4,7 @@ import {V, at, clamp, dice, join, lathe, mix, paint, rbox, ss, tube} from './uti
 import {bounceGLSL, cookieReceiver, cookieShade, field, glassShade, lit, plain} from './light.js'
 import {noiseGLSL} from './util.js'
 import {Body} from './bodies.js'
-import {bump, tableBumps} from './tabletop.js'
+import {tableBumps} from './tabletop.js'
 import {china, stripe} from './plate.js'
 import {biscuitMesh} from './biscuits.js'
 import {cookieMotion, makeCookies} from './cookiePhysics.js'
@@ -59,7 +59,7 @@ export function createProps(scene, tree, {phone = false} = {}) {
   for (const d of LIST) add(d, PERCHES[d.on].y)
   const tableware = list.filter(it => it.body.table)
   const plate = list.find(it => it.id === 'cookies')
-  const cookies = makeCookies(plate), biscuits = cookieMotion(cookies, plate)
+  const cookies = makeCookies(plate), biscuits = cookieMotion(cookies, plate, tableware)
   cookies.forEach((it, i) => {
     it.object = biscuitMesh(i)
     group.add(it.object)
@@ -356,9 +356,6 @@ export function createProps(scene, tree, {phone = false} = {}) {
     }
     tableBumps(tableware)
     biscuits.step(dt, on.sound)
-    for (const it of tableware) {
-      if (!it.broken && it !== plate) for (const c of cookies) bump(it, c)
-    }
     stepBits(dt)
     for (const o of allPools) if (o.m.visible && o.size < o.goal) o.size = Math.min(o.goal, o.size + dt * (o.goal - o.size + .01) * 9)
     stepDrops(dt)

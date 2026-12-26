@@ -4,9 +4,15 @@ import {Quaternion} from 'three'
 import {V} from './util.js'
 import {ROOM, RUG, SOLID} from './room.js'
 import {Body} from './bodies.js'
-import {dishDistance, RIM, WELL} from './plate.js'
+import {china, dishDistance, RIM, stripe, WELL} from './plate.js'
+import {separate} from './clearance.js'
 
 const R = .027, half = .005, up = V(0, 1, 0)
+// Outward normals in a radial section of the two slopes below the lip.
+const slopes = [3, 5].map(i => {
+  const [r, h] = china[i], [r1, h1] = china[i + 1]
+  return V(h1 - h, r - r1, 0).normalize()
+})
 const walls = [[V(1, 0, 0), ROOM.x0], [V(-1, 0, 0), -ROOM.x1],
   [V(0, 0, 1), ROOM.z0], [V(0, 0, -1), -ROOM.z1]]
 
@@ -49,8 +55,19 @@ function solve(c) {
 }
 
 const at = V(), local = V(), n = V(), delta = V(), offset = V(), turn = new Quaternion()
-export function cookieMotion(items, plate) {
-  const pieces = items.map(it => ({b: it.body, axis: V(), points: it.body.points.map(() => V())}))
+export function cookieMotion(items, plate, tableware = []) {
+  const pieces = items.map(it => ({it, b: it.body, axis: V(), points: it.body.points.map(() => V())}))
+  // Interpolate the poses of the other props, sharing their velocities,
+  // inertia and impulse methods. A separate positional correction after
+  // the solve can shove a biscuit trapped by the remote through the china.
+  const props = tableware.filter(it => it !== plate).map(it => {
+    const body = Object.create(it.body)
+    body.p = V()
+    body.q = new Quaternion()
+    body.source = it.body
+    body.fixed = {source: it.body, v: V(), w: V(), im: 0}
+    return {id: it.id, it, body, start: V(), orientation: new Quaternion()}
+  })
   const tray = {p: V(), q: new Quaternion(), v: V(), w: V()}
   const start = V(), orientation = new Quaternion(), inverse = new Quaternion()
   const reaction = V()
@@ -66,6 +83,15 @@ export function cookieMotion(items, plate) {
     if (b) c.rb.subVectors(point, b.p)
     c.n.copy(normal)
     const speed = relative(c).dot(normal)
+    // A sleeping prop is supported by the table. The gravity step alone
+    // adds up to 27 mm/s, so only a real approach or squeeze should wake
+    // it. Give quiet contacts zero inverse mass to avoid storing impulses.
+    if (b?.source && !b.source.awake) {
+      if (speed < -.04 || gap < -.0006) {
+        b.source.awake = true
+        b.source.still = 0
+      } else c.b = b.fixed
+    }
     c.closing = -speed
     // Resolve overlap gradually. Resting contacts don't bounce.
     c.target = Math.max(Math.min(.32, -.22 * (gap + .00003) / dt), speed < -.24 ? -speed * a.bounce : 0)
@@ -76,6 +102,58 @@ export function cookieMotion(items, plate) {
     c.load = 0
     c.friction.setScalar(0)
     count++
+  }
+
+  // The narrow lip can cross the middle of a flat face with every
+  // biscuit spoke clear. Sweep the local arc of the lip against the
+  // complete cylinder too, using the china's actual profile and pose.
+  function rimContacts({it, b, axis}) {
+    local.subVectors(b.p, tray.p).applyQuaternion(inverse)
+    const radius = Math.hypot(local.x, local.z)
+    const height = local.y + plate.body.shape.h / 2
+    if (radius < china[3][0] - .028 || radius > RIM + .028 || height < -.028 || height > .048) return
+    const theta = Math.atan2(local.z, local.x)
+    // On each conical face, test the cylinder's exact support against
+    // the tangent plane. A flat biscuit sliding under the flared china
+    // can touch halfway between spokes, well below the painted stripe.
+    // Refine the azimuth for a tilted disc, then check the finite dish.
+    for (const slope of slopes) {
+      let angle = theta
+      for (let k = 0; k < 2; k++) {
+        n.set(slope.x * Math.cos(angle), slope.y, slope.x * Math.sin(angle)).applyQuaternion(tray.q)
+        const axial = n.dot(axis)
+        offset.copy(n).addScaledVector(axis, -axial)
+        if (offset.lengthSq() > 1e-12) offset.setLength(-R)
+        at.copy(b.p).add(offset).addScaledVector(axis, -Math.sign(axial) * half)
+        local.subVectors(at, tray.p).applyQuaternion(inverse)
+        angle = Math.atan2(local.z, local.x)
+      }
+      const gap = dishDistance(local, plate.body.shape.h / 2, n)
+      if (gap <= .00015) add(b, tray, at, n.applyQuaternion(tray.q), gap, b.grip)
+    }
+    if (Math.abs(radius - RIM) > .030 || Math.abs(height - .018) > .030) return
+    for (let i = -6; i <= 6; i++) {
+      const a = theta + i * .055, cos = Math.cos(a), sin = Math.sin(a)
+      for (const [r, height] of stripe) {
+        at.set(r * cos, height - plate.body.shape.h / 2, r * sin).applyQuaternion(tray.q).add(tray.p)
+        const gap = -separate(at, 0, it, n)
+        if (gap <= .00015) add(b, tray, at, n.negate(), gap, b.grip)
+      }
+    }
+  }
+
+  function propContacts({it, b, points}, prop) {
+    const other = prop.body
+    if (prop.it.broken || b.p.distanceToSquared(other.p) > (other.bound + .028) ** 2) return
+    for (const p of points) {
+      const gap = -separate(p, 0, prop, n)
+      if (gap <= .00015) add(b, other, p, n, gap, .32)
+    }
+    for (const p of other.points) {
+      at.copy(p).applyQuaternion(other.q).add(other.p)
+      const gap = -separate(at, 0, it, n)
+      if (gap <= .00015) add(b, other, at, n.negate(), gap, .32)
+    }
   }
 
   function supports(piece) {
@@ -92,6 +170,7 @@ export function cookieMotion(items, plate) {
       add(b, null, at, normal, normal.dot(at) - limit, .36)
     }
     const near = !plate.broken && b.p.distanceToSquared(tray.p) < .13 ** 2
+    if (near) rimContacts(piece)
     for (let i = 0; i < points.length; i++) {
       const p = points[i].copy(b.points[i]).applyQuaternion(b.q).add(b.p)
       if (near) {
@@ -102,6 +181,7 @@ export function cookieMotion(items, plate) {
       const rug = Math.abs(p.x - RUG.x) < RUG.w && Math.abs(p.z - RUG.z) < RUG.d
       add(b, null, p, up, p.y - (rug ? RUG.h : 0), rug ? .61 : .36)
     }
+    for (const prop of props) propContacts(piece, prop)
     for (const box of SOLID) {
       if (b.p.y > box[3] + .029 || b.p.y < box[2] - .029 ||
           b.p.x < box[0] - .029 || b.p.x > box[1] + .029 ||
@@ -160,6 +240,10 @@ export function cookieMotion(items, plate) {
   function begin() {
     start.copy(plate.body.p)
     orientation.copy(plate.body.q)
+    for (const prop of props) {
+      prop.start.copy(prop.body.source.p)
+      prop.orientation.copy(prop.body.source.q)
+    }
   }
   // The wood carries the vertical load. Transfer horizontal momentum
   // and yaw back to the moving plate, letting static friction absorb
@@ -182,10 +266,16 @@ export function cookieMotion(items, plate) {
     quiet = Math.max(0, quiet - elapsed)
     const dropped = !removed && plate.broken
     removed = plate.broken
-    if (!elapsed || (!dropped && !plate.body.awake && !pieces.some(p => p.b.awake))) return
+    if (!elapsed) return
+    const moving = props.some(p => !p.it.broken && p.body.source.awake &&
+      pieces.some(c => c.b.p.distanceToSquared(p.body.source.p) < (p.body.bound + .06) ** 2))
+    if (!moving && !dropped && !plate.body.awake && !pieces.some(p => p.b.awake)) return
     // Keep fast edges from crossing the thin lip between samples.
     // Use the rim's speed too, so a dish can overtake a resting cookie.
     let speed = tray.v.subVectors(plate.body.p, start).length() / elapsed + RIM * plate.body.w.length()
+    if (moving) for (const {body, it} of props) {
+      if (!it.broken) speed = Math.max(speed, body.v.length() + body.bound * body.w.length())
+    }
     let impact = .16, surface
     for (const {b} of pieces) speed = Math.max(speed, b.v.length() + R * b.w.length())
     const steps = Math.ceil(elapsed * Math.max(360, Math.min(2160, speed / .0012)))
@@ -199,6 +289,11 @@ export function cookieMotion(items, plate) {
       tray.p.lerpVectors(start, plate.body.p, k / steps)
       tray.q.slerpQuaternions(orientation, plate.body.q, k / steps)
       inverse.copy(tray.q).conjugate()
+      for (const prop of props) {
+        const b = prop.body
+        b.p.lerpVectors(prop.start, b.source.p, k / steps)
+        b.q.slerpQuaternions(prop.orientation, b.source.q, k / steps)
+      }
       count = 0
       for (const piece of pieces) {
         piece.b.v.y -= dt * 9.81
@@ -213,10 +308,10 @@ export function cookieMotion(items, plate) {
         if (!c.load) continue
         if (c.closing > impact && c.load > .00008) {
           impact = c.closing
-          surface = c.b === tray ? 'china' : c.b ? 'crumb' : c.a.p.y < .06 ? 'floor' : 'wood'
+          surface = c.b === tray ? 'china' : c.b?.source ? 'wood' : c.b ? 'crumb' : c.a.p.y < .06 ? 'floor' : 'wood'
         }
         if (c.n.y > .3) c.a.supported = true
-        if (c.n.y < -.3 && c.b?.im) c.b.supported = true
+        if (c.n.y < -.3 && c.b?.im && !c.b.source) c.b.supported = true
         if (c.b === tray) {
           j.copy(c.friction).addScaledVector(c.n, c.load)
           reaction.sub(j)

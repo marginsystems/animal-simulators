@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {Body} from '../src/bodies.js'
 import {cookieMotion, makeCookies} from '../src/cookiePhysics.js'
-import {RIM, WELL} from '../src/plate.js'
+import {china, RIM, WELL} from '../src/plate.js'
 import {PERCHES, ROOM, RUG} from '../src/room.js'
 import {drivePaw} from '../src/tabletop.js'
 import {V} from '../src/util.js'
@@ -29,6 +29,58 @@ function setup(count = 5) {
   }
   return {plate, items, bodies: items.map(it => it.body), step}
 }
+
+test('the flared underside stops a cookie sliding back in, even between its spokes', () => {
+  const stops = []
+  for (const degrees of [0, 5, 10, 15]) {
+    const {plate, bodies: [cookie], step} = setup(1)
+    const dish = plate.body
+    // A level biscuit's upper edge meets the *slope*, below the stripe.
+    const [[x0, y0], [x1, y1]] = china.slice(3, 5)
+    const contact = x0 + (cookie.shape.h - y0) * (x1 - x0) / (y1 - y0) + cookie.shape.r
+    cookie.p.set(dish.p.x + contact + .0003, table.y + cookie.shape.h / 2, dish.p.z)
+    cookie.q.setFromAxisAngle(V(0, 1, 0), degrees * Math.PI / 180)
+    cookie.hit(cookie.p, -.2 / cookie.im, 0, 0)
+    for (let i = 0; i < 60; i++) {
+      step()
+      assert.ok(cookie.p.x - dish.p.x > contact - .001)
+    }
+    stops.push(cookie.p.x - dish.p.x)
+    assert.ok(Math.abs(stops.at(-1) - contact) < .0006)
+  }
+  assert.ok(Math.max(...stops) - Math.min(...stops) < .00015)
+})
+
+test('a cookie can sleep on the remote and a new impact wakes the remote', () => {
+  const {plate, items, bodies: [cookie]} = setup(1)
+  const remote = new Body({kind: 'box', w: .048, h: .018, d: .17}, .15, {prop: 'remote'})
+  remote.p.set(.84, table.y + .009, .14)
+  const motion = cookieMotion(items, plate, [{id: 'remote', body: remote}])
+  function tick() {
+    motion.begin()
+    remote.step(dt)
+    motion.step(dt)
+  }
+  // The raised buttons extend 3 mm above the case.
+  cookie.p.copy(remote.p).add(V(.008, .017, 0))
+  cookie.awake = true
+  tick()
+  assert.equal(remote.awake, false, 'the resting load alone must not wake the remote')
+  for (let i = 0; i < 180; i++) tick()
+  assert.ok(!cookie.awake && !remote.awake)
+  assert.ok(Math.abs(cookie.p.y - remote.p.y - .017) < .0005)
+  assert.equal(remote.v.lengthSq() + remote.w.lengthSq(), 0)
+
+  cookie.p.copy(remote.p).add(V(-.064, -.004, 0))
+  cookie.q.identity()
+  cookie.hit(cookie.p, .72 / cookie.im, 0, 0)
+  let struck = false
+  for (let i = 0; i < 180; i++) {
+    tick()
+    if (remote.awake && remote.v.x > .01) struck = true
+  }
+  assert.ok(struck && !cookie.awake && !remote.awake)
+})
 
 test('a faster plate carries a cookie along but slips farther under it', () => {
   function push(speed) {
