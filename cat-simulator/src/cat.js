@@ -1,6 +1,7 @@
 // The cat. Head, ears, eyes, nose, whiskers, a sitting body, a tail and two paws, all from distance functions and
 // strands, in centimetres. It knows nothing of the room.
 import * as T from 'three'
+import {createLick} from './lick.js'
 import {createIdle} from './idle.js'
 import {V, clamp, damp, dice, mix, noise3, ss, tube} from './util.js'
 import {ball, carve, egg, limb, melt, mesh, scatter} from './sdf.js'
@@ -9,6 +10,7 @@ import {COATS, dyer, lips, mouth} from './coats.js'
 import {LEG, TOES, beanAt, clawGeometry, gaps, notch, padMaps, pawAt} from './paws.js'
 import {DROP, EYE, NOSE, SINK, drawn, dropped, lidAt, lidGLSL, lids} from './lids.js'
 import {buildCurl} from './curl.js'
+import {rigTail} from './tail.js'
 import {bounceGLSL, field, lit} from './light.js'
 import {noiseGLSL} from './util.js'
 
@@ -283,7 +285,14 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
       const along = p => near(p) / S; dyeSkin(tg, 2, along); const tail = fur(tn, hair => scatter(tg, tn, r, (p, m) => { const i = min(S - 1, near(p)); lean.copy(P[i + 1]).sub(P[i]).normalize(); lean.x += (r() - .5) * .4; lean.y += (r() - .5) * .4; lean.z += (r() - .5) * .4; hair(p, m, lean.multiplyScalar(long > 1.5 ? .55 : 1.1), long * (.6 + r() * .6), .045 * wide) }), r); dyes.push(d => tail.userData.dye(d(2, along))); return [solid(tg, bodySkin), tail]
     }
     const calm = tailOf(TAIL, 1.05, 1.35, many(16000)), scared = new T.Group(); scared.add(...tailOf(FRIGHT, 1.15, 1.9, many(16000))); scared.visible = false; body.add(...calm, scared); cat.frighten = on => { scared.visible = on; calm.forEach(o => { o.visible = !on }) }
-    cat.swish = a => { const c = Math.cos(a), s = Math.sin(a); calm.forEach(o => { o.rotation.y = a; o.position.set(1 - c + 13 * s, 0, s + 13 * c - 13) }) } // it turns where it grows out of the back, so it can lie beside the feet as well
+    const sway = rigTail(calm[0].geometry.parameters.path, ...calm)
+    cat.swish = (mode, time = 0) => {
+      // Turn around the root at the rump to leave both feet visible under the sign.
+      const beside = mode === 'mug', a = beside ? .36 : 0, c = Math.cos(a), s = Math.sin(a)
+      for (const o of calm) { o.rotation.y = a; o.position.set(1 - c + 13 * s, 0, s + 13 * c - 13) }
+      sway(beside ? time : 0)
+      if (mode === 'alibi') cat.curl.userData.tailTime = time
+    }
     return body
   }
   // The paws the player sees. Both are the same shape.
@@ -352,6 +361,7 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
   cat.face = face; cat.E = E; cat.lids = lids
   cat.resetIdle = seed => {
     cat.idle = createIdle(seed)
+    cat.lick(0)
     face.want.set(0, 0, 1); face.gaze.copy(face.want)
     face.pupil = face.wish = .74; face.shut = undefined; face.squint = 0; face.ears.fill(0)
     lids.squint.value = lids.wink.value = 0
@@ -383,6 +393,6 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
     }
   }
   const inv = new T.Matrix4(); cat.before = head => { inv.copy(head.matrixWorld).invert(); E.headInv.value.setFromMatrix4(inv); const e = E.headInv.value.elements, l = hypot(e[0], e[1], e[2]); for (let i = 0; i < 9; i++) e[i] /= l }
-  cat.make = async (mark = () => {}) => { cat.head = buildHead(); mark('head'); await tick(); cat.body = buildBody(); mark('body'); await tick(); cat.paws = buildPaws(); cat.hind = cat.paws.splice(2); await tick(); cat.curl = buildCurl({phone, skin: bodySkin, dyes, cat}); mark('curl'); await tick(); buildSelf(); cat.resetIdle(1); cat.dress(cat.coat); return cat }
+  cat.make = async (mark = () => {}) => { cat.head = buildHead(); mark('head'); await tick(); cat.body = buildBody(); mark('body'); await tick(); cat.paws = buildPaws(); cat.hind = cat.paws.splice(2); await tick(); cat.curl = buildCurl({phone, skin: bodySkin, dyes, cat}); mark('curl'); await tick(); buildSelf(); cat.lick = createLick(cat.head); cat.resetIdle(1); cat.dress(cat.coat); return cat }
   return cat
 }

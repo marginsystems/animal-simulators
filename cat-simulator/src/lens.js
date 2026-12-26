@@ -11,9 +11,18 @@ const passes = []
 const pass = (uniforms, fragmentShader) => passes[passes.push(new T.ShaderMaterial({uniforms, vertexShader: full, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false})) - 1]
 const u = value => ({value})
 
+// The HDR colour buffer and its depth buffer must support the same count.
+// MAX_SAMPLES alone can advertise modes that only work with RGBA8.
+export function hdrSamples(gl, requested = 4) {
+  const counts = format => gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) ?? []
+  const colour = counts(gl.RGBA16F), depth = counts(gl.DEPTH_COMPONENT24)
+  return Math.max(0, ...Array.from(colour).filter(n => n > 1 && n <= requested && depth.includes(n)))
+}
+
 export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr: most = 1.75, reach = 2.6, haze = [1, .8, .56], bloom: glow = .055, bloomFrom = [.9, 3.2], discs = null} = {}) {
   const HAZE = `vec3(${haze.map(n => Number(n).toFixed(3)).join()})`, n4 = v => Number(v).toFixed(4)
   const renderer = new T.WebGLRenderer({canvas, powerPreference: 'high-performance', alpha: false, antialias: false})
+  samples = hdrSamples(renderer.getContext(), samples)
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.toneMapping = T.NoToneMapping
   renderer.info.autoReset = false
   const half = {type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, stencilBuffer: false}
@@ -221,5 +230,5 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
   const pace = createPace()
   function adapt(ms) { const q = pace(ms); if (q !== quality) { quality = q; stale = true } }
   // The size is asked for on the way to a render(), so a new one is taken on here already.
-  return {renderer, focusAll() { common.sharp.value.set(0, 1e3) }, render, adapt, anew: pace.anew, warm, rehearse, forget: steady.forget, size: () => { fit(); return [W, H] }, quality: () => quality, hold(w, h) { fixed = [w, h]; stale = true; steady.forget() }, release() { fixed = null; stale = true; steady.forget() }}
+  return {renderer, samples, focusAll() { common.sharp.value.set(0, 1e3) }, render, adapt, anew: pace.anew, warm, rehearse, forget: steady.forget, size: () => { fit(); return [W, H] }, quality: () => quality, hold(w, h) { fixed = [w, h]; stale = true; steady.forget() }, release() { fixed = null; stale = true; steady.forget() }}
 }

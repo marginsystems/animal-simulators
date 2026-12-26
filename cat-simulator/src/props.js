@@ -4,7 +4,8 @@ import {V, at, clamp, dice, join, lathe, mix, paint, rbox, ss, tube} from './uti
 import {bounceGLSL, field, lit, plain} from './light.js'
 import {noiseGLSL} from './util.js'
 import {Body} from './bodies.js'
-import {PERCHES} from './room.js'
+import {PERCHES, RUG} from './room.js'
+import {spillHeight} from './tracks.js'
 
 // Gold leaf with glitter: every grain has a tilt of its own and flashes when it faces the eye, as bright as the light around it allows.
 const STAR = {key: 'star', gloss: 'roughnessFactor=.26+.22*vn(lp.xy*900.);', final: `{
@@ -127,27 +128,93 @@ export function createProps(scene, tree, {phone = false} = {}) {
       for (let j = 0; j < ROWS; j++) {
         const h = j / (ROWS - 1), age = Math.max(0, t - LATE * (1 - h)), kr = .6 + .4 * h, ku = .35 + .65 * h, r = FROM + out * kr * age, k = (j * ROUND + i) * 3
         const tr = out * (.4 * age + kr * LATE), ty = up * (.65 * age + ku * LATE) - 9.81 * age * LATE, nr = ty * r, ny = -tr * r, na = tr * db * ku * age - ty * da * kr * age, l = Math.hypot(nr, ny, na)
-        sp[k] = splash.p.x + x * r; sp[k + 1] = Math.max(.0125, .0125 + up * ku * age - 4.905 * age * age); sp[k + 2] = splash.p.z + z * r; sn[k] = (nr * x - na * z) / l; sn[k + 1] = ny / l; sn[k + 2] = (nr * z + na * x) / l
+        sp[k] = splash.p.x + x * r; sp[k + 1] = splash.p.y + Math.max(0, up * ku * age - 4.905 * age * age); sp[k + 2] = splash.p.z + z * r; sn[k] = (nr * x - na * z) / l; sn[k + 1] = ny / l; sn[k + 2] = (nr * z + na * x) / l
       }
     }
     sheetG.attributes.position.needsUpdate = sheetG.attributes.normal.needsUpdate = true
   }
   function crown(p, tint, random) {
-    splash.p.copy(p); splash.turn = random() * 6.283; splash.age = 0; sheetM.material.color.set(tint); const n = Math.floor(D * .6), q = V(), v = V()
-    const thrown = (a, h, size, k = 1, hide = 0) => { const [out, up] = lip(a), x = Math.cos(a), z = Math.sin(a), side = out * (.6 + .4 * h) * k, d = drop(q.set(p.x + x * FROM, .0125, p.z + z * FROM), v.set(x * side, up * (.35 + .65 * h) * k, z * side), size, tint, .3); d.wait = LATE * (1 - h); d.hide = hide }
+    splash.p.set(p.x, spillHeight(p.x, p.z) + .0005, p.z); splash.turn = random() * 6.283; splash.age = 0; sheetM.material.color.set(tint); const n = Math.floor(D * .6), q = V(), v = V()
+    const thrown = (a, h, size, k = 1, hide = 0) => { const [out, up] = lip(a), x = Math.cos(a), z = Math.sin(a), side = out * (.6 + .4 * h) * k, d = drop(q.set(p.x + x * FROM, splash.p.y, p.z + z * FROM), v.set(x * side, up * (.35 + .65 * h) * k, z * side), size, tint, .3); d.wait = LATE * (1 - h); d.hide = hide }
     for (let i = 0; i < n; i++) {
       const u = i / n, a = random() * 6.283
       if (i < 11) { let best = 0, top = 0; for (let k = 0; k < 12; k++) { const b = (i + k / 12) / 11 * 6.283, y = lip(b)[1]; if (y > top) { top = y; best = b } } thrown(best, 1, .0030 + .0015 * random(), 1.0) } // a bead at the tip of each finger
       else if (u < .62) { const h = random(); thrown(a, h, .0007 + .0028 * random() ** 3, .95 + .1 * random(), .035 + .06 * (1 - h) + .03 * random()) } // what the sheet tears into
-      else { const out = .5 + random() * 1.7, up = random() < .3 ? 1.3 + random() * .9 : .25 + random() * .9; drop(q.set(p.x + Math.cos(a) * FROM, .0125, p.z + Math.sin(a) * FROM), v.set(Math.cos(a) * out, up, Math.sin(a) * out), .0004 + .0011 * random() ** 2, tint, .5) } // spray
+      else { const out = .5 + random() * 1.7, up = random() < .3 ? 1.3 + random() * .9 : .25 + random() * .9; drop(q.set(p.x + Math.cos(a) * FROM, splash.p.y, p.z + Math.sin(a) * FROM), v.set(Math.cos(a) * out, up, Math.sin(a) * out), .0004 + .0011 * random() ** 2, tint, .5) } // spray
     }
   }
-  function stepDrops(dt) { for (const d of wet) { if (!d || d.flat >= 1) continue; if (d.hide > 0) d.hide -= dt; if (d.wait > 0) { d.wait -= dt; continue } if (d.flat > 0) { d.flat = Math.min(1, d.flat + dt * 14); continue } if (d.t !== undefined) d.t += dt; d.v.y -= 9.81 * dt; d.p.addScaledVector(d.v, dt); const t = PERCHES.table; if (d.v.y <= 0 && d.p.y < .014) { d.p.y = .0135; d.flat = .01 } else if (d.v.y < 0 && d.p.x > t.x0 && d.p.x < t.x1 && d.p.z > t.z0 && d.p.z < t.z1 && d.p.y < t.y + .002 && d.p.y > t.y - .03) { d.p.y = t.y + .0005; d.flat = .01 } } }
+  function stepDrops(dt) {
+    for (const d of wet) {
+      if (!d || d.flat >= 1) continue
+      if (d.hide > 0) d.hide -= dt
+      if (d.wait > 0) { d.wait -= dt; continue }
+      if (d.flat > 0) { d.flat = Math.min(1, d.flat + dt * 14); continue }
+      if (d.t !== undefined) d.t += dt
+      d.v.y -= 9.81 * dt
+      d.p.addScaledVector(d.v, dt)
+      if (d.v.y > 0) continue
+      // Spray can clear the rug. Rest the flattened bead on its own landing surface.
+      const t = PERCHES.table, floor = spillHeight(d.p.x, d.p.z)
+      if (d.p.y < floor + .002) {
+        d.p.y = floor + d.r * .12
+        d.flat = .01
+      } else if (d.v.y < 0 && d.p.x > t.x0 && d.p.x < t.x1 && d.p.z > t.z0 && d.p.z < t.z1 &&
+          d.p.y < t.y + .002 && d.p.y > t.y - .03) {
+        d.p.y = t.y + .0005
+        d.flat = .01
+      }
+    }
+  }
   // What spins in the air throws out what is in it.
   function pour(it, dt, random) { if (it.level === undefined) it.level = 1; if (it.broken || it.body.fallT < .02 || it.level < .22) return; const up = V(0, 1, 0).applyQuaternion(it.body.q); if (up.y > .75) return; it.level -= dt * 5.5; it.owed = (it.owed || 0) + dt * 420; const h = it.body.shape.h / 2, low = V(0, -1, 0).addScaledVector(up, up.y), rim = it.body.p.clone().addScaledVector(up, h).addScaledVector(low, .027), v = V(), full = .0035 + .0045 * Math.sqrt(Math.sin(Math.PI * clamp((it.level - .22) / .78, 0, 1))); while (it.owed > 1) { it.owed--; const a = it.level * 9, stray = random() < .08, j = stray ? .5 : .012; v.copy(it.body.v).addScaledVector(up, .62 + .14 * Math.sin(a * 2.3)); v.x += Math.sin(a * 1.7) * .035 + (random() - .5) * j; v.y += (random() - .5) * j; v.z += Math.cos(a * 2.1) * .035 + (random() - .5) * j; drop(rim, v, stray ? .0009 + .0026 * random() ** 2 : full, it.spill, stray ? .2 : .15, !stray) } }
   function stepBits(dt) { for (let i = 0; i < S; i++) { const b = bits[i]; if (!b || b.rest) continue; b.v.y -= 9.81 * dt; b.p.addScaledVector(b.v, dt); const w = b.w.length(); if (w > .01) b.q.premultiply(Q.setFromAxisAngle(X.copy(b.w).divideScalar(w), w * dt)); let g = .003; const t = PERCHES.table; if (b.p.x > t.x0 && b.p.x < t.x1 && b.p.z > t.z0 && b.p.z < t.z1 && b.p.y > t.y - .06) g = t.y + .003; if (b.p.y < g) { b.p.y = g; if (b.v.y < 0) b.v.y *= -.3; b.v.x *= .72; b.v.z *= .72; b.w.multiplyScalar(.6); if (Math.abs(b.v.y) < .12) { b.rest = true; Y.set(0, 1, 0).applyQuaternion(b.q); b.q.premultiply(Q.setFromUnitVectors(Y, Z.set((i % 7 - 3) * .05, Y.y < 0 ? -1 : 1, (i % 5 - 2) * .06).normalize())) } } } }
-  const pools = Array.from({length: 4}, () => { const m = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), lit(new T.MeshPhysicalMaterial({color: '#fff', roughness: .08, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false}), {key: 'pool', head: 'float pool(vec2 q){float a=atan(q.y,q.x),l=length(q);vec2 o=vec2(cos(a),sin(a));float e=.42+.42*vn(o*1.3+7.)+.10*vn(o*4.+3.),d=l-e;for(int i=0;i<7;i++){float k=float(i),b=k*2.4+1.1;d=min(d,length(q-vec2(cos(b),sin(b))*(.72+.24*h21(vec2(k,4.))))-.02-.055*h21(vec2(k,9.)));}return d;}float dome(vec2 q){return sqrt(clamp(-pool(q)/.13,0.,1.));}vec3 poolN;', colour: 'vec2 q=lp.xz*2.;diffuseColor.a*=smoothstep(.02,-.02,pool(q));float h=dome(q);poolN=normalize(vec3((h-dome(q+vec2(.02,0.)))*3.,1.,(h-dome(q+vec2(0.,.02)))*3.));', bump: 'normal=normalize((viewMatrix*vec4(poolN,0.)).xyz);', final: 'outgoingLight+=diffuseColor.rgb*bounce(wp,poolN)*.9;'})); m.visible = false; m.renderOrder = 2; group.add(m); return {m, size: 0, goal: 0} }); let poolAt = 0
-  const spill = (p, colour, size) => { const o = pools[poolAt = (poolAt + 1) % 4]; o.m.material.color.set(colour); o.m.position.set(p.x, .0135, p.z); o.m.visible = true; o.size = .02; o.goal = size }
+  const pools = Array.from({length: 4}, () => {
+    const material = lit(new T.MeshPhysicalMaterial({color: '#fff', roughness: .08,
+      transparent: true, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false}), {
+      key: 'pool',
+      uniforms: {rugBounds: {value: new T.Vector4(RUG.x, RUG.z, RUG.w, RUG.d)}},
+      head: `
+        uniform vec4 rugBounds;
+        float pool(vec2 q){
+          float a=atan(q.y,q.x),l=length(q);
+          vec2 o=vec2(cos(a),sin(a));
+          float e=.42+.42*vn(o*1.3+7.)+.10*vn(o*4.+3.),d=l-e;
+          for(int i=0;i<7;i++){
+            float k=float(i),b=k*2.4+1.1;
+            d=min(d,length(q-vec2(cos(b),sin(b))*(.72+.24*h21(vec2(k,4.))))-.02-.055*h21(vec2(k,9.)));
+          }
+          return d;
+        }
+        float dome(vec2 q){return sqrt(clamp(-pool(q)/.13,0.,1.));}
+        vec3 poolN;`,
+      colour: `
+        // Feather inwards on the selected surface. The wool has a rounded edge.
+        vec2 edge=rugBounds.zw-abs(wp.xz-rugBounds.xy);
+        float rug=step(${RUG.h * .5},wp.y);
+        float margin=min(edge.x,edge.y)*mix(-1.,1.,rug);
+        float support=smoothstep(0.,max(fwidth(margin),mix(.0005,.006,rug)),margin);
+        vec2 q=lp.xz*2.;
+        float d=pool(q),aa=max(.02,.55*fwidth(d));
+        diffuseColor.a*=support*(1.-smoothstep(-aa,aa,d));
+        float h=dome(q);
+        poolN=normalize(vec3((h-dome(q+vec2(.02,0.)))*3.,1.,(h-dome(q+vec2(0.,.02)))*3.));`,
+      bump: 'normal=normalize((viewMatrix*vec4(poolN,0.)).xyz);',
+      final: 'outgoingLight+=diffuseColor.rgb*bounce(wp,poolN)*.9;'
+    })
+    const m = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material)
+    m.visible = false
+    m.renderOrder = 2
+    group.add(m)
+    return {m, size: 0, goal: 0}
+  })
+  let poolAt = 0
+  const spill = ({x, z}, colour, size) => {
+    const o = pools[poolAt = (poolAt + 1) % pools.length]
+    Object.assign(o, {x, z, colour, size: .02, goal: size})
+    o.m.material.color.set(colour)
+    o.m.position.set(x, spillHeight(x, z) + .0015, z)
+    o.m.visible = true
+  }
 
   const all = [...list, ...baubles], hookNow = V(), acc = V()
   function resetOne(it) { it.capLoose = false; if (it.bauble) it.body.R = it.r; it.gone = it.broken = it.loose = it.counted = false; it.slip = 0; it.fall = null; const b = it.body; b.v.set(0, 0, 0); b.w.set(0, 0, 0); b.awake = false; b.air = b.fallT = 0; b.rest = it.home?.y ?? 9; if (it.bauble) { it.dir.set(0, -1, 0); it.vel.set(0, 0, 0); b.q.identity(); return } if (it.star) { b.q.identity(); it.object.visible = true; return } b.p.copy(it.home); b.from = b.p.y; b.q.setFromAxisAngle(V(0, 1, 0), it.turn || 0); it.object.visible = true }
@@ -175,5 +242,5 @@ export function createProps(scene, tree, {phone = false} = {}) {
   }
   function reset() { all.forEach(resetOne); for (const it of baubles) { it.last = it.hv = null } bits.length = wet.length = stream.length = 0; splash.age = 9; for (const it of list) it.level = 1; for (let i = 0; i < D; i++) drops.setMatrixAt(i, new T.Matrix4().makeScale(0, 0, 0)); const z = new T.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < S; i++) shards.setMatrixAt(i, z); for (const o of pools) { o.m.visible = false; o.size = 0 } const on = {land() {}}; step(1e-3, () => .5, on); draw() }
   reset()
-  return {group, list, baubles, all, star, look, step, draw, reset, free, smash, burst, spill, bits, ball, cap}
+  return {group, list, baubles, all, star, look, step, draw, reset, free, smash, burst, spill, pools, bits, ball, cap}
 }

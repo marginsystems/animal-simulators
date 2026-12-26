@@ -16,13 +16,18 @@ export const drawn = (x, y, z) => {
 // And back: where a place that was drawn at the height `y` lies now.
 export const dropped = (x, y, z) => { let v = y; for (let i = 0; i < 12; i++) v += (y - drawn(x, v, z)) * .7; return v }
 export const NOSE = {y: -.24 - DROP, z: .35} // how far the tip lies from where it was first drawn
-export const lids = {open: {value: 1}, squint: {value: 0}, wink: {value: 0}, neck: {value: 0}, lidBase: {value: new Color(1, 1, 1)}, lidPale: {value: new Color(1, 1, 1)}, lidDark: {value: new Color(1, 1, 1)}} // wink closes only the eye on its left, neck draws in the start of the neck
+export const lids = {open: {value: 1}, squint: {value: 0}, wink: {value: 0}, neck: {value: 0}, jaw: {value: 0}, lidBase: {value: new Color(1, 1, 1)}, lidPale: {value: new Color(1, 1, 1)}, lidDark: {value: new Color(1, 1, 1)}} // wink closes only the eye on its left, neck draws in the start of the neck
 const n = v => Number(v).toFixed(4)
 // How far a place is outside the opening, in radians. Below zero the eye shows.
 export const lidGLSL = `
-uniform float open,squint,wink,neck;uniform vec3 lidBase,lidPale,lidDark;
+uniform float open,squint,wink,neck,jaw;uniform vec3 lidBase,lidPale,lidDark;
 // Under the chin hangs the start of a neck. A head that looks back over its shoulder must not show it: it would be a ball under the chin.
-vec3 necked(vec3 p){float d=min(0.,p.y+2.3+.65*smoothstep(1.,2.4,p.z));return vec3(p.x,p.y-d*.72*neck,p.z);}
+vec3 necked(vec3 p){
+  float d=min(0.,p.y+2.3+.65*smoothstep(1.,2.4,p.z));
+  float drop=jaw*smoothstep(2.18,2.72,-p.y)*smoothstep(1.6,3.4,p.z)*(1.-smoothstep(.43,1.55,abs(p.x)));
+  p.y-=drop;p.z-=drop*.27;
+  return vec3(p.x,p.y-d*.72*neck,p.z);
+}
 // A closed lid is a shade darker than the face, darkest in the fold above it.
 float lidOn(vec3 p){vec3 e=p-vec3(sign(p.x)*${n(EYE.x)},${n(EYE.y)},${n(EYE.z)});float shut=1.-open*(p.x>0.?1.-wink:1.);return smoothstep(${n(2 * K)},${n(1.15 * K)},length(e))*smoothstep(-.2,.7,e.z)*smoothstep(-1.,-.2,e.y)*shut;}
 vec3 lidShade(vec3 p){vec3 e=p-vec3(sign(p.x)*${n(EYE.x)},${n(EYE.y)},${n(EYE.z)});float on=lidOn(p);

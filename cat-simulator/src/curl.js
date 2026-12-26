@@ -5,6 +5,7 @@ import {egg, limb, melt, mesh} from './sdf.js'
 import {fur} from './fur.js'
 import {COATS} from './coats.js'
 import {flex, leg} from './legs.js'
+import {rigTail} from './tail.js'
 const {abs, atan2, cos, floor, hypot, max, min, round, sin, sqrt, PI} = Math
 // An egg that lies in any direction: `a` is its long axis, `c` where its flat side looks.
 const slab = (at, a, c, [p, q, r]) => {
@@ -101,6 +102,7 @@ export function buildCurl({phone = false, skin, dyes, cat}) {
       const paint = colour(d); for (let i = 0, j = 0; i < n; i++) { for (let kind = 0; kind < 3; kind++, j += 6) { paint(i, kind, a, b); tint[j] = a.r; tint[j + 1] = a.g; tint[j + 2] = a.b; tint[j + 3] = b.r; tint[j + 4] = b.g; tint[j + 5] = b.b } const k = how.dark ? how.dark(P.fromBufferAttribute(p, i), i) : 0, at = j - 15; for (let c = 0; c < 3; c++) under.array[i * 3 + c] = .75 * mix(tint[at + c], tint[at + 12 + c], k) }
       const {tintA: A, tintB: B} = coat.geometry.attributes; for (let i = 0, j = 0; i < of.length; i++, j += 3) { const k = of[i] * 6; A.array[j] = tint[k]; A.array[j + 1] = tint[k + 1]; A.array[j + 2] = tint[k + 2]; B.array[j] = tint[k + 3]; B.array[j + 1] = tint[k + 4]; B.array[j + 2] = tint[k + 5] } A.needsUpdate = B.needsUpdate = under.needsUpdate = true
     })
+    return [solid, coat]
   }
   // The stripes are soft: no hair is much darker than its neighbours.
   const soft = (a, b, k) => { const c = COATS[cat.coat]; if (c.tabby) { const t = .18 * min(1, c.tabby); a.lerp(c.base, t); b.lerp(c.base, t) } a.multiplyScalar(k); b.multiplyScalar(k) }
@@ -121,13 +123,15 @@ export function buildCurl({phone = false, skin, dyes, cat}) {
   {
     const rings = phone ? 40 : 60, sides = phone ? 8 : 10, {g, tangents} = tailSkin(rings, sides), n = g.attributes.position.count, way = new Float32Array(n * 3); for (let i = 0; i < n; i++) tangents[floor(i / sides)].toArray(way, i * 3)
     // Where the tail ends no way is along it, and hair would stand out like a star. The last ring but one covers the end.
-    part(g, phone ? 6000 : 20000, {way, share: Float32Array.from({length: n}, (_, i) => i < (rings - 1) * sides ? 1 + ss(.86, .97, i / n) : 0), long: .72, width: .018 * wide, flat: 2.1}, d => (i, kind, a, b) => { const t = floor(i / sides) / rings; d(2, t)(P.fromBufferAttribute(g.attributes.position, i), N, kind === 1 ? .8 : .5, a, b); const c = COATS[cat.coat]; if (c.tabby) { const k = .12 + .6 * (1 - t) ** 3; a.lerp(c.base, k); b.lerp(c.base, k) } soft(a, b, 1.2) })
+    const tail = part(g, phone ? 6000 : 20000, {way, share: Float32Array.from({length: n}, (_, i) => i < (rings - 1) * sides ? 1 + ss(.86, .97, i / n) : 0), long: .72, width: .018 * wide, flat: 2.1}, d => (i, kind, a, b) => { const t = floor(i / sides) / rings; d(2, t)(P.fromBufferAttribute(g.attributes.position, i), N, kind === 1 ? .8 : .5, a, b); const c = COATS[cat.coat]; if (c.tabby) { const k = .12 + .6 * (1 - t) ** 3; a.lerp(c.base, k); b.lerp(c.base, k) } soft(a, b, 1.2) })
+    group.userData.sway = rigTail(curve, ...tail, true)
   }
   return group
 }
 // The forepaw that lies over the edge beside the chin. `at` takes a place in the basket to the world, `size` is the leg's own.
 const from = V(), to = V()
 export function pose(cat, {at, size}) {
-  const p = cat.paws[1]
+  const p = cat.paws[1], curl = cat.curl
+  curl.userData.sway(curl.userData.tailTime || 0, curl.scale.x / curl.scale.y - 1)
   flex(p, .2, .02, .2, .6); leg(p, at(from.set(10.9, 13.5, 20.2)), at(to.set(4.4, 13.8, 30.4)), {size, roll: -.22})
 }

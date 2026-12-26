@@ -32,16 +32,22 @@ export function createRoom(scene, {phone = false} = {}) {
   const group = new T.Group(), r = dice(3), parts = [], add = (g, c, rough, metal) => parts.push(paint(g, c, rough, metal))
   const {x0, x1, z0, z1, h} = ROOM
   // Floor: long oak boards, waxed. The mirror picture is laid over it in the lens' own frame.
-  const mirror = {mirrorMap: {value: null}, mirrorSize: {value: new T.Vector2(1, 1)}, mirrorOn: {value: 0}, mirrorBlur: {value: 1.6}}
+  const mirror = {mirrorMap: {value: null}, mirrorSize: {value: new T.Vector2(1, 1)}, mirrorOn: {value: 0}}
   const floor = new T.Mesh(new T.PlaneGeometry(6, 5.2, 1, 1).rotateX(-Math.PI / 2), lit(new T.MeshStandardMaterial({color: '#5a3520', roughness: .38}), {
-    key: 'floor', uniforms: mirror, head: 'uniform sampler2D mirrorMap;uniform vec2 mirrorSize;uniform float mirrorOn,mirrorBlur;float boardsEdge=0.;vec2 boardWarp=vec2(0.);',
+    key: 'floor', uniforms: mirror, head: 'uniform sampler2D mirrorMap;uniform vec2 mirrorSize;uniform float mirrorOn;float boardsEdge=0.;vec2 boardWarp=vec2(0.);',
     colour: `vec2 q=wp.xz;float w=.145,row=floor(q.x/w),off=h21(vec2(row,3.))*1.7,len=1.5,col=floor((q.y+off)/len);vec2 id=vec2(row,col);float k=h21(id);
       float fx=abs(fract(q.x/w)-.5)*w,fz=abs(fract((q.y+off)/len)-.5)*len;float px=fwidth(q.x)+fwidth(q.y);float gap=max(smoothstep(w*.5-.0022-px,w*.5-.0006,fx),smoothstep(len*.5-.002-px,len*.5-.0006,fz));
       vec2 g=vec2(q.x*26.+k*40.,q.y*1.6+k*9.);float grain=fbm(g+fbm(g*.5)*1.6),fine=fbm(vec2(q.x*160.+k*9.,q.y*5.));
       diffuseColor.rgb=mix(vec3(.105,.042,.016),vec3(.36,.17,.07),grain*.75+k*.28)*(.75+.5*fine);gap*=clamp(.0032/px,.12,1.);diffuseColor.rgb*=1.-.85*gap;boardsEdge=gap;diffuseColor.rgb*=1.-.78*exp(-24.*max(0.,length(q-vec2(${BASKET.x},${BASKET.z}))-${BASKET.r + .034}));boardWarp=vec2(fbm(q*9.+k*7.)-.47,fbm(q*7.+31.)-.47)+(k-.5)*.35;`,
     gloss: 'roughnessFactor=.34+.3*boardsEdge+.16*(vn(wp.xz*3.)-.5);',
     final: `if(mirrorOn>.5){vec3 e=normalize(cameraPosition-wp);float f=.035+.75*pow(max(0.,1.-max(e.y,0.)),4.);vec2 s=gl_FragCoord.xy/mirrorSize;s.x=1.-s.x;s+=boardWarp*vec2(.012,.02);
-      vec3 m=vec3(0.);for(int i=0;i<5;i++){float a=float(i)*2.4;m+=textureLod(mirrorMap,s+vec2(cos(a),sin(a)*2.2)*.0035*sqrt(float(i)),mirrorBlur).rgb;}outgoingLight+=m*.2*f*(1.-.8*boardsEdge);}`
+      // The wax shines sharply at grazing angles. Reflections spread along the grain.
+      float spread=mix(.8,3.,smoothstep(.26,.45,roughnessFactor))*mix(.62,1.,smoothstep(0.,.6,e.y));
+      float mip=clamp(log2(spread*mirrorSize.y/540.),0.,3.5);
+      vec2 radius=vec2(1.,2.15)*spread*mirrorSize.y/(1080.*mirrorSize);
+      vec3 m=textureLod(mirrorMap,s,mip).rgb*2.;
+      for(int i=0;i<4;i++){float a=float(i)*1.571+.38;m+=textureLod(mirrorMap,s+vec2(cos(a),sin(a))*radius,mip).rgb;}
+      outgoingLight+=m*(f/6.)*(1.-.8*boardsEdge);}`
   }))
   floor.receiveShadow = true; group.add(floor)
   // Walls: papered above, panelled below. Boxes with thickness, so the moon only comes in by the window.
@@ -153,5 +159,5 @@ export function createRoom(scene, {phone = false} = {}) {
   // The hallway beyond the door, dark until somebody gets up.
   const hall = new T.Mesh(new T.PlaneGeometry(9, 5), new T.MeshBasicMaterial({color: 0})); hall.position.set(DOOR.x, 1.6, z1 + 1.1); hall.rotation.y = Math.PI; group.add(hall)
   scene.add(group)
-  return {group, floor, mirror, night, photograph, hang, roof, hall, leaf, guest, figure, beam, shine}
+  return {group, floor, rug, mirror, night, photograph, hang, roof, hall, leaf, guest, figure, beam, shine}
 }

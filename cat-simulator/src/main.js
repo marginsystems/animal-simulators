@@ -1,9 +1,12 @@
 // Puts the room, the tree and the cat together, looks through the right eye at the right time, and keeps the score on screen.
 import './style.css'
 import * as T from 'three'
+import {WASH_TIME, washAt, washPaw} from './groom.js'
+import {createPet, touchHead} from './pet.js'
 import {createLens} from './lens.js'
 import {below} from './below.js'
 import {flex, leg, soleBend} from './legs.js'
+import {fitForeleg} from './foreleg.js'
 import {createAudio} from './audio.js'
 import {FILM, film, random} from './film.js'
 import {field} from './light.js'
@@ -17,6 +20,8 @@ import {SOLE, TILT} from './climb.js'
 import {FOLD} from './gait.js'
 import {createPerch} from './perch.js'
 import {createProps} from './props.js'
+import {createPrints} from './prints.js'
+import {insideWalls, pawCentre} from './tracks.js'
 import {createCat} from './cat.js'
 import {pose as fold} from './curl.js'
 import {COATS} from './coats.js'
@@ -48,7 +53,7 @@ const room = createRoom(scene, {phone}), tree = createTree(scene, {x: -1.15, z: 
 const festive = createFestive(scene, tree, {phone})
 const spots = new Float32Array(tree.bulbs.length * 4); tree.bulbs.forEach((b, i) => spots.set([b.x, b.y, b.z, tree.lots[i]], i * 4))
 const grow = {value: .7}
-const lens = createLens($('#world'), scene, camera, {sun: moon, samples: phone ? 2 : 4, dpr: phone ? 1.5 : 1.75, reach: 4.5, haze: [.42, .6, 1], bloom: .07, bloomFrom: [1, 4], discs: {spots, matrix: {value: tree.group.matrixWorld}, power: tree.power, strength: {value: 45}, grow}}), {renderer} = lens
+const lens = createLens($('#world'), scene, camera, {sun: moon, dpr: phone ? 1.5 : 1.75, reach: 4.5, haze: [.42, .6, 1], bloom: .07, bloomFrom: [1, 4], discs: {spots, matrix: {value: tree.group.matrixWorld}, power: tree.power, strength: {value: 45}, grow}}), {renderer} = lens
 
 // --- the cat ---
 const root = new T.Group(), cat = createCat({phone, tick: pause}); root.scale.setScalar(.01); scene.add(root); const paws = new T.Group(); scene.add(paws)
@@ -66,6 +71,8 @@ const project = V(), pop = (p, text) => { // a price where the thing fell, clear
   if (pops.some(o => Math.abs(o.x - x) < wide(o.k) && Math.abs(o.y - y) < 36)) return // no room: the score has it anyway
   pops.push({x, y, t: now, k: text.length}); s.style.left = x + 'px'; s.style.top = y + 'px'; $('#paid').append(s); setTimeout(() => s.remove(), 1300) }; let pops = []
 
+const prints = createPrints()
+scene.add(prints)
 const game = createGame({tree, props, on: {
   sound: (...a) => audio.play(...a),
   paid(it, price) { audio.play('cash', price > 100 ? 2 : 0); $('#score').classList.remove('up'); void $('#score').offsetWidth; $('#score').classList.add('up'); pop(it.body?.p || tree.group.position, '+' + money(price)) },
@@ -76,9 +83,17 @@ const game = createGame({tree, props, on: {
   finish(innocent) { audio.hush(true); $('#hud').classList.add('film'); verdict(innocent ? 'The dog was blamed.' : 'Caught in the act.', innocent ? `Not a paw out of place. ${money(game.score)} × 2` : 'They saw everything.'); if (innocent) { audio.play('purr', 1, 3); audio.later(1.5, 'woof') } else audio.later(.5, 'meow') },
   over() { showMug() }
 }})
-const setScreen = name => { game.screen = name; document.body.dataset.screen = name; for (const [id, on] of [['#hud', 'play'], ['#over', 'over'], ['#rest', 'pause']]) $(id).inert = name !== on; $('#menu').inert = name !== 'menu' && name !== 'loading' }
+const pet = createPet()
+const setScreen = name => {
+  pet.reset()
+  $('#world').classList.remove('pet')
+  game.screen = name
+  document.body.dataset.screen = name
+  for (const [id, on] of [['#hud', 'play'], ['#over', 'over'], ['#rest', 'pause']]) $(id).inert = name !== on
+  $('#menu').inert = name !== 'menu' && name !== 'loading'
+}
 function begin() { if ($('#play').disabled) return; props.baubles.forEach(b => { b.r = b.r0 ?? b.r }); view.dawn = 1; view.mode = 'play'; document.body.classList.remove('act'); dressSet(); audio.wake(); audio.tense = 0; audio.hush(false); game.reset(); mug.show(false); view.mode = 'play'; develop(); setScreen('play'); verdict(''); $('#fall').classList.remove('on'); $('#paid').textContent = ''; shownScore = 0; said = {}; PEER.on = false; ride.clear(); lens.forget(); if (!coarse && !FILM) lock() }
-function menu() { document.body.classList.remove('act'); game.reset(); { act.t = 0; act.n = 0; act.paw.set(0, 0, 0); act.lean = act.bend = act.show = 0; act.eyes = null; act.shut = undefined; lay(); for (const id of ['milk', 'cookies', 'remote', 'laptop', 'globe']) item(id).body.p.y = -2 } mug.show(false); view.mode = 'menu'; setScreen('menu'); verdict('') }
+function menu() { document.body.classList.remove('act'); game.reset(); { act.t = 0; act.n = 0; act.wash = null; act.paw.set(0, 0, 0); act.lean = act.bend = act.show = 0; act.eyes = null; act.shut = undefined; lay(); for (const id of ['milk', 'cookies', 'remote', 'laptop', 'globe']) item(id).body.p.y = -2 } mug.show(false); view.mode = 'menu'; setScreen('menu'); verdict('') }
 function showMug() {
   const innocent = game.ending?.innocent, bill = game.bill; if (document.pointerLockElement) document.exitPointerLock(); view.mode = 'mug'; view.t = 0; view.said = false; setScreen('over'); for (const b of props.bits) if (b && Math.hypot(b.p.x - SPOT.x, b.p.z - SPOT.z - .06) < .24) b.s = 0; // no shard sticks out from under its feet
   verdict(''); $('#fall').classList.remove('on')
@@ -104,15 +119,19 @@ const roll = new T.Quaternion(), ZED = V(0, 0, 1)
 // Two taps to see whether anybody minds. Then all the way to the edge, looking at you. A pause. A flick.
 // The arm comes down on the table with its toes over the edge, and stays until the crash is heard.
 function perform(dt) {
-  let t = act.t; const b = act.b, busy = game.real - point.at < 2.5, REST = -.100, live = view.mode === 'menu'; if (!b) return; if (!view.idle && !(busy && t > 4 && t < 5)) t = act.t += dt; act.eyes = null; act.shut = undefined; act.wide = 0
+  let t = act.t; const b = act.b, busy = game.real - point.at < 2.5, REST = -.100, live = view.mode === 'menu'; if (!b) return
+  pet.step(dt)
+  if (!view.idle && !(busy && t > 4 && t < 5) && !(pet.at && (t < 1.55 || t >= 2.05 && t < 5))) t = act.t += dt
+  act.eyes = null; act.shut = undefined; act.wide = 0
   const travel = PEEK.x + REST - LIP - .004, tap = (at, d) => ss(at, at + .16, t) * d, goal = -(tap(5.7, .010) + tap(6.8, .010) + ss(7.7, 10.1, t) * (travel - .020)) + (t > 10.1 && t < 10.9 ? .0016 * Math.sin(t * 9) : 0), was = act.x
   if (t < 10.9) act.x = goal; else if (!act.drop) { if (!act.v) { act.v = -.42; if (live) audio.play('whack') } act.x += act.v * dt; if (PEEK.x + REST + act.x < LIP) { act.off = true; act.vy -= 9.81 * dt; act.y += act.vy * dt } if (act.y < -.42 && !act.crash) { act.crash = t; if (live) audio.play('glass', .9) } }
   b.body.q.premultiply(roll.setFromAxisAngle(ZED, -(act.x - was) / b.r))
   if (t > 15 && !act.drop) { act.n++; lay(); act.drop = true; act.y = .30 } // the tree provides
-  if (act.drop) { act.vy -= 9.81 * dt; act.y += act.vy * dt; if (act.y < 0) { act.y = 0; if (act.vy < -.25 && live) audio.play('tink', .8); act.vy *= -.42; if (Math.abs(act.vy) < .2) act.vy = 0 } if (t > 17) { act.t = 0; act.drop = false } }
+  if (act.drop) { act.vy -= 9.81 * dt; act.y += act.vy * dt; if (act.y < 0) { act.y = 0; if (act.vy < -.25 && live) audio.play('tink', .8); act.vy *= -.42; if (Math.abs(act.vy) < .2) act.vy = 0 } if (t > 17 + (act.n % 2) * WASH_TIME) { act.t = 0; act.drop = false } }
   b.body.p.set(PEEK.x + REST + act.x, act.y < -1.2 ? -3 : .42 + b.r + act.y, PEEK.z + .082)
   const reach = ss(5.0, 5.5, t) * (1 - ss(11.65, 12.3, t)), back = .012 * (1 - ss(5.66, 5.72, t) + ss(5.95, 6.2, t) * (1 - ss(6.72, 6.8, t)) + ss(7.05, 7.3, t) * (1 - ss(7.55, 7.7, t)) + ss(10.4, 10.8, t) * (1 - ss(10.86, 10.92, t))), limp = act.limp = ss(10.97, 11.2, t), hand = t < 10.92 ? act.x : Math.max(act.x, -travel - .035) + .004 * limp; act.hang = limp * ss(11.85, 11.65, t)
   act.paw.set((REST + hand + .043 + .044 + back) * reach, .012 * reach * (1 - limp), .012 * reach); act.bend = .5 * reach; act.lean = ss(0, 1, -hand / travel) * reach; act.show = ss(4.2, 5.7, t) * (1 - ss(11.6, 13.2, t))
+  act.wash = washAt(act.t - 17)
   const at = t - (act.crash || 99)
   // Find the bauble before each tap, then look straight at the witness for
   // the final push. The reaching shoulder carries the eyes along with it.
@@ -128,7 +147,7 @@ function perform(dt) {
     } else if (t >= 10.86 && t < 12.7) act.eyes = {x: -1.43, y: 1.25}
     else act.eyes = {x: (tall ? .06 : .24) + .44 * lean, y: -.09}
   }
-  if (t > 7.7 && t < 11 || t > 15.1) act.wide = 1; if (t > 9.7 && t < 11) act.shut = 1 - .5 * ss(9.8, 10.15, t) * ss(10.95, 10.87, t); if (t > 12.9 && t < 15) act.shut = 1 - .30 * ss(12.9, 13.2, t) * ss(15, 14.66, t) - .70 * ss(13.7, 14, t) * ss(14.7, 14.35, t); act.twitch = at > 0 && at < .5 ? Math.sin(at * 6.28) : 0
+  if (t > 7.7 && t < 11 || t > 15.1 && t < 16.6) act.wide = 1; if (t > 9.7 && t < 11) act.shut = 1 - .5 * ss(9.8, 10.15, t) * ss(10.95, 10.87, t); if (t > 12.9 && t < 15) act.shut = 1 - .30 * ss(12.9, 13.2, t) * ss(15, 14.66, t) - .70 * ss(13.7, 14, t) * ss(14.7, 14.35, t); act.twitch = at > 0 && at < .5 ? Math.sin(at * 6.28) : 0
   if (live) document.body.classList.toggle('act', t > 5 && t < 15 && !busy)
 }
 // THE STARE. The first small thing that falls in a round is also seen from where it lands: it comes down, and over
@@ -153,19 +172,35 @@ function live(dt) {
   const mode = view.study === undefined ? view.mode : 'study', idle = cat.idle
   const fresh = mode === 'menu' && game.real - point.at < 5
   if (mode === 'menu') perform(dt)
-  const scripted = mode === 'menu' && !!act.eyes, focus = fresh ? point : scripted ? act.eyes : null
+  const wash = mode === 'menu' && act.wash
+  const scripted = mode === 'menu' && !!(act.eyes || wash)
+  const focus = wash ? {x: .38, y: .66} : fresh ? point : scripted ? act.eyes : null
   const active = mode === 'play' && (game.mode !== 'walk' || game.still < .25 || game.paw.out > 0 || game.crouch > 0)
-  idle.step(dt, {mode, focus, active, scripted, intent: scripted ? act.show : 0})
+  const touch = wash ? ss(1.48, 1.68, wash.t) * ss(2.59, 2.38, wash.t)
+    : pet.side * pet.pressure * (1 - pet.crown)
+  idle.step(dt, {mode, focus, active, scripted, intent: scripted ? act.show : 0, touch})
   if (mode === 'study') { turnNow.x = turnNow.y = turnNow.z = 0; f.want.set(0, 0, 1); f.wish = .52; f.ears[0] = f.ears[1] = 0; f.shut = 1 } else
   if (mode === 'menu') {
     const {x, y, neckX, neckY, interest, tilt, sniff, chin} = idle
-    turnNow.y = damp(turnNow.y, -.02 + Math.max(neckX, -.75) * .30, 6.6, dt)
+    turnNow.y = damp(turnNow.y, -.02 + (act.eyes ? neckX : Math.max(neckX, -.75)) * .30, 6.6, dt)
     turnNow.x = damp(turnNow.x, neckY * .16 - .012 * chin - .014 * sniff + .047 * idle.nod, 6, dt)
     turnNow.z = damp(turnNow.z, .045 - neckX * .055 + tilt, 4.5, dt)
     // The eyes get there first and counter-rotate as the head catches up.
     f.want.set(clamp(x * .51 - turnNow.y, -.37, .37), clamp(-y * .43 + turnNow.x + .02, -.31, .31), 1).normalize()
     f.wish = act.t > 12.7 && act.t < 15 ? .5 : act.wide ? (act.t > 9.7 && act.t < 10.9 ? .5 : .95) : (fresh ? .83 : .69) + .11 * interest
     f.shut = act.shut; f.squint = act.t > 12.9 && act.t < 15 ? .3 : 0; f.ears[0] = -.1 - act.twitch * .9; f.ears[1] = .1
+    if (wash) {
+      const {perch, shut, brush} = wash
+      f.shut = idle.open * (1 - shut)
+      f.squint = .20 * perch; f.ears[1] += .42 * brush
+    } else if (pet.at) {
+      f.shut = idle.open * (1 - pet.blink)
+      f.squint = .34 * pet.lean
+      for (let i = 0; i < 2; i++) {
+        const contact = (.5 + (i - .5) * pet.side) * pet.pressure
+        f.ears[i] += .44 * contact + .07 * pet.rub
+      }
+    }
   } else if (view.mode === 'face') { // it has seen what it has done
     const t = 2.1 - game.cut, side = ss(1.25, 1.4, t); turnNow.x = damp(turnNow.x, -.04, 8, dt); turnNow.y = damp(turnNow.y, -.16 * side, 7, dt); turnNow.z = damp(turnNow.z, .03, 6, dt); f.want.set(-.42 * side, -.04, 1).normalize(); f.wish = .82; f.squint = 0; f.ears[0] = -.55 * ss(.1, .3, t); f.ears[1] = .55 * ss(.1, .3, t); f.shut = 1 - ss(.72, .82, t) * ss(1.07, .88, t)
   } else if (view.mode === 'ride') { ride.live(dt, game.treeDown)
@@ -241,17 +276,36 @@ function floorView(at, it) {
 function look(dt) {
   const tall = camera.aspect < 1
   if (view.mode === 'menu') {
+    const wash = view.study === undefined && act.wash
     const into = view.study === undefined ? act.lean || 0 : 0; pose(turnNow, PEEK.x - .034 * into, PEEK.y - .278 - .010 * into, PEEK.z - .03, (tall ? .1 : -.10) - .16 * into); root.rotation.z = .13 * into; cat.head.rotation.z -= .06 * into; // the whole cat goes with the paw
     if (view.study === undefined) {
       cat.head.position.y += .25 * cat.idle.chin + .045 * cat.idle.sniff - .105 * cat.idle.nod
       cat.head.position.z += .14 * cat.idle.chest + .16 * cat.idle.sniff
     }
-    const hx = PEEK.x, hy = PEEK.y, hz = PEEK.z
+    const sitUp = wash ? wash.perch : 0
+    if (wash) {
+      const {brush, taste} = wash
+      root.position.y += .036 * sitUp
+      root.position.x -= .008 * sitUp
+      cat.head.position.y += .24 * brush - .19 * taste
+      cat.head.rotation.x += .052 * taste - .175 * brush
+      cat.head.rotation.z += .135 * brush - .055 * sitUp
+    } else if (pet.at && view.study === undefined) {
+      const {side, crown, lean, rub, pressure} = pet
+      root.position.x += .004 * side * lean
+      cat.head.position.x += .45 * side * lean
+      cat.head.position.y += .42 * lean - .22 * crown * pressure + .12 * rub
+      cat.head.position.z += .48 * lean
+      cat.head.rotation.z -= side * (.26 * lean + .055 * rub)
+      cat.head.rotation.x -= (.24 - .12 * crown) * lean + .054 * rub
+      cat.head.rotation.y -= .13 * side * lean
+    }
+    const hx = PEEK.x, hy = PEEK.y + .022 * sitUp, hz = PEEK.z
     // A long lens at the height of its eyes, the way one photographs a face.
     if (tall) { const low = .088 * ss(.5, .72, camera.aspect); const show = view.study === undefined ? act.show || 0 : 0, go = -.050 * show - .038 * into; eye.set(hx + .10 - .04 * show + go, hy + .045 - low, hz + .80 + .22 * show); to.set(hx - .012 + go, hy + .012 - low, hz); lookFrom(eye, to, 24) }
-    else { const w = clamp((camera.aspect - 1) / .78, 0, 1); eye.set(hx + .015, hy + .035, hz + .62); to.set(hx - .072 * w - .004, hy + .006, hz); lookFrom(eye, to, 20) }
+    else { const w = clamp((camera.aspect - 1) / .78, 0, 1); eye.set(hx + .015, hy + .035, hz + .62 + .038 * sitUp); to.set(hx - .072 * w - .004, hy + .006, hz); lookFrom(eye, to, 20) }
     if (view.study !== undefined) { eye.set(hx + Math.sin(view.study - .12) * .5, hy - .01, hz + Math.cos(view.study - .12) * .5); to.set(hx, hy - .01, hz); if (view.close) to.set(root.position.x + .018, HEAD.y * .01 + .003, root.position.z + .05); lookFrom(eye, to, view.close ? 8 : 24) }
-    const d = camera.position.distanceTo(tmp.set(hx, hy, hz + .035)); aim.near = d - .035; aim.far = d + .025; aim.aperture = 2.6; aim.exposure = 1.3
+    const d = camera.position.distanceTo(tmp.set(hx, hy, hz + .035)); aim.near = d - .035 - .025 * sitUp; aim.far = d + .025; aim.aperture = 2.6; aim.exposure = 1.3
   } else if (view.mode === 'face') {
     const f = facingTree(tmp2).clone(), P = game.p; pose(turnNow, P.x, P.y, P.z, Math.atan2(f.x, f.z)); const z = tall ? .62 : .40; eye.set(P.x + f.x * z + f.z * .04, P.y + .272, P.z + f.z * z - f.x * .04); to.set(P.x + f.x * .03, P.y + .289, P.z + f.z * .03); if (game.shake > 0) to.y += Math.sin(game.real * 73) * .004 * game.shake; lookFrom(eye, to, 22 - 2.5 * ss(2.1, 0, game.cut)); const d = z - .06; aim.near = d - .035; aim.far = d + .03; aim.aperture = 2.2; aim.exposure = 1.75
   } else if (view.mode === 'ride') { // from the floor, in front of the falling tree
@@ -319,10 +373,18 @@ function shadeUnder(m, at, from, much) {
 // `key` a soft lamp up on the left that lets the hairs of a leg stand out, `thin` a slimmer leg. `flare`, set after this, widens it into a shoulder.
 const tone = (p, calm = 0, lift = 1, thin = 1, key = 0, lines = .75) => { const w = p.userData.wrist; w.lines.value = lines; w.calm.value = calm; w.lift.value.setScalar(lift); w.thin.value = thin; w.flare.value = 1; w.bow.value = 0; w.key.value.set(1, .82, .60).multiplyScalar(key); w.keyAt.value.set(-.86, .50, .13).applyQuaternion(camera.quaternion) }
 function showPaws() {
+  for (const paw of cat.paws) paw.userData.wrist.arch.value = 0
+  // Keep the mouth in phase with the original sound cues, even with audio off.
+  if (view.mode === 'menu' && view.study === undefined && !view.idle) {
+    if (act.wash) cat.lick(act.wash.tongue, 1, 'paw')
+    else cat.lick((act.t - 1.56) / .48, act.n % 2 ? 1 : -1)
+  } else if (view.mode === 'mug' && !view.photo) cat.lick((view.t - 1.25) / .62, 1, 'meow')
+  else if (view.mode === 'stare' && PEER.out !== undefined) cat.lick((PEER.t - PEER.out - .32) / .62, 1, 'meow')
+  else cat.lick(0)
   if (view.mode !== 'play') [...blots, ...shades].forEach(b => { b.visible = false })
   { const l = item('laptop'); l.object.visible = (view.mode === 'play' || view.mode === 'stare' || view.mode === 'ride') && !l.broken }
   const g = game, on = view.mode === 'play' && !(g.ending?.innocent); if (perch.visible = on && g.mode === 'tree') perch.place(g); paws.visible = on || view.mode !== 'play' && view.mode !== 'face'; wrist.tuck.value.set(0, 0, 0); cat.lids.neck.value = 0; if (!on) arms.value.forEach(a => { a.w = 0 }); if (!on) [...cat.paws, ...cat.hind].forEach(p => tone(p, .8, 1, view.mode === 'menu' ? .74 : view.mode === 'ride' ? .92 : .88, 0, view.mode === 'menu' ? .5 : .75)); cat.paws.forEach(p => { p.userData.pads.visible = view.mode !== 'menu' }) // seen from in front, a thick arm behind a paw is a sleeve. And from the side a pad is a red cut
-  for (const p of cat.hind) p.visible = view.mode === 'ride'; cat.frighten?.(view.mode === 'ride'); cat.swish?.(view.mode === 'mug' ? .36 : 0) // beside the feet, so that both show under the board
+  for (const p of cat.hind) p.visible = view.mode === 'ride'; cat.frighten?.(view.mode === 'ride'); cat.swish?.(view.mode, view.mode === 'alibi' ? view.a || 0 : view.t) // beside the feet, so that both show under the board
   if (view.mode === 'ride') ride.hands()
   else if (view.mode === 'alibi') { cat.curl.scale.y = .01 * (1 + .031 * cat.idle.chest); cat.paws[0].visible = false; tone(cat.paws[1], .7, 1, .9, 0, .5); fold(cat, {at: inBasket, size: .0092}) }
   else if (view.mode === 'stare') { // both paws on the edge, one of them still out
@@ -344,7 +406,18 @@ function showPaws() {
     // It leans on its elbow. When it reaches, the elbow comes up beside the chest. Once the bauble is gone the arm is long and slim, wider at the shoulder and at the paw.
     flex(p, lerp(.02, .1, hold) - .46 * act.hang, .03, lerp(1.1, 2.2, out) - limp, lerp(.7 + .3 * knead, .62, hold)); w.thin.value = lerp(.74, 1, out) - .25 * limp; w.flare.value = lerp(1, 1.55, out) + .25 * limp
     tmp.set(PEEK.x + s * .046 + .003, .4292 + .0017 * out * (1 - limp), PEEK.z + .066 + i * .006); if (!i) tmp.add(act.paw); else tmp.x -= .040 * lean
-    leg(p, shoulder.set(PEEK.x + s * .036 - .050 * lean, .4300 + .0018 * breath - .012 * (i ? lean : 0) + .020 * out - .032 * limp, PEEK.z - .050 + .020 * (out - limp)), tmp, {size: .0086, least: .82, roll: -s * .10 - out * .34})
+    shoulder.set(PEEK.x + s * .036 - .050 * lean, .4300 + .0018 * breath - .012 * (i ? lean : 0) + .020 * out - .032 * limp, PEEK.z - .050 + .020 * (out - limp))
+    if (pet.at) {
+      shoulder.x += .003 * pet.side * pet.lean
+      const press = .5 * (pet.lean + s * pet.rub)
+      flex(p, .02, .03 + .08 * press, 1.1, .76 + .24 * press)
+      w.flare.value += .09 * press
+    }
+    if (act.wash && view.study === undefined) {
+      shoulder.y += .017 * act.wash.perch
+      if (i) { washPaw(act.wash, p, cat.head, shoulder, tmp, .0086); return }
+    }
+    leg(p, shoulder, tmp, {size: .0086, least: .82, roll: -s * .10 - out * .34})
   })
   { // what rests on the table darkens the wood under it, and on the menu the bauble is mirrored in it
     const n = room.shine.near.value, off = v => v.set(0, -9, 0, .01); if (view.mode === 'menu') { const b = act.b; b && b.body.p.y > .3 && b.body.p.x > LIP - b.r ? n[0].set(b.body.p.x, b.body.p.y, b.body.p.z, b.r) : off(n[0]); if (b) room.shine.ball.value.set(b.tint || '#8a0f14'); cat.paws.forEach((p, i) => { const q = p.userData.at; n[1 + i].set(q.x, q.y + .004, q.z + .006, .0135) }); off(n[3]) }
@@ -361,7 +434,7 @@ function showPaws() {
     const s = SIDES[i], me = w.side === s, out = me ? w.out : 0, busy = out, f = g.gait.paw(g, i), blot = blots[i]; blot.visible = false
     const load = f.ground * (1 - busy) * f.load
     { const beside = s * lerp(.046, .022 - .115 * .8 * k * (me ? 1 : 0), busy) + g.gait.sway * (1 - busy), behind = lerp(.06 - f.forward, -.045, busy); shoulder.set(g.eye.x + beside * cy + behind * sy, g.eye.y + .0026 * cat.idle.chest * cat.idle.rest * (1 - busy) - lerp(.15 - .008 * f.curl - g.crouch * .018, lerp(.205, .125, hang), busy), g.eye.z - beside * sy + behind * cy) } // one that reaches comes up from under the chin, wherever the head leans
-    tmp.set(g.p.x + f.x * cy - f.z * sy, g.p.y + f.y - .0025 * load, g.p.z - f.x * sy - f.z * cy)
+    pawCentre(tmp, g, f, cy, sy, load)
     // Constrain an incoming paw to the actual ledge before contact. It
     // must see the same rim, rug and nearby props as the first stance.
     // On short drops the two corrections can overlap. Sample both
@@ -373,8 +446,7 @@ function showPaws() {
       tmp.lerp(tmp2, f.peel)
     }
     if (contact > 0) tmp.lerp(foot, contact)
-    tmp.x = clamp(tmp.x, ROOM.x0 + .05, ROOM.x1 - .05)
-    tmp.z = clamp(tmp.z, ROOM.z0 + .05, ROOM.z1 - .05)
+    insideWalls(tmp)
     if (perch.visible) tmp.lerp(perch.target(foot, f.climb), f.hang)
     if (!(out > .02 || inView(tmp, .06))) { p.visible = false; for (const a of [0, 2, 4]) arms.value[a + i].w = 0; shades[i].visible = false; return }
     { const dark = .50 * f.ground * (1 - busy) * ss(.034, 0, f.up); if (dark > .02) { blot.visible = true; blot.material.uniforms.dark.value = dark; blot.position.set(tmp.x + .006 * cy, g.p.y + rise + .0016, tmp.z - .006 * sy); blot.rotation.y = f.yaw } }
@@ -393,7 +465,11 @@ function showPaws() {
     flex(p, lerp(lerp(f.bend, flat, f.level || f.ground), w.bend + .15, busy),
       lerp(f.splay - .07, w.open * .42 - .235, busy), lerp(f.sag, .66 + .85 * w.curl, busy),
       load + grip + busy * w.pressure * .47)
-    leg(p, shoulder, tmp, {size, roll: lerp(-s * f.roll, s * w.roll, busy), casts: false, claws: lerp(f.claws, w.claws, busy)})
+    const hit = me && w.touching && busy > .99 ? w.target : null
+    fitForeleg(p, shoulder, tmp,
+      {size, roll: lerp(-s * f.roll, s * w.roll, busy), casts: false, claws: lerp(f.claws, w.claws, busy)},
+      props.list, hit, load, g.mode === 'walk' ? g.p.y : 0)
+    if (blot.visible) blot.position.set(tmp.x + .006 * cy, g.p.y + rise + .0016, tmp.z - .006 * sy)
     const clear = Math.max(hang * (1 - busy), ss(.1, .5, busy)); for (const a of [0, 1, 2]) { tmp2.copy(tmp).lerp(shoulder, .30 * a); arms.value[2 * a + i].set(tmp2.x, tmp2.y, tmp2.z, .031 * clear) }
     shadeUnder(shades[i], tmp, shoulder, Math.max(busy, .82 * f.ground))
   })
@@ -417,9 +493,9 @@ function survey() {
 let photograph = null; room.photograph.then(t => { photograph = t || null })
 function develop() { if (!photograph) return; room.hang(photograph); photograph = null; survey(); moonFor = '' }
 // What the baubles mirror: the cat itself, sitting, from the front. One picture, taken again whenever it changes its coat.
-const FRAME = V(.28, .42, .312), selfie = new T.WebGLRenderTarget(phone ? 192 : 384, phone ? 288 : 576, {type: T.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), selfieCam = new T.PerspectiveCamera(); let sat = ''
+const FRAME = V(.28, .42, .312), selfie = new T.WebGLRenderTarget(phone ? 192 : 384, phone ? 288 : 576, {type: T.HalfFloatType, samples: lens.samples, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), selfieCam = new T.PerspectiveCamera(); let sat = ''
 function sit() {
-  if (sat === coat || !cat.body) return; sat = coat; const f = cat.face, was = {gaze: f.gaze.clone(), pupil: f.pupil, open: cat.lids.open.value, wink: cat.lids.wink.value, squint: cat.lids.squint.value, strip: mug.strip.visible}, others = scene.children.filter(o => o !== root && !o.isLight && o.visible), eyes = HEAD.y * .01 + .004, far = 1.1, low = .10, n = .3, k = n / far, up = FRAME.y - FRAME.z
+  if (sat === coat || !cat.body) return; cat.lick(0); sat = coat; const f = cat.face, was = {gaze: f.gaze.clone(), pupil: f.pupil, open: cat.lids.open.value, wink: cat.lids.wink.value, squint: cat.lids.squint.value, strip: mug.strip.visible}, others = scene.children.filter(o => o !== root && !o.isLight && o.visible), eyes = HEAD.y * .01 + .004, far = 1.1, low = .10, n = .3, k = n / far, up = FRAME.y - FRAME.z
   others.forEach(o => { o.visible = false }); root.visible = cat.body.visible = cat.head.visible = true; mug.strip.visible = false; pose({x: 0, y: 0, z: 0}, 0, 0, 0, 0); cat.body.rotation.x = 0; cat.body.position.set(0, 0, 0); cat.body.scale.set(1, 1, 1); cat.lids.neck.value = 0; f.gaze.set(0, 0, 1); cat.E.gaze.value.copy(f.gaze); cat.E.pupil.value = .85; cat.lids.open.value = 1; cat.lids.wink.value = cat.lids.squint.value = 0
   fire.position.set(-.08, .86, .78); fire.target.position.set(0, .2, 0); fire.color.set('#fff'); fire.intensity = 3; fire.angle = .6; fire.distance = 5; fire.shadow.needsUpdate = true; fill.position.set(.8, .7, -.5); fill.target.position.set(0, .2, 0); fill.color.set('#fff'); fill.angle = .5; fill.distance = 5; fill.intensity = 2; moon.intensity = field.moonPower.value = 0; field.glowPower.value = field.ember.value.w = field.hall.value.w = 0; field.sky.value.setRGB(.34, .34, .36); field.ground.value.setRGB(.24, .20, .18)
   // It sits on real legs with real paws, and the ones that the body only hints at are drawn in.
@@ -431,30 +507,68 @@ function sit() {
   paws.visible = false; others.forEach(o => { o.visible = true }); mug.strip.visible = was.strip; f.gaze.copy(was.gaze); cat.E.gaze.value.copy(was.gaze); cat.E.pupil.value = was.pupil; cat.lids.open.value = was.open; cat.lids.wink.value = was.wink; cat.lids.squint.value = was.squint; moonFor = ''; props.look.selfie.value = selfie.texture; props.look.catFrame.value.copy(FRAME)
 }
 // The waxed floor shows the room upside down: a second full-resolution view from below.
-// The waxed floor. A phone gets a quarter of the size and leaves out the hair, which it could not draw twice.
-const mirrorTarget = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: phone ? 0 : 4, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), under = new T.PerspectiveCamera()
+const mirrorTarget = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: lens.samples, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), under = new T.PerspectiveCamera()
 function mirror() {
-  // Wax blurs what it mirrors to a third of the picture's sharpness. Half the size, read less blurred, shows the same for a quarter of the work.
-  // Where the machine is slow, a quarter of the size is enough.
-  const [w, h] = lens.size(), less = phone || lens.quality() < .8 ? 2 : 1, W = Math.max(2, w >> less), H = Math.max(2, h >> less); room.mirror.mirrorBlur.value = phone ? 1.6 : less > 1 ? .25 : .6; if (mirrorTarget.width !== W || mirrorTarget.height !== H) mirrorTarget.setSize(W, H)
+  // Keep one reflection texel per screen pixel. The finish of the boards
+  // controls the spread of highlights, independently of the display size.
+  const [w, h] = lens.size()
+  mirrorTarget.setSize(w, h)
   below(camera, under)
-  // Of the cat only a paw close to the floor shows in it, and a thinner coat is enough for that.
-  const feet = phone ? [] : view.mode === 'play' ? cat.paws : view.mode === 'mug' ? cat.hind : [], low = feet.some(p => p.visible && p.position.y < .12), coats = low ? feet.map(p => p.children[2]).map(f => [f, f.userData.part, f.userData.wide]) : []
-  const auto = renderer.shadowMap.autoUpdate, hide = [room.floor, self, room.group.children.find(o => o.userData.rug), ...(low ? cat.fur.filter(f => !coats.some(c => c[0] === f)) : [...cat.fur, paws])].filter(Boolean), was = hide.map(o => o.visible); hide.forEach(o => { o.visible = false }); renderer.shadowMap.autoUpdate = false; const n = tree.needles.geometry.instanceCount; tree.needles.geometry.instanceCount = n >> (phone ? 2 : 1); coats.forEach(([f, k, wide]) => f.userData.thin(k * .4, wide * 1.6)); room.mirror.mirrorOn.value = 0
-  renderer.setRenderTarget(mirrorTarget); renderer.render(scene, under); renderer.setRenderTarget(null); hide.forEach((o, i) => { o.visible = was[i] }); renderer.shadowMap.autoUpdate = auto; tree.needles.geometry.instanceCount = n; coats.forEach(([f, k, wide]) => f.userData.thin(k, wide)); room.mirror.mirrorMap.value = mirrorTarget.texture; room.mirror.mirrorSize.value.set(w, h); room.mirror.mirrorOn.value = 1
+  const feet = view.mode === 'play' ? cat.paws : view.mode === 'mug' ? cat.hind : []
+  const low = feet.some(p => p.visible && p.position.y < .12)
+  const coats = low ? feet.map(p => p.children[2]) : []
+  const hide = [room.floor, self, room.rug, prints, ...(low ? cat.fur.filter(f => !coats.includes(f)) : [...cat.fur, paws])].filter(o => o.visible)
+  const auto = renderer.shadowMap.autoUpdate, target = renderer.getRenderTarget()
+  const n = tree.needles.geometry.instanceCount
+  try {
+    hide.forEach(o => { o.visible = false })
+    renderer.shadowMap.autoUpdate = false
+    tree.needles.geometry.instanceCount = n >> (phone ? 2 : 1)
+    room.mirror.mirrorOn.value = 0
+    renderer.setRenderTarget(mirrorTarget)
+    renderer.render(scene, under)
+    room.mirror.mirrorMap.value = mirrorTarget.texture
+    room.mirror.mirrorSize.value.set(w, h)
+  } finally {
+    renderer.setRenderTarget(target)
+    hide.forEach(o => { o.visible = true })
+    renderer.shadowMap.autoUpdate = auto
+    tree.needles.geometry.instanceCount = n
+    room.mirror.mirrorOn.value = 1
+  }
 }
 
 // --- what is on the glass ---
-const hint = html => { const h = $('#hint'); if (html && h.innerHTML !== html) h.innerHTML = html; h.classList.toggle('on', !!html) }
+function hint(html, item) {
+  const h = $('#hint')
+  h.classList.toggle('on', !!(html || item))
+  if (!html && !item) return
+  const action = $('#action'), target = $('#target')
+  if (html && action.innerHTML !== html) action.innerHTML = html
+  action.hidden = !html
+  target.hidden = !item
+  if (item) say('#target', item.name + (item.counted ? '' : '  ·  ' + money(item.price)))
+}
 function hud(dt) {
   const g = game, up = g.phase === 'awake', film = g.watchTree > 0 || g.cut > 0 || !!g.ending || view.mode === 'stare'; if (film && view.mode !== 'stare') said.tree = g.real; $('#hud').classList.toggle('film', film); if (g.screen !== 'play') return; shownScore = g.score - shownScore < 1 ? g.score : shownScore + (g.score - shownScore) * Math.min(1, dt * 7); say('#points', money(shownScore)); say('#time', String(Math.ceil(up ? Math.max(0, g.alarm) : g.left)))
   $('#sleep').classList.toggle('up', up); say('#sleepText', up ? 'They are coming!' : g.alert > 0 ? 'Noise: “What was that?”' : g.noise > 70 ? 'Noise: somebody turned over' : g.noise > 35 ? 'Noise: the snoring stopped' : 'Noise: all asleep'); $('#meter i').style.transform = `scaleX(${(up ? g.alarm / ALARM : g.noise / 100).toFixed(3)})`
-  const t = !g.paw.hold && g.mode !== 'air' && !up ? g.choose() : null; $('#dot').classList.toggle('on', !!t); $('#dot').style.opacity = g.watch || g.ending ? 0 : 1
+  const t = !g.paw.hold && !g.paw.swing && !g.launch && g.mode !== 'air' && !up ? g.choose() : null
+  $('#dot').classList.toggle('on', !!t)
+  $('#dot').style.opacity = g.watch || g.ending ? 0 : 1
   if (g.watch && !(g.watchTree > 0)) { const it = g.watch, r = g.fell || {height: Math.max(0, it.body.rest - it.body.p.y), air: it.body.fallT, speed: Math.max(0, -it.body.v.y)}; say('#fH', r.height.toFixed(2) + ' m'); say('#fT', r.air.toFixed(2) + ' s'); say('#fV', r.speed.toFixed(1) + ' m/s') } else if (!(g.treeDown && g.real - (said.tree ??= g.real) < 2.4)) { if ($('#fall').classList.contains('on') && !(g.watchTree > 0)) { $('#fall').classList.remove('on'); if (!up) audio.hush(false) } }
   { const s = $('#swing'), on = g.mode === 'tree' && !tree.state.gone && !g.ending && !g.watch && (g.slaps > 0 || tree.state.angle > .03); s.classList.toggle('on', on); if (on) { const k = tree.state.angle / .3, away = g.swing > .04; $('#swing i').style.transform = `scaleX(${Math.max(.02, view.peak = Math.max(k, (view.peak || 0) - dt * .12)).toFixed(3)})`; s.classList.toggle('now', away); say('#swing span', away ? 'Now!' : 'Wait') } }
   const b = $('#arrow'), show = up && !g.ending && !g.inBasket && !film && !$('#fall').classList.contains('on'); b.classList.toggle('on', show); if (show) { const a = Math.atan2(-(BASKET.x - g.p.x), -(BASKET.z - g.p.z)) - g.yaw, R = Math.min(innerWidth, innerHeight) * .3; b.style.transform = `translate(${(-Math.sin(a) * R).toFixed(0)}px,${(-Math.cos(a) * R).toFixed(0)}px)`; b.firstElementChild.style.transform = `rotate(${(-a).toFixed(2)}rad)` }
   const paw = coarse ? 'Hold <b>Paw</b>' : '<b>Hold click</b>', leap = coarse ? '<b>Jump</b>' : '<b>Space</b>'
-  if (g.ending || g.watch || film || g.wakeIn > 0 || up && !g.inBasket && g.alarm < ALARM - 3) hint(''); else if (up) hint(g.inBasket ? 'Hold still. Look innocent.' : 'Get to your basket. Look innocent.'); else if (g.paw.hold && g.paw.touching && g.bill.length < 2) hint('Slowly... or let go to <b>whack</b>'); else if (g.goal && g.mode !== 'tree' && !(said.jumps > 3) && !g.paw.hold && !(t && g.bill.length < 1)) hint(`${leap}: ${g.goal.tree ? 'climb the tree' : g.goal.perch ? 'jump onto ' + g.goal.name : ''}`); else if (t && g.bill.length < 1) hint(`${paw} to push it`); else if (g.mode === 'tree' && g.h > .9 && !tree.state.gone && !t) hint(coarse ? 'Tap <b>Paw</b> as the tree swings away' : '<b>Click</b> as the tree swings away'); else hint('')
+  const held = g.paw.hold && g.paw.target
+  if (g.ending || g.watch || film || g.wakeIn > 0 || up && !g.inBasket && g.alarm < ALARM - 3) hint('')
+  else if (up) hint(g.inBasket ? 'Hold still. Look innocent.' : 'Get to your basket. Look innocent.')
+  else if (held && !held.broken) hint(g.paw.touching && g.bill.length < 2 ? 'Let go to <b>whack</b>' : '', held)
+  else if (g.goal && g.mode !== 'tree' && !(said.jumps > 3) && !g.paw.hold && !(t && g.bill.length < 1))
+    hint(leap + (g.goal.tree ? ' to climb the tree' : ' to jump onto ' + g.goal.name))
+  else if (t) hint(g.bill.length < 1 ? paw + ' to push' : '', t)
+  else if (g.mode === 'tree' && g.h > .9 && !tree.state.gone && !g.paw.hold)
+    hint(coarse ? 'Tap <b>Paw</b> as the tree swings away' : '<b>Click</b> as the tree swings away')
+  else hint('')
   if (g.jumped) { g.jumped = false; said.jumps = (said.jumps || 0) + 1 }
   const e = g.ending, shut = e ? e.innocent ? ss(1.4, 3.4, e.t) * .9 : 0 : up && g.inBasket && g.still > .3 ? .42 : 0; view.shut = damp(view.shut || 0, shut, 6, dt)
 }
@@ -464,6 +578,7 @@ let spare = 0, frameDt = 0
 const advance = seconds => { spare += seconds; while (spare > STEP * .5) { if (game.screen !== 'pause') { view.play?.(); game.simulate(STEP); view.t += STEP; if (view.mode === 'mug' && view.t >= 1.25 && !view.said) { view.said = true; audio.play('meow', .7) } live(STEP); follow(STEP); audio.now += STEP } spare -= STEP; frameDt += STEP } }
 let moving = [] // the pieces of the cat, for the pass that keeps the picture steady
 function draw() {
+  prints.userData.update(game.tracks.marks)
   sit(); const dt = Math.min(.1, frameDt); frameDt = 0; if (view.mode === 'play' && game.ride && game.watchTree > 0 && (view.lurch = (view.lurch || 0) + dt) > LURCH) { view.mode = 'ride'; ride.start(game.treeHooks.aside, props.list.filter(o => o.gift).map(o => ({x: o.body.p.x, z: o.body.p.z, r: o.reach}))); cat.face.pupil = .82; aimWet(-.42, 1); lens.forget() } else if (view.mode === 'ride' && !(game.watchTree > 0)) { view.mode = 'play'; view.lurch = 0; lens.forget() } else if (!game.ride) view.lurch = 0
   if (game.cut > 0 && view.mode === 'play') { const s = portraitSpot(game.p, tree.group.position, tree.state.lean, camera.aspect < 1 ? .62 : .40, props.list.filter(o => o.gift).map(o => ({x: o.body.p.x, z: o.body.p.z, r: o.reach}))); if (s) game.put(s.x, s.z, s.yaw); view.mode = 'face'; lens.forget(); turnNow.x = turnNow.y = turnNow.z = 0; cat.face.pupil = .80; const f = facingTree(tmp2); aimWet(f.x, f.z) } else if (view.mode === 'face' && !(game.cut > 0)) { view.mode = 'play'; lens.forget(); aimWet(-.42, 1) } { const on = (view.mode === 'play' || view.mode === 'stare') && peering(); if (on !== (view.mode === 'stare') && view.mode !== 'face' && (on || view.mode === 'stare')) { view.mode = on ? 'stare' : 'play'; PEER.on = on; game.hold = false; lens.forget(); if (on) { turnNow.x = .5; turnNow.y = 0; turnNow.z = .1; cat.face.pupil = .84 } } } if ((view.mode === 'play' || view.mode === 'alibi') && (game.screen === 'play' && !!game.ending?.innocent && game.ending.t > 1.3) !== (view.mode === 'alibi')) { view.mode = view.mode === 'play' ? 'alibi' : 'play'; view.a = 0; lens.forget(); if (view.mode === 'alibi') { cat.lids.open.value = 0; cat.lids.wink.value = 1; turnNow.x = .16; turnNow.y = .10; turnNow.z = -.20; cat.face.pupil = .72; cat.face.gaze.set(-.4, .02, 1).normalize() } } dressSet(); tree.shine(); setLights(); look(dt); if (!view.alone && view.dawn < 1) view.dawn = Math.min(1, view.dawn + dt / 1.6); showPaws(); showSelf(); if (FILM) window.cat3?.after?.(); props.look.catAt.value.copy(view.mode === 'play' ? camera.position : tmp.copy(HEAD).multiplyScalar(.01).add(root.position)); props.draw(); cat.seat(); scene.updateMatrixWorld(); if (cat.head) cat.before(cat.head)
   turn.value++; furScreen.value.set(...lens.size()); hud(dt); glass(dt); if (!view.alone && view.mode !== 'menu' && view.mode !== 'stare' && !(phone && view.mode === 'mug' && view.t > .5 && turn.value % 8)) mirror(); lens.render({time: game.time, pieces: moving, near: aim.near, far: aim.far, aperture: aim.aperture, exposure: aim.exposure, corners: view.mode !== 'mug', mist: view.alone ? 0 : view.mode === 'play' || view.mode === 'stare' ? .7 : .5})
@@ -486,6 +601,26 @@ addEventListener('keyup', e => { keys.delete(e.code); if (isPlay()) { if (e.code
 addEventListener('blur', () => { if (!FILM) stop() }); document.addEventListener('visibilitychange', () => { if (document.hidden && !FILM) stop() })
 document.addEventListener('pointerlockchange', () => { view.locked = !!document.pointerLockElement; if (!view.locked && view.hadLock && isPlay()) stop(); view.hadLock = view.locked })
 let drag = null
+function petAt(e) {
+  if (game.screen !== 'menu' || view.study !== undefined || !cat.head) return
+  const canvas = $('#world')
+  const at = act.t < 5 && touchHead(camera, cat.head, {
+    x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2
+  })
+  canvas.classList.toggle('pet', !!at)
+  if (e.type === 'pointerdown' && e.button === 0 && at) {
+    audio.wake()
+    if (pet.stroke(e.pointerId, at)) audio.play('purr', .44, 1.3)
+  } else if (pet.id === e.pointerId) pet.stroke(e.pointerId, at)
+}
+// On a narrow screen the transparent middle of the menu covers the cat.
+for (const event of ['pointerdown', 'pointermove']) addEventListener(event, e => {
+  if (pet.id === e.pointerId || e.target === $('#world') || e.target === $('#menu')) petAt(e)
+})
+for (const event of ['pointerup', 'pointercancel', 'pointerout']) addEventListener(event, e => {
+  if (pet.id === e.pointerId && !e.relatedTarget) pet.stroke(e.pointerId, null)
+})
+addEventListener('blur', () => pet.stroke(pet.id, null))
 addEventListener('pointermove', e => {
   point.x = e.clientX / innerWidth * 2 - 1; point.y = e.clientY / innerHeight * 2 - 1; point.at = game.real; if (!isPlay()) return
   if (document.pointerLockElement) { if (Math.abs(e.movementX) < 150 && Math.abs(e.movementY) < 150) game.look(e.movementX * .0023, e.movementY * .0023) } // some browsers report one huge jump when they take the mouse
@@ -516,7 +651,7 @@ const soon = n => new Promise(r => { const look = () => frames >= n ? r() : requ
 // is made ready, and then the lamps on the tree come up.
 const start = () => { if (!FILM && !last) { last = performance.now(); requestAnimationFrame(loop) } }
 const ready = (async () => {
-  const mark = n => { (window.marks ??= []).push([n, Math.round(performance.now())]) }, later = [room.group, tree.group, tree.foot, props.group, festive.group, mug.group, paws]
+  const mark = n => { (window.marks ??= []).push([n, Math.round(performance.now())]) }, later = [room.group, tree.group, tree.foot, props.group, festive.group, mug.group, paws, prints]
   await pause(); await cat.make(); root.add(cat.body, cat.head); cat.fur = []; root.traverse(o => { if (o.userData.dye) cat.fur.push(o) }); { const c = cat.curl; c.position.set(BASKET.x, 0, BASKET.z); c.rotation.y = Math.atan2(CURL.x, CURL.z); c.scale.setScalar(.01); c.visible = false; scene.add(c); cat.fur.push(...c.userData.fur) } cat.head.add(mug.strip); paws.add(...cat.paws, ...cat.hind); moving = pieces(cat); self.add(cat.vibrissae); cat.vibrissae.material.uniforms.fade.value = .62; cat.vibrissae.material.depthWrite = false; scene.add(cat.shade); cat.shade.visible = false; paws.traverse(o => { if (o.isMesh) o.castShadow = false }); wear(COATS[coat] ? coat : 'orange'); game.reset(); mark('cat')
   const dim = new T.Scene(), pm = new T.PMREMGenerator(renderer); dim.background = new T.Color(.03, .035, .05); envTarget = pm.fromScene(dim, 0, .1, 10, {size: 128}); scene.environment = envTarget.texture; scene.environmentIntensity = .55; pm.dispose(); wetCam.update(renderer, dim); cat.E.wet.value = room.shine.scenery.value = wetCube.texture; props.look.scenery.value = cube.texture
   // Until the room is there, the table under its paws is only a shade, with a little of the fire on the far edge.
@@ -537,6 +672,20 @@ function item(id) { return props.all.find(o => o.id === id) }
 const until = (f, most) => { for (let t = 0; t < most && !f(); t += STEP) advance(STEP) }
 const crime = innocent => { begin(); for (const id of ['milk', 'vase', 'clock', 'laptop']) game.count(item(id)); for (const b of props.baubles.filter(b => b.special).slice(0, 3)) game.count(b); game.treeDown = true; game.count({name: 'The tree', price: 1250}); for (const id of ['milk', 'vase', 'clock']) props.smash(item(id), 4, random); tree.set(.34, .30, .2, .2); advance(4); game.ending = {innocent, t: 9}; game.total = innocent ? game.score * 2 : game.score; game.screen = 'over'; showMug(); advance(1.6) }
 const shots = {
+  tracks: {about: 'The evidence left on the floor', set() {
+    place(.05, 1.02, .05, .04, 1.16)
+    props.spill(V(.05, 0, 1.15), item('milk').spill, .25)
+    advance(.45)
+    game.press('up')
+    advance(.78)
+    game.press('up', false)
+    advance(.32)
+    game.yaw = 0
+    game.pitch = -.63
+    advance(.25)
+  }},
+  groom: {about: 'A quick wash after knocking the bauble down', set() { advance(17) }},
+  lick: {about: 'Over the nose', set() { advance(1.56) }},
   idle: {about: 'Watching the room before reaching for the bauble', set() { view.idle = true; perform(0) }},
   menu: {about: 'What a stranger sees first', set() { advance(2.2) }},
   start: {about: 'The first second of a round', set() { begin(); advance(.6) }},

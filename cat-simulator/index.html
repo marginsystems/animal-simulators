@@ -20,7 +20,16 @@
 <section id="hud" inert>
   <div id="score"><b id="points">$0</b></div>
   <div id="sleep"><span id="sleepText">Noise: all asleep</span><div id="meter"><i></i></div><b id="time">75</b></div>
-  <div id="dot"></div><div id="hint" role="status"></div>
+  <div id="dot" aria-hidden="true">
+    <svg viewBox="0 0 24 24">
+      <ellipse cx="4" cy="10" rx="2.15" ry="3.05" transform="rotate(-24 4 10)"/>
+      <ellipse cx="9" cy="5.8" rx="2.3" ry="3.35" transform="rotate(-9 9 6)"/>
+      <ellipse cx="15" cy="5.8" rx="2.3" ry="3.35" transform="rotate(9 15 6)"/>
+      <ellipse cx="20" cy="10" rx="2.15" ry="3.05" transform="rotate(24 20 10)"/>
+      <path d="M5 17.3C6.4 14.3 9 11 12 11s5.6 3.3 7 6.3c1 2.5-.7 4.6-3 4.2-3.1-.6-4.9-.6-8 0-2.3.4-4-1.7-3-4.2Z"/>
+    </svg>
+  </div>
+  <div id="hint" role="status"><span id="target" hidden></span><span id="action" hidden></span></div>
   <div id="fall"><strong id="fallName"></strong><dl><div><dt>Height</dt><dd id="fH"></dd></div><div><dt id="fTn">In the air</dt><dd id="fT"></dd></div><div><dt>Speed</dt><dd id="fV"></dd></div></dl><p id="fallPrice"></p></div>
   <div id="swing"><span>Wait</span><div><i></i></div></div>
   <div id="arrow"><svg viewBox="0 0 24 24"><path d="M12 3 4 20l8-4 8 4Z" fill="currentColor"/></svg><span>Basket</span></div>

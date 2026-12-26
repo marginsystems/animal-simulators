@@ -16,13 +16,13 @@ export const screen = {value: new T.Vector2(1280, 720)}, castSize = {value: new 
 export const turn = {value: 0}
 export const breeze = {value: new T.Vector3()}
 // A wrist that bends and toes that spread. Each paw has its own, shared with the skin under its fur.
-export const wrist = {tuck: {value: new T.Vector3()}, bars: {value: new T.Vector4()}}, newWrist = () => ({lines: {value: .75}, bow: {value: 0}, bend: {value: 0}, splay: {value: 0}, sag: {value: 0}, lift: {value: new T.Vector3(1, 1, 1)}, calm: {value: 0}, thin: {value: 1}, flare: {value: 1}, key: {value: new T.Vector3()}, keyAt: {value: new T.Vector3(0, 1, 0)}})
+export const wrist = {tuck: {value: new T.Vector3()}, bars: {value: new T.Vector4()}}, newWrist = () => ({lines: {value: .75}, bow: {value: 0}, bend: {value: 0}, splay: {value: 0}, sag: {value: 0}, arch: {value: 0}, lift: {value: new T.Vector3(1, 1, 1)}, calm: {value: 0}, thin: {value: 1}, flare: {value: 1}, key: {value: new T.Vector3()}, keyAt: {value: new T.Vector3(0, 1, 0)}})
 // The same in script, for what sits on the toes: where a point of the paw comes to lie. `k` is how much longer the leg is than drawn.
 export function wristed(v, w, k = 1) {
-  const a = w.bend.value, s = Math.min(5.4, Math.max(0, v.z + 6.9)), t = a * s / 5.4, rest = v.z + 6.9 - s, r = 5.4 / (a || 1), d = (v.z + 12) / 3.2, y = v.y - w.sag.value * Math.exp(-d * d)
+  const a = w.bend.value, s = Math.min(5.4, Math.max(0, v.z + 6.9)), t = a * s / 5.4, rest = v.z + 6.9 - s, r = 5.4 / (a || 1), d = (v.z + 12) / 3.2, y = v.y - w.sag.value * Math.exp(-d * d) + w.arch.value * ss(-1, -6.2, v.z) * ss(-17, -10, v.z)
   return v.set(v.x * (1 + w.splay.value * ss(-.6, 2, v.z)), (Math.abs(a) > .001 ? r * (1 - Math.cos(t)) : 0) + rest * Math.sin(t) + y * Math.cos(t), ((Math.abs(a) > .001 ? r * Math.sin(t) : s) + rest * Math.cos(t) - y * Math.sin(t) - 6.9) / k)
 }
-export const wristGLSL = `uniform float bend,splay,sag,thin,flare,lines,bow;uniform vec4 bars;
+export const wristGLSL = `uniform float bend,splay,sag,thin,flare,lines,bow,arch;uniform vec4 bars;
 ${noiseGLSL}
 // Four round toes, and between them soft valleys that run back over a third of the paw and fade.
 // Any longer, and they make fingers. x is how deep in a valley a place lies, y how steep its side is.
@@ -48,6 +48,8 @@ float legBars(vec3 p,vec3 n,float chance){
   return bars.w*(1.-smoothstep(broad*.40,broad,d))*(1.-smoothstep(.55,.66,l+wob*.04))*smoothstep(.03,.20,(p.z+17.)*.05)*(.66+.34*smoothstep(.15,.75,chance+vn(vec2(p.x*2.+p.y,z*1.2))*.5))*whole*mix(.82,1.,smoothstep(-.5,.3,n.y));
 }
 // sag is the elbow: the middle of the leg hangs lower than its ends.
+// Raise the carpus over an obstruction without lifting the toes or shoulder.
+float archAt(float z){return arch*(1.-smoothstep(-6.2,-1.,z))*smoothstep(-17.,-10.,z);}
 float elbow(float z){float d=(z+12.)/3.2;return sag*exp(-d*d);}
 // And it is no pole: seen from above the foreleg bends a little outwards.
 float bowed(float z){float d=(z+10.5)/4.6;return bow*exp(-d*d);}
@@ -55,13 +57,13 @@ float bowed(float z){float d=(z+10.5)/4.6;return bow*exp(-d*d);}
 // A leg that reaches far is made longer by its matrix. That holds for the leg alone: the paw takes it back.
 vec3 wristed(vec3 p){p=toed(p);
   float k=length(modelMatrix[2].xyz)/length(modelMatrix[0].xyz),slim=mix(1.,inversesqrt(max(k,1.)),smoothstep(-6.5,-12.,p.z))*mix(1.,thin,smoothstep(-2.2,-7.5,p.z))*mix(1.,flare,smoothstep(-10.5,-17.,p.z));p.x*=slim;p.y*=slim; // what stretches gets thinner
-  p.y-=elbow(p.z);p.x*=1.+splay*smoothstep(-.6,2.,p.z);p.x+=bowed(p.z);
+  p.y+=archAt(p.z)-elbow(p.z);p.x*=1.+splay*smoothstep(-.6,2.,p.z);p.x+=bowed(p.z);
   float s=clamp(p.z+6.9,0.,5.4),t=bend*s/5.4,rest=p.z+6.9-s,flatly=step(abs(bend),1e-3),r=5.4/(bend+flatly);
   vec2 q=mix(vec2(r*sin(t),r*(1.-cos(t))),vec2(s,0.),flatly)+rest*vec2(cos(t),sin(t))+p.y*vec2(-sin(t),cos(t));q.x-=6.9;
   if(q.x<-7.)q.x=-7.+(q.x+7.)*(17.*k-7.)*.1;return vec3(p.x,q.y,q.x/k);
 }
 vec3 wristSwing(vec3 h,float z){float a=bend*clamp((z+6.9)/5.4,0.,1.),c=cos(a),s=sin(a);return vec3(h.x,h.z*s+h.y*c,h.z*c-h.y*s);}
-vec3 wristTurn(vec3 n,float z){return wristSwing(normalize(vec3(n.x,n.y,n.z-n.y*elbow(z)*(z+12.)*-.195+n.x*bowed(z)*(z+10.5)*.0945)),z);}`
+vec3 wristTurn(vec3 n,float z){return wristSwing(normalize(vec3(n.x,n.y,n.z-n.y*(elbow(z)*(z+12.)*-.195+(archAt(z+.01)-archAt(z-.01))*50.)+n.x*bowed(z)*(z+10.5)*.0945)),z);}`
 // A cat that hugs a tree with its arms has no front feet under it as well: the sitting body draws them, and its heels, into the belly.
 // `tuck` says how far: x the front legs, y the heels, and z how much of its rump, which hangs down behind the tail when it lies along something.
 // Below zero, z draws the ruff in under the chin of a cat that sits up straight, or its head stands on its chest like a lid.

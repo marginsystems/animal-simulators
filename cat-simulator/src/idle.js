@@ -103,7 +103,7 @@ export function createIdle(seed = 1) {
   }
 
   let sniffIn = 1.25 + .34 * nose(), sniffTime = 2, strength = 0
-  function scent(dt, gaze, asleep, intent) {
+  function scent(dt, gaze, asleep, intent, touch) {
     if ((sniffIn -= dt) <= 0) {
       sniffTime = 0
       strength = (.72 + .28 * nose()) * (asleep ? .22 : 1)
@@ -113,14 +113,15 @@ export function createIdle(seed = 1) {
     a.sniff = strength * (pulse(t, .105, .014, .31) + .74 * pulse(t - .26, .08, .04, .38))
     for (let i = 0; i < 2; i++) {
       const toward = i ? gaze : -gaze
-      const lift = .024 * a.chest - .053 * a.nod + (.086 + .027 * toward) * a.sniff
-      const sweep = .046 * a.chest - .064 * a.nod + .15 * a.sniff + .085 * toward + .09 * intent
+      const brush = Math.max(0, i ? touch : -touch)
+      const lift = .024 * a.chest - .053 * a.nod + (.086 + .027 * toward) * a.sniff - .10 * brush
+      const sweep = .046 * a.chest - .064 * a.nod + .15 * a.sniff + .085 * toward + .09 * intent - .54 * brush
       a.whisk[i * 2] = damp(a.whisk[i * 2], sweep * a.rest, 25, dt)
       a.whisk[i * 2 + 1] = damp(a.whisk[i * 2 + 1], (lift + .024 * toward) * a.rest, 28, dt)
     }
   }
 
-  a.step = (dt, {mode = 'menu', focus, active = false, scripted = false, intent = 0} = {}) => {
+  a.step = (dt, {mode = 'menu', focus, active = false, scripted = false, intent = 0, touch = 0} = {}) => {
     const asleep = mode === 'alibi', menu = mode === 'menu', portrait = mode === 'mug'
     const free = menu || portrait
     a.rest = damp(a.rest, active ? 0 : 1, active ? 15 : 5, dt)
@@ -132,7 +133,7 @@ export function createIdle(seed = 1) {
     a.soften = damp(a.soften, free ? lerp(.23, 0, Math.max(intent, a.interest)) : 0, 6, dt)
     const gaze = free ? clamp(a.x, -1, 1) * (1 - .65 * a.nod) : 0
     listenFor(dt, gaze, asleep)
-    scent(dt, gaze, asleep, free ? Math.max(a.interest, intent) : 0)
+    scent(dt, gaze, asleep, free ? Math.max(a.interest, intent) : 0, touch)
   }
   return a
 }
