@@ -37,6 +37,7 @@ The animals, fur, furniture and sounds are built in code. Open the game with `?m
   eyeball share one rule for where the lids are (`lids.js`), so a slow blink closes all three.
 - **Your own paws** stay planted while the shoulders move over them. Short steps, pivots and stops share a distance clock with the
   footfalls (`footfalls.js`, `gait.js`). The wrists fold on lift and the toes spread as they take weight (`legs.js`, `paws.js`).
+  Before a jump they stay down while the cat gathers itself, then the wrists fold over the edge, and it lands one paw after the other (`jump.js`).
   Climbing paws hook over the same curved branches you see. Stop partway up and the free paw finds its nearest grip
   (`climb.js`, `perch.js`). A swat pauses vertical motion until the cat can climb with both paws again.
 - **The tree** is a spring until you push it too far. Then it is a falling rod (`tree.js`). Its lamps light the room by a formula, and
@@ -66,7 +67,7 @@ No tree was hurt. The dog has been released.
 
 The cat and its reflection sample a Blender Cycles bake of the light coming through the window. The fire, tree lamps and hallway remain live. See `blender/room.py` and `src/probes.js`.
 
-The 4096 × 2048 panorama is [Moonlit Golf](https://polyhaven.com/a/moonlit_golf) by Greg Zaal, provided by Poly Haven under [CC0](https://polyhaven.com/license). The original HDR and its [source and alignment](public/skies/moonlit_golf/sky.json) ship with the game. The window shader grades the moonlight in linear colour.
+The 4096 × 2048 panorama is [Moonlit Golf](https://polyhaven.com/a/moonlit_golf) by Greg Zaal, provided by Poly Haven under [CC0](https://polyhaven.com/license). The game carries the whole panorama in full size, packed into .6 MB, with the lawn of the photograph under snow: `blender/sky.py` makes that picture from the original HDR, which lies next to it, and [sky.json](public/skies/moonlit_golf/sky.json) names the source and the alignment. The start does not wait for it. The window shader grades the moonlight in linear colour.
 
 ## Licence
 

@@ -28,7 +28,7 @@ float elbow(float z){float d=(z+12.)/3.2;return sag*exp(-d*d);}
 // The wrist bends along an arc, five centimetres of it, so the leg keeps its thickness there.
 // A leg that reaches far is made longer by its matrix. That holds for the leg alone: the paw takes it back.
 vec3 wristed(vec3 p){
-  float k=length(modelMatrix[2].xyz)/length(modelMatrix[0].xyz),slim=mix(1.,inversesqrt(max(k,1.)),smoothstep(-6.5,-12.,p.z))*mix(1.,thin,smoothstep(-1.2,-5.5,p.z))*mix(1.,flare,smoothstep(-10.5,-17.,p.z));p.x*=slim;p.y*=slim; // what stretches gets thinner
+  float k=length(modelMatrix[2].xyz)/length(modelMatrix[0].xyz),slim=mix(1.,inversesqrt(max(k,1.)),smoothstep(-6.5,-12.,p.z))*mix(1.,thin,smoothstep(-2.2,-7.5,p.z))*mix(1.,flare,smoothstep(-10.5,-17.,p.z));p.x*=slim;p.y*=slim; // what stretches gets thinner
   p.y-=elbow(p.z);p.x*=1.+splay*smoothstep(-.6,2.,p.z);
   float s=clamp(p.z+6.9,0.,5.4),t=bend*s/5.4,rest=p.z+6.9-s,flatly=step(abs(bend),1e-3),r=5.4/(bend+flatly);
   vec2 q=mix(vec2(r*sin(t),r*(1.-cos(t))),vec2(s,0.),flatly)+rest*vec2(cos(t),sin(t))+p.y*vec2(-sin(t),cos(t));q.x-=6.9;
@@ -43,16 +43,16 @@ vec3 tucked(vec3 p){float x=abs(p.x),k=max(smoothstep(12.5,7.5,p.y)*smoothstep(-
 export const tonedGLSL = `vec3 toned(vec3 c,float k){return mix(c,dot(c,vec3(.30,.55,.15))*vec3(1.15,1.,.81),k);}`
 const n4 = v => v.toFixed(4), EYE_AT = `vec3(sign(root.x)*${n4(EYE.x)},${n4(EYE.y)},${n4(EYE.z)})`
 const vertex = (shadow, face, paw) => `
-attribute vec3 root,normalDir,lean,tintA,tintB;attribute vec3 shape;attribute float tuft;
+attribute vec3 root,normalDir,lean,tintA,tintB;attribute vec3 shape;attribute float tuft;${face ? 'attribute vec3 shutRoot,shutNormal;' : ''}
 uniform vec2 screen;uniform vec3 breeze;uniform float puff${shadow ? '' : ',wider'};
-varying vec3 vA,vB,vT,vN,vW;varying float vt,vRand,vCover,vRoot;
+varying vec3 vA,vB,vT,vN,vW;varying float vt,vRand,vCover,vRoot${face && !shadow ? ',vSheen' : ''};
 #include <common>
 ${shadow ? '' : '#include <shadowmap_pars_vertex>'}
 ${face ? lidGLSL : ''}${paw === 'legs' ? tuckGLSL : paw ? wristGLSL : ''}
 void main(){
   float t=position.y,len=shape.x;
-  ${face ? `float lid=lidAt(root),shut0=1.-open*(root.x>0.?1.-wink:1.);if(lid<.03+.05*shut0*shut0){gl_Position=vec4(2.,2.,2.,1.);return;}len*=mix(.35,1.,smoothstep(.05,.45,lid));{vec3 e=root-${EYE_AT};len*=1.+1.7*shut0*smoothstep(${n4(1.75 * K)},${n4(1.35 * K)},length(e))*smoothstep(.04,.26,lid);}` : ''}
-  vec3 seat=root,up=normalDir,comb=lean;${face ? `float sink=lidSink(root);seat.z-=sink;up=normalize(mix(normalDir,vec3(0.,0.,1.),min(.6,sink*1.6)));{vec3 e=root-${EYE_AT};float o=1.-open*(root.x>0.?1.-wink:1.),down=o*o*smoothstep(${n4(2.15 * K)},${n4(1.6 * K)},length(e))*smoothstep(${n4(.35 * K)},${n4(.9 * K)},e.y)*step(0.,e.z);comb=mix(comb,vec3(comb.x*.4,-1.1*length(comb),.25),down);len*=1.-.1*down;}` : ''}
+  ${face ? `float lid=lidAt(root),shut0=1.-open*(root.x>0.?1.-wink:1.);if(lid<.03+.04*shut0*shut0){gl_Position=vec4(2.,2.,2.,1.);return;}len*=mix(.35,1.,smoothstep(.05,.45,lid));{vec3 e=root-${EYE_AT};len*=1.+1.7*shut0*smoothstep(${n4(1.95 * K)},${n4(1.35 * K)},length(e))*smoothstep(.04,.30,lid);}` : ''}
+  vec3 seat=root,up=normalDir,comb=lean;${face ? `{float k=shut0*shut0*shut0;seat=necked(mix(root,shutRoot,k));up=normalize(mix(normalDir,shutNormal,k));vec3 along=lean-up*dot(lean,up);comb=mix(lean,along*(length(lean)/max(length(along),.05)),k);}` : ''}
   vec3 dir=normalize(up*(.75+puff)+comb),tip=normalize(up*(.16+puff)+comb*1.35+breeze*(.4+shape.z));
   vec3 c=seat+len*(dir*t+(tip-dir)*t*t*.5),tangent=normalize(dir+(tip-dir)*t);
   vec3 nd=up;${paw === 'legs' ? 'c+=tucked(root)-root;' : paw ? `
@@ -72,9 +72,12 @@ void main(){
   #endif
   w=max(w,dist*2./(projectionMatrix[1][1]*screen.y));vCover=fine/max(w,1e-7);`}
   float longer=smoothstep(.25,1.2,shape.x);
-  vRand=clamp(.5+(shape.z-.5)*mix(.34,.72,longer)+(tuft-.5)*.54,0.,1.);
+  vRand=clamp(.5+(shape.z-.5)*mix(.42,.95,longer)+(tuft-.5)*.50,0.,1.);
   vRoot=mix(.52,.21,longer);
-  world.xyz+=side*position.x*w*.5;vW=world.xyz;vT=tw;vt=t;vN=normalize(mat3(modelMatrix)*nd);vA=tintA;vB=tintB;${face && !shadow ? 'vec3 ls=lidShade(root)*(1.+.25*lidOn(root));vA*=ls;vB*=ls;' : ''}
+  #ifdef SOFT_WHISKER
+    vRoot=.75; // nothing stands round a whisker, so its root is as light as its tip
+  #endif
+  world.xyz+=side*position.x*w*.5;vW=world.xyz;vT=tw;vt=t;vN=normalize(mat3(modelMatrix)*nd);vA=tintA;vB=tintB;${face && !shadow ? 'vec3 ls=lidShade(root)*(1.+.10*lidOn(root));vA*=ls;vB*=ls;vSheen=1.-.85*lidOn(root);' : ''}
   gl_Position=projectionMatrix*viewMatrix*world;
   ${shadow ? '' : `vec3 transformedNormal=normalize(mat3(viewMatrix)*vN);vec4 worldPosition=world;
   #include <shadowmap_vertex>`}
@@ -88,10 +91,13 @@ vec3 strandLight(vec3 T,vec3 N,vec3 V,vec3 L,vec3 c,vec3 albedo,float deep,float
   float ca=sinL*sinV-TL*TV,sa=TL*sinV+TV*sinL;
   float surface=clamp(.99756*ca-.06976*sa,0.,1.),inside=clamp(.98769*ca+.15643*sa,0.,1.);
   float sharp=mix(62.,106.,grain),facing=smoothstep(-.25,.35,dot(N,L));
-  col+=c*gloss*(.020*pow(surface,sharp)+albedo*.12*pow(inside,sharp*.24))*facing*deep*(.84+.16*t);
+  // Hair that is combed away from the eye catches the most light. That is what makes a cheek look soft.
+  float away=min(exp(-2.6*TV),5.);
+  col+=c*gloss*(.018*pow(surface,sharp)+albedo*.15*pow(inside,sharp*.25)*away)*facing*deep*(.84+.16*t);
   float behind=pow(max(0.,dot(-V,L)),3.)*pow(max(0.,1.-max(dot(N,V),0.)),1.5);return col+(albedo*.9+.008)*c*behind*smoothstep(.25,1.,t)*.5;
 }`
-const fragment = paw => `
+// Fine short fur on a shut lid is velvet. With the sheen of the long hairs, the edge of the highlight would draw a disc round the eye.
+const fragment = (paw, face) => `
 #include <common>
 #include <packing>
 #include <lights_pars_begin>
@@ -103,21 +109,21 @@ ${bounceGLSL}${furLight}
 float hairShade(sampler2D map,vec2 size,float bias,float r,vec4 c){c.xyz/=c.w;c.z+=bias;if(c.x<0.||c.x>1.||c.y<0.||c.y>1.||c.z>1.)return 1.;float a=fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(turn,16.),vec2(.06711056,.00583715))))*6.2832,s=0.;vec2 e=r/size;
   for(int i=0;i<4;i++){float q=sqrt((float(i)+.5)/4.);s+=step(c.z,unpackRGBAToDepth(texture2D(map,c.xy+vec2(cos(a),sin(a))*q*e)));a+=2.4;}return s*.25;}
 #endif
-uniform float gloss,fade,least,calm;uniform vec3 lift${paw === true ? ',key,keyAt' : ''};varying vec3 vA,vB,vT,vN,vW;varying float vt,vRand,vCover,vRoot;
+uniform float gloss,fade,least,calm;uniform vec3 lift${paw === true ? ',key,keyAt' : ''};varying vec3 vA,vB,vT,vN,vW;varying float vt,vRand,vCover,vRoot${face ? ',vSheen' : ''};
 // Eyes get used to the colour of a lamp: to a cat by the fire its own white paws are white, not the colour of skin.
 // What is orange stays as warm as it was.
 ${tonedGLSL}
 void main(){
-  vec3 T=normalize(vT),N=normalize(vN),V=normalize(cameraPosition-vW),albedo=mix(vA,vB,smoothstep(.25,.85,vt))*(.70+.60*vRand);float hue=max(albedo.r,1e-4),own=calm*smoothstep(.64,.34,(hue-albedo.b)/hue)*smoothstep(.02,.15,hue);
+  float sheen=gloss${face ? '*vSheen' : ''};vec3 T=normalize(vT),N=normalize(vN),V=normalize(cameraPosition-vW),albedo=mix(vA,vB,smoothstep(.25,.85,vt))*(.70+.60*vRand);float hue=max(albedo.r,1e-4),own=calm*smoothstep(.64,.34,(hue-albedo.b)/hue)*smoothstep(.02,.15,hue);
   float deep=mix(vRoot,1.,smoothstep(0.,.7,vt));vec3 ambient=toned(bounce(vW,normalize(N+T*.35)),own)*lift;
-  vec3 col=albedo*ambient*deep*RECIPROCAL_PI*1.6+ambient*.012*gloss*pow(max(1.-abs(dot(T,V)),0.),2.)*deep;
-  ${paw === true ? 'col+=strandLight(T,N,V,normalize(keyAt),toned(key,own),albedo,deep,gloss,vt,vRand);' : ''}
+  vec3 col=albedo*ambient*deep*RECIPROCAL_PI*1.6+ambient*.012*sheen*pow(max(1.-abs(dot(T,V)),0.),2.)*deep;
+  ${paw === true ? 'col+=strandLight(T,N,V,normalize(keyAt),toned(key,own),albedo,deep,sheen,vt,vRand);' : ''}
   #if NUM_DIR_LIGHTS > 0
     vec3 L=normalize((vec4(directionalLights[0].direction,0.)*viewMatrix).xyz);float s=1.;
     #if NUM_DIR_LIGHT_SHADOWS > 0
       DirectionalLightShadow d=directionalLightShadows[0];s=hairShade(directionalShadowMap[0],d.shadowMapSize,d.shadowBias,2.,vDirectionalShadowCoord[0]);
     #endif
-    col+=strandLight(T,N,V,L,toned(directionalLights[0].color,own)*s,albedo,deep,gloss,vt,vRand);
+    col+=strandLight(T,N,V,L,toned(directionalLights[0].color,own)*s,albedo,deep,sheen,vt,vRand);
   #endif
   #if NUM_SPOT_LIGHTS > 0
     IncidentLight hit;vec3 at=(viewMatrix*vec4(vW,1.)).xyz;
@@ -128,15 +134,15 @@ void main(){
         #if defined(USE_SHADOWMAP) && UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS
         k=hairShade(spotShadowMap[i],spotLightShadows[i].shadowMapSize,spotLightShadows[i].shadowBias,spotLightShadows[i].shadowRadius*1.4,vSpotLightCoord[i]);
         #endif
-        col+=strandLight(T,N,V,normalize((vec4(hit.direction,0.)*viewMatrix).xyz),toned(hit.color,own)*k,albedo,deep,gloss,vt,vRand);}
+        col+=strandLight(T,N,V,normalize((vec4(hit.direction,0.)*viewMatrix).xyz),toned(hit.color,own)*k,albedo,deep,sheen,vt,vRand);}
     }
     #pragma unroll_loop_end
   #endif
   #ifdef SOFT_WHISKER
-    float cover=clamp(vCover*1.9,0.,1.)*(1.-.75*vt*vt);
+    float cover=clamp(vCover*1.65,0.,1.)*(1.-.75*vt*vt);
   #else
-    float dither=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
-    float cover=min(1.,vCover*1.5+least)*(1.-.58*smoothstep(.70,1.,vt));
+    float dither=fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(turn,16.),vec2(.06711056,.00583715))))-.5;
+    float cover=min(1.,vCover*1.5+least)*(1.-.25*smoothstep(.80,1.,vt));
     cover=clamp(cover+dither*.22,0.,1.);
   #endif
   gl_FragColor=vec4(col,cover*fade);
@@ -144,14 +150,14 @@ void main(){
 const looks = {}
 function material(face, paw) {
   return looks[face + '|' + paw] ??= {
-    look: new T.ShaderMaterial({lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader: vertex(false, face, paw), fragmentShader: fragment(paw), uniforms: {...wrist, ...newWrist(), ...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, ...lids, screen, breeze, turn, puff: {value: 0}, gloss: {value: 1}, fade: {value: 1}, wider: {value: 1}, least: {value: .12}}}),
+    look: new T.ShaderMaterial({lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader: vertex(false, face, paw), fragmentShader: fragment(paw, face), uniforms: {...wrist, ...newWrist(), calm: {value: paw === 'legs' ? .5 : .7}, ...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, ...lids, screen, breeze, turn, puff: {value: 0}, gloss: {value: 1}, fade: {value: 1}, wider: {value: 1}, least: {value: .12}}}),
     cast: new T.ShaderMaterial({side: T.DoubleSide, vertexShader: vertex(true, face, paw), fragmentShader: '#include <packing>\nvoid main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}', uniforms: {...wrist, ...newWrist(), ...lids, screen: castSize, breeze, puff: {value: 0}}})
   }
 }
 // hairs: list of {root, normal, lean, length, width}. `dye(root, normal, rand, a, b)` gives root and tip colour.
 export function fur(count, fill, random, {face = false, seg = detail.hair, cast = true, least = .12, soft = false, paw = false} = {}) {
-  const g = strand(seg), D = {root: new Float32Array(count * 3), normalDir: new Float32Array(count * 3), lean: new Float32Array(count * 3), shape: new Float32Array(count * 3)}; let n = 0
-  fill((root, normal, lean, length, width) => { if (n >= count) return; D.root.set([root.x, root.y, root.z], n * 3); D.normalDir.set([normal.x, normal.y, normal.z], n * 3); D.lean.set([lean.x, lean.y, lean.z], n * 3); D.shape.set([length, width, random()], n * 3); n++ })
+  const g = strand(seg), D = {root: new Float32Array(count * 3), normalDir: new Float32Array(count * 3), lean: new Float32Array(count * 3), shape: new Float32Array(count * 3)}; let n = 0; if (face) { D.shutRoot = new Float32Array(count * 3); D.shutNormal = new Float32Array(count * 3) }
+  fill((root, normal, lean, length, width, shut) => { if (n >= count) return; if (face) { const [q, m] = shut || [root, normal]; D.shutRoot.set([q.x, q.y, q.z], n * 3); D.shutNormal.set([m.x, m.y, m.z], n * 3) } D.root.set([root.x, root.y, root.z], n * 3); D.normalDir.set([normal.x, normal.y, normal.z], n * 3); D.lean.set([lean.x, lean.y, lean.z], n * 3); D.shape.set([length, width, random()], n * 3); n++ })
   // Shuffled, so that any first part of the list is an even, thinner coat: that is what casts shadows and what a phone may drop.
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); for (const k in D) { const d = D[k]; for (let c = 0; c < 3; c++) { const t = d[i * 3 + c]; d[i * 3 + c] = d[j * 3 + c]; d[j * 3 + c] = t } } }
   for (const k in D) g.setAttribute(k, new T.InstancedBufferAttribute(D[k].subarray(0, n * 3), 3)); for (const k of ['tintA', 'tintB']) g.setAttribute(k, new T.InstancedBufferAttribute(new Float32Array(n * 3), 3)); g.instanceCount = n
@@ -166,7 +172,8 @@ export function fur(count, fill, random, {face = false, seg = detail.hair, cast 
   const m = material(face, paw); let look = m.look
   if (soft || least !== .12) {
     look = m.look.clone()
-    if (soft) Object.assign(look, {alphaToCoverage: false, transparent: true, defines: {SOFT_WHISKER: 1}})
+    // A whisker adds what it covers to the alpha of the picture. By that the lens knows it, and keeps it sharp in front of what is not.
+    if (soft) Object.assign(look, {alphaToCoverage: false, transparent: true, defines: {SOFT_WHISKER: 1}, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneFactor})
     Object.assign(look.uniforms, field, {screen, breeze, turn, least: {value: least}})
   }
   const o = new T.Mesh(g, look); o.customDepthMaterial = m.cast; o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false

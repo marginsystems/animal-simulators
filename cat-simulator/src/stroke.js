@@ -6,7 +6,7 @@ import {contact} from './touch.js'
 export function newPaw() {
   return {hold: false, t: 0, side: 1, target: null, at: V(), out: 0, swipe: 0,
     dir: V(), touching: false, creep: 0, bend: 0, roll: 0, open: 0, flat: 0,
-    pressure: 0, curl: 0, lift: 0, swing: null, queued: null, tick: 0}
+    pressure: 0, curl: 0, lift: 0, claws: 0, swing: null, queued: null, tick: 0}
 }
 
 function home(g) {

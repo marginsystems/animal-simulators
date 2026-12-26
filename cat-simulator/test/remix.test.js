@@ -24,7 +24,7 @@ test('every function and constant the guide names exists', () => {
   const names = new Set([...prose.matchAll(/`([A-Za-z]\w*)\(\)`/g), ...prose.matchAll(/`([A-Z][A-Z]+)`/g)].map(m => m[1])); assert.ok(names.size > 12)
   for (const name of names) if (!['LICENSE', 'BLAMED'].includes(name)) assert.match(all, new RegExp(`function ${name}\\(|[ ,(]${name} = |^  ${name}\\(`, 'm'), name)
   for (const name of ['headAt', 'noseAt', 'bodyAt', 'pawAt', 'egg', 'limb', 'ball', 'melt', 'carve', 'lidAt', 'dyer', 'detail', 'store', 'finish']) assert.match(all, new RegExp(`(function|const|,|\\b)\\s*${name}\\b`), name)
-  assert.ok(sources['src/dog.js'].includes('BLAMED')); assert.ok(sources['src/props.js'].includes('const LIST = [')); assert.ok(sources['src/main.js'].includes('openwebarcade.com/games/cat-simulator')); assert.ok(sources['src/cat.js'].includes('W = 22, H = 4.0') && sources['src/cat.js'].includes('Math.pow(1 - max(0, v), .66)'))
+  assert.ok(sources['src/dog.js'].includes('BLAMED')); assert.ok(sources['src/props.js'].includes('const LIST = [')); assert.ok(sources['src/main.js'].includes('openwebarcade.com/games/cat-simulator')); assert.ok(sources['src/cat.js'].includes('W = 22, H = 3.95') && sources['src/cat.js'].includes('Math.pow(1 - max(0, v), .66)'))
   for (const [, shot] of blocks.at(-1).match(/for \(const name of \[(.*?)\]/)[1].matchAll(/'([\w-]+)'/g)) assert.match(sources['src/main.js'], new RegExp(`^  '?${shot}'?: \\{about:`, 'm'), shot)
 })
 

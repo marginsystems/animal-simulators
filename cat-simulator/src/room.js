@@ -2,7 +2,7 @@
 // The cat knows nothing of this file, so it can be put into another room.
 import * as T from 'three'
 import {V, at, dice, join, lathe, paint, rbox, tube} from './util.js'
-import {field, lit, plain} from './light.js'
+import {GLOW, field, lit, plain} from './light.js'
 import {noiseGLSL} from './util.js'
 import {windowSky} from './night.js'
 
@@ -31,16 +31,16 @@ export function createRoom(scene, {phone = false} = {}) {
   const group = new T.Group(), r = dice(3), parts = [], add = (g, c, rough, metal) => parts.push(paint(g, c, rough, metal))
   const {x0, x1, z0, z1, h} = ROOM
   // Floor: long oak boards, waxed. The mirror picture is laid over it in the lens' own frame.
-  const mirror = {mirrorMap: {value: null}, mirrorSize: {value: new T.Vector2(1, 1)}, mirrorOn: {value: 0}}
+  const mirror = {mirrorMap: {value: null}, mirrorSize: {value: new T.Vector2(1, 1)}, mirrorOn: {value: 0}, mirrorBlur: {value: 1.6}}
   const floor = new T.Mesh(new T.PlaneGeometry(6, 5.2, 1, 1).rotateX(-Math.PI / 2), lit(new T.MeshStandardMaterial({color: '#5a3520', roughness: .38}), {
-    key: 'floor', uniforms: mirror, head: 'uniform sampler2D mirrorMap;uniform vec2 mirrorSize;uniform float mirrorOn;float boardsEdge=0.;vec2 boardWarp=vec2(0.);',
+    key: 'floor', uniforms: mirror, head: 'uniform sampler2D mirrorMap;uniform vec2 mirrorSize;uniform float mirrorOn,mirrorBlur;float boardsEdge=0.;vec2 boardWarp=vec2(0.);',
     colour: `vec2 q=wp.xz;float w=.145,row=floor(q.x/w),off=h21(vec2(row,3.))*1.7,len=1.5,col=floor((q.y+off)/len);vec2 id=vec2(row,col);float k=h21(id);
       float fx=abs(fract(q.x/w)-.5)*w,fz=abs(fract((q.y+off)/len)-.5)*len;float px=fwidth(q.x)+fwidth(q.y);float gap=max(smoothstep(w*.5-.0022-px,w*.5-.0006,fx),smoothstep(len*.5-.002-px,len*.5-.0006,fz));
       vec2 g=vec2(q.x*26.+k*40.,q.y*1.6+k*9.);float grain=fbm(g+fbm(g*.5)*1.6),fine=fbm(vec2(q.x*160.+k*9.,q.y*5.));
       diffuseColor.rgb=mix(vec3(.105,.042,.016),vec3(.36,.17,.07),grain*.75+k*.28)*(.75+.5*fine);gap*=clamp(.0032/px,.12,1.);diffuseColor.rgb*=1.-.85*gap;boardsEdge=gap;boardWarp=vec2(fbm(q*9.+k*7.)-.47,fbm(q*7.+31.)-.47)+(k-.5)*.35;`,
     gloss: 'roughnessFactor=.34+.3*boardsEdge+.16*(vn(wp.xz*3.)-.5);',
     final: `if(mirrorOn>.5){vec3 e=normalize(cameraPosition-wp);float f=.035+.75*pow(max(0.,1.-max(e.y,0.)),4.);vec2 s=gl_FragCoord.xy/mirrorSize+boardWarp*vec2(.012,.02);
-      vec3 m=vec3(0.);for(int i=0;i<5;i++){float a=float(i)*2.4;m+=textureLod(mirrorMap,s+vec2(cos(a),sin(a)*2.2)*.0035*sqrt(float(i)),1.6).rgb;}outgoingLight+=m*.2*f*(1.-.8*boardsEdge);}`
+      vec3 m=vec3(0.);for(int i=0;i<5;i++){float a=float(i)*2.4;m+=textureLod(mirrorMap,s+vec2(cos(a),sin(a)*2.2)*.0035*sqrt(float(i)),mirrorBlur).rgb;}outgoingLight+=m*.2*f*(1.-.8*boardsEdge);}`
   }))
   floor.receiveShadow = true; group.add(floor)
   // Walls: papered above, panelled below. Boxes with thickness, so the moon only comes in by the window.
@@ -75,7 +75,7 @@ export function createRoom(scene, {phone = false} = {}) {
     g.computeVertexNormals(); const m = new T.Mesh(g, cloth); m.position.set(wm + s * .92, 1.24, z0 + .1); m.castShadow = m.receiveShadow = true; group.add(m)
   }
   add(at(new T.CylinderGeometry(.012, .012, 2.4, 12), wm, 2.35, z0 + .1, 0, 0, Math.PI / 2), BRASS, .3, 1); for (const s of [-1, 1]) add(at(new T.SphereGeometry(.03, 16, 12), wm + s * 1.2, 2.35, z0 + .1), BRASS, .3, 1)
-  const {night, nightReady} = windowSky()
+  const {night, photograph, hang} = windowSky()
   group.add(night)
   // Snow, only outside: drops of light that fall and wander.
   const flakes = phone ? 260 : 620, sg = new T.InstancedBufferGeometry(), quad = new T.PlaneGeometry(1, 1); sg.index = quad.index; sg.setAttribute('position', quad.attributes.position)
@@ -94,7 +94,7 @@ export function createRoom(scene, {phone = false} = {}) {
   const coal = new T.ShaderMaterial({uniforms: ember, vertexShader: 'varying vec3 p,n;void main(){p=(modelMatrix*vec4(position,1.)).xyz;n=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}', fragmentShader: `varying vec3 p,n;uniform float time;uniform vec4 heat;${noiseGLSL}
     void main(){vec2 q=vec2(p.z*30.,(p.y+p.x)*42.);float c=fbm(q)+.35*fbm(q*2.7),crack=smoothstep(.62,.3,c),b=.6+.4*sin(time*1.3+p.z*9.+4.*vn(q*.1+time*.2));float under=smoothstep(.45,-.7,n.y);gl_FragColor=vec4(vec3(.012,.008,.006)*(1.+n.y)+vec3(4.,.62,.07)*crack*(.18+under)*b*heat.w,1.);}`})
   log(2.84, .1, fz - .06, .15, .055, .5); log(2.9, .1, fz + .05, -.2, .05, .46); log(2.86, .185, fz, .5, .045, .42)
-  const flame = new T.InstancedMesh(new T.PlaneGeometry(1, 1, 1, 8).translate(0, .5, 0), new T.ShaderMaterial({transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: ember, vertexShader: `varying vec2 q;varying float k;uniform float time;void main(){q=uv;k=instanceMatrix[3].z*31.;vec4 o=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);float hh=instanceMatrix[1].y*(.75+.35*sin(time*5.1+k)*sin(time*3.3+k*2.));vec4 v=viewMatrix*vec4(o.xyz+vec3(0.,position.y*hh,0.),1.);v.x+=position.x*instanceMatrix[0].x+sin(time*4.+k+position.y*5.)*.02*position.y;gl_Position=projectionMatrix*v;}`, fragmentShader: `varying vec2 q;varying float k;uniform float time;uniform vec4 heat;${noiseGLSL}void main(){float n=fbm(vec2(q.x*4.+k,q.y*3.-time*2.2+k));float w=(1.-q.y)*(.25+.9*q.y)*1.1,f=smoothstep(w,w*.2,abs(q.x-.5)*1.6+(n-.4)*.5*q.y)*smoothstep(1.,.5,q.y+n*.3)*smoothstep(0.,.12,q.y);gl_FragColor=vec4(mix(vec3(2.6,.5,.05),vec3(3.4,1.9,.55),f*(1.-q.y))*f*heat.w,1.);}`}), 6)
+  const flame = new T.InstancedMesh(new T.PlaneGeometry(1, 1, 1, 8).translate(0, .5, 0), new T.ShaderMaterial({transparent: true, depthWrite: false, ...GLOW, uniforms: ember, vertexShader: `varying vec2 q;varying float k;uniform float time;void main(){q=uv;k=instanceMatrix[3].z*31.;vec4 o=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);float hh=instanceMatrix[1].y*(.75+.35*sin(time*5.1+k)*sin(time*3.3+k*2.));vec4 v=viewMatrix*vec4(o.xyz+vec3(0.,position.y*hh,0.),1.);v.x+=position.x*instanceMatrix[0].x+sin(time*4.+k+position.y*5.)*.02*position.y;gl_Position=projectionMatrix*v;}`, fragmentShader: `varying vec2 q;varying float k;uniform float time;uniform vec4 heat;${noiseGLSL}void main(){float n=fbm(vec2(q.x*4.+k,q.y*3.-time*2.2+k));float w=(1.-q.y)*(.25+.9*q.y)*1.1,f=smoothstep(w,w*.2,abs(q.x-.5)*1.6+(n-.4)*.5*q.y)*smoothstep(1.,.5,q.y+n*.3)*smoothstep(0.,.12,q.y);gl_FragColor=vec4(mix(vec3(2.6,.5,.05),vec3(3.4,1.9,.55),f*(1.-q.y))*f*heat.w,1.);}`}), 6)
   for (let i = 0; i < 6; i++) flame.setMatrixAt(i, new T.Matrix4().makeScale(.13 + r() * .05, .16 + r() * .16, 1).setPosition(2.83 + r() * .06, .12 + r() * .05, fz + (i - 2.5) * .07)); flame.frustumCulled = false; group.add(flame)
   // Coffee table.
   const C = PERCHES.table, cx = (C.x0 + C.x1) / 2, cz = (C.z0 + C.z1) / 2, cw = C.x1 - C.x0, cd = C.z1 - C.z0
@@ -146,12 +146,12 @@ export function createRoom(scene, {phone = false} = {}) {
     d=min(d,cap(q,vec2(.10,.36),vec2(.11,.09),.050,.038));return min(d,cap(q,vec2(.105,.052),vec2(.195,.048),.056,.052));}`
   const guest = {here: {value: 0}, time: field.time}, figure = new T.Mesh(new T.PlaneGeometry(1.2, 2).translate(0, 1, 0), new T.ShaderMaterial({transparent: true, side: T.DoubleSide, uniforms: guest, vertexShader: 'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 q;uniform float here,time;${PERSON}void main(){float d=person(q);gl_FragColor=vec4(mix(vec3(.02,.013,.01),vec3(1.9,1.15,.55),smoothstep(-.022,.0,d)*.8),smoothstep(.006,-.004,d)*step(.02,here));}`}))
   figure.position.set(DOOR.x + .02, 0, z1 + .1); figure.visible = false; group.add(figure)
-  const beam = new T.Mesh(new T.PlaneGeometry(3.6, 3.4).rotateX(-Math.PI / 2).translate(0, 0, -1.7), new T.ShaderMaterial({transparent: true, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, uniforms: guest, vertexShader: 'varying vec2 q;void main(){q=vec2(position.x,-position.z);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 q;uniform float here,time;${PERSON}${noiseGLSL}
+  const beam = new T.Mesh(new T.PlaneGeometry(3.6, 3.4).rotateX(-Math.PI / 2).translate(0, 0, -1.7), new T.ShaderMaterial({transparent: true, depthWrite: false, ...GLOW, polygonOffset: true, polygonOffsetFactor: -4, uniforms: guest, vertexShader: 'varying vec2 q;void main(){q=vec2(position.x,-position.z);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 q;uniform float here,time;${PERSON}${noiseGLSL}
     // The lamp hangs in the hall, high behind the head: each place on the floor looks back at it through the doorway.
     void main(){float back=1.05,high=2.3,k=(q.y+.1)/(q.y+back+.1);vec2 g=vec2(q.x*(1.-k),high*k);float soft=.01+.05*q.y;float door=smoothstep(.45+soft,.45-soft,abs(g.x+.0))*smoothstep(2.04+soft,2.04-soft,g.y);float who=smoothstep(-soft*.7,soft*.7,person(vec2(g.x-.02,g.y)));float fall=1./(1.+q.y*q.y*.5);float wood=.6+.6*fbm(vec2(q.x*34.,q.y*3.));gl_FragColor=vec4(vec3(.62,.33,.13)*wood*door*who*fall*here*1.5,1.);}`}))
   beam.position.set(DOOR.x, .0145, z1); beam.visible = false; beam.renderOrder = 3; group.add(beam)
   // The hallway beyond the door, dark until somebody gets up.
   const hall = new T.Mesh(new T.PlaneGeometry(9, 5), new T.MeshBasicMaterial({color: 0})); hall.position.set(DOOR.x, 1.6, z1 + 1.1); hall.rotation.y = Math.PI; group.add(hall)
   scene.add(group)
-  return {group, floor, mirror, night, nightReady, roof, hall, leaf, guest, figure, beam, shine}
+  return {group, floor, mirror, night, photograph, hang, roof, hall, leaf, guest, figure, beam, shine}
 }

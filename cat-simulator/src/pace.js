@@ -6,7 +6,7 @@ export const LEAST = .5, LONGEST = 1000 // the usual limit; a frame counts for t
 const LAST = .35, STEP = .1, SLOW = 21, FAR = 45, GOAL = 24, SETTLE = 12, LOOK = 45, CALM = 600, SOON = 120, REST = 180000 // ms, frames, and ms again for the rest
 export function createPace() {
   let quality = 1, before = 1, from = 1, base = 0, usual = 16.7, rest = 0, stuck = 0, tired = 1, slow = 0, calm = 0, patience = CALM, soon = false
-  let watch = 0, rising = false, jumped = false, seen = 0, time = 0, sum = 0, top = 0, second = 0, heavy = 0, load = 0, at = 0, full = 0
+  let was = 0, watch = 0, rising = false, jumped = false, seen = 0, time = 0, sum = 0, top = 0, second = 0, heavy = 0, load = 0, at = 0, full = 0
   const last = new Float64Array(8), sorted = new Float64Array(8)
   const set = q => { before = quality; quality = Math.round(Math.min(1, Math.max(LAST, q)) * 20) / 20; watch = 2; seen = time = sum = top = second = slow = calm = heavy = load = full = 0 }
   // What a frame takes when the device is far too slow, otherwise 0. Then even the short frames are long. With hitches only some are.
@@ -21,7 +21,8 @@ export function createPace() {
   const rested = ms => { rest = Math.max(0, rest - ms); if (rest && (usual < stuck * .75 || usual > stuck * 2)) { rest = 0; tired = 1 } }
   // Takes the length of one frame, gives back how sharp to draw, .35 to 1.
   const pace = ms => {
-    ms = Math.min(ms, LONGEST)
+    // One long frame says nothing. After another long one it is how slow this machine is, and then only its true length shows whether fewer pixels help.
+    const most = was > LONGEST ? 5 * LONGEST : LONGEST; was = ms; ms = Math.min(ms, most)
     if (watch) { // just changed: the first frames do not count, then it looks whether it helped
       seen++; time += ms
       if (watch === 2) { if (seen >= SETTLE || time > 350) { watch = 1; seen = time = 0 } return quality }

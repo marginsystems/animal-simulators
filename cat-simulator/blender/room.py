@@ -1,5 +1,5 @@
 """Regenerate room.js lighting in a disposable Blender process.
-blender -b --factory-startup --python-exit-code 1 -P blender/room.py -- public/skies/moonlit_golf/moonlit_golf_4k.hdr
+blender -b --factory-startup --python-exit-code 1 -P blender/room.py -- blender/moonlit_golf_4k.hdr
 
 Hemispheres adapted from marginsystems/threejs-game-rendering, MIT, © 2026 Margin Systems.
 """

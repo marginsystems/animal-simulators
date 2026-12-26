@@ -69,7 +69,7 @@ export function createClimb() {
       return {
         x, y, z, off, grip, branch: reach < .5 ? k : k + 1, radius: lerp(a.radius, b.radius, reach),
         bend: 1.22 * (-.255 - pitch) + .65 * off,
-        splay: .21 + .13 * off, claws: .94 - .43 * off, roll: .065 + .16 * off
+        splay: .11 + .09 * off, claws: .94 - .43 * off, roll: .065 + .16 * off
       }
     }
   }

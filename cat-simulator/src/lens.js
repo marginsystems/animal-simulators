@@ -59,12 +59,21 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
     gl_FragColor=vec4(vec3(sum*(.35+phase)*.05*mist),1.);
   }`)
   const mSoft = pass({map: u(null), step: u(new T.Vector2())}, `uniform sampler2D map;uniform vec2 step;void main(){vec4 c=vec4(0.);for(int i=-3;i<=3;i++)c+=texture2D(map,vUv+step*float(i));gl_FragColor=c/7.;}`)
-  const mPre = pass({held, pixel: common.pixel, beams: u(beams.texture)}, `
-  uniform sampler2D held,beams;uniform vec2 pixel;${squeeze}
+  // How much of a place a whisker covers. Whiskers are finer than anything that is blurred here: blurred with it, they would be dashes in a grey band.
+  const whisker = `uniform sampler2D frame;float whisker(vec2 q){return clamp(texture2D(frame,q).a-1.,0.,1.);}`
+  const mPre = pass({held, frame: common.frame, pixel: common.pixel, beams: u(beams.texture)}, `
+  uniform sampler2D held,beams;uniform vec2 pixel;${squeeze}${whisker}
   void main(){
     // Weigh down fireflies while shrinking, and keep the nearest blur.
-    vec3 c=vec3(0.);float w=0.,b=1.;
-    for(int i=0;i<4;i++){vec2 o=vec2(float(i&1)-.5,float(i>>1)-.5)*pixel;vec4 t=texture2D(held,vUv+o);vec3 s=min(opened(t.rgb),vec3(40.));float k=1./(1.+max(s.r,max(s.g,s.b)));c+=s*k;w+=k;b=min(b,t.a/BLUR);}
+    // Where a whisker is, look past it on both sides for what lies behind.
+    vec3 c=vec3(0.);float w=0.,b=1.,open=0.;
+    for(int i=0;i<8;i++){
+      if(i==4&&open>3.99)break;
+      vec2 o=vec2(float(i&1)-.5,float((i>>1)&1)-.5)*pixel*(i<4?1.:7.),q=vUv+o;vec4 t=texture2D(held,q);vec3 s=min(opened(t.rgb),vec3(40.));
+      float free=1.-smoothstep(.02,.16,max(whisker(q+pixel*.5),whisker(q-pixel*.5)));
+      float k=(i<4?free+.0004:free*.01)/(1.+max(s.r,max(s.g,s.b)));c+=s*k;w+=k;open+=free;if(free>.5&&(i<4||b>.9))b=min(b,t.a/BLUR);
+    }
+    if(b>.9)b=texture2D(held,vUv).a/BLUR;
     c=c/w+texture2D(beams,vUv).rgb*${HAZE};
     gl_FragColor=vec4(c,b);
   }`)
@@ -90,8 +99,8 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
   vec3 s(vec2 o){vec3 c=min(texture2D(map,vUv+o*pixel).rgb,vec3(30.));if(first>.5){float l=max(c.r,max(c.g,c.b));c*=smoothstep(${n4(bloomFrom[0])},${n4(bloomFrom[1])},l);}return c;}
   void main(){gl_FragColor=vec4((s(vec2(0.))*4.+s(vec2(1.,1.))+s(vec2(-1.,1.))+s(vec2(1.,-1.))+s(vec2(-1.,-1.))+(s(vec2(1.4,0.))+s(vec2(-1.4,0.))+s(vec2(0.,1.4))+s(vec2(0.,-1.4)))*2.)/16.,1.);}`)
   const mUp = pass({map: u(null), base: u(null), pixel: u(new T.Vector2())}, `uniform sampler2D map,base;uniform vec2 pixel;void main(){vec3 c=vec3(0.);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)c+=texture2D(map,vUv+vec2(x,y)*pixel).rgb*(x==0?2.:1.)*(y==0?2.:1.);gl_FragColor=vec4(c/16.*.95+texture2D(base,vUv).rgb,1.);}`)
-  const mEnd = pass({held, pixel: common.pixel, beams: u(beams.texture), bokeh: u(bokeh.texture), bloom: u(ups[0].texture), speed: u(0), fade: u(0), exposure: u(1), grey: u(0), glow: u(glow)}, `
-  uniform sampler2D held,beams,bokeh,bloom;uniform vec2 pixel;uniform float speed,fade,exposure,grey,glow;${squeeze}
+  const mEnd = pass({held, frame: common.frame, pixel: common.pixel, beams: u(beams.texture), bokeh: u(bokeh.texture), bloom: u(ups[0].texture), speed: u(0), fade: u(0), exposure: u(1), grey: u(0), glow: u(glow)}, `
+  uniform sampler2D held,beams,bokeh,bloom;uniform vec2 pixel;uniform float speed,fade,exposure,grey,glow;${squeeze}${whisker}
   // AgX, Troy Sobotka. Polynomial fit by Benjamin Wrensch.
   vec3 agx(vec3 v){
     v=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104)*v;
@@ -110,8 +119,12 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
     sharp+=texture2D(beams,q).rgb*${HAZE};
     vec4 soft=texture2D(bokeh,q);
     // A hair covers a part of a pixel, its distance covers all of it. So whether a place is blurred is asked of its neighbours too.
-    vec4 near4=smoothstep(.0009,.0028,abs(vec4(e.a,f.a,g.a,h.a)/BLUR));float me=smoothstep(.0009,.0028,abs(b)),k=max(mix(me,max(me,dot(near4,vec4(.25))*1.5),.85),soft.a);k=min(k,1.);
-    vec3 c=mix(sharp,soft.rgb,k)+texture2D(bloom,q).rgb*glow;
+    vec4 near4=smoothstep(.0009,.0028,abs(vec4(e.a,f.a,g.a,h.a)/BLUR));float me=smoothstep(.0009,.0028,abs(b)),k=max(mix(me,max(me,dot(near4,vec4(.25))*1.5),.85),soft.a);
+    k=min(k,1.);vec3 c=mix(sharp,soft.rgb,k);float line=0.;
+    if(k>.01){line=max(whisker(q),max(max(whisker(q+vec2(pixel.x,0.)),whisker(q-vec2(pixel.x,0.))),max(whisker(q+vec2(0.,pixel.y)),whisker(q-vec2(0.,pixel.y)))));line=smoothstep(.03,.22,line)*k;}
+    // A whisker in front of what is blurred: its own light, which is what it adds to the sharp picture, on top of the blurred one.
+    if(line>0.){vec3 behind=vec3(0.);float w=0.;for(int i=0;i<4;i++){vec2 o=q+vec2(float(i&1)*2.-1.,float(i>>1)*2.-1.)*pixel*2.8;float free=1.002-smoothstep(.02,.16,whisker(o));behind+=opened(texture2D(held,o).rgb)*free;w+=free;}c=mix(c,max(soft.rgb+sharp-behind/w,soft.rgb*.6),line);}
+    c+=texture2D(bloom,q).rgb*glow;
     c*=exposure*(1.-.42*smoothstep(.12,.62,r));
     c=agx(c);
     c=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*vec3(1.02,.98,.92),grey);
@@ -122,17 +135,18 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
   let discMesh = null, discScene = null
   if (discs) {
     const g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(2, 2); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('spot', new T.InstancedBufferAttribute(discs.spots, 4)); g.instanceCount = discs.spots.length / 4
-    discMesh = new T.Mesh(g, new T.ShaderMaterial({transparent: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, depthTest: false, depthWrite: false, uniforms: {depth: common.depth, sharp: common.sharp, aperture: common.aperture, on: discs.matrix, power: discs.power, ratio: mBokeh.uniforms.ratio, strength: discs.strength, grow: discs.grow}, vertexShader: `attribute vec4 spot;uniform mat4 on;uniform sampler2D depth;uniform float power,ratio,strength,grow;varying vec2 q,mid;varying float far,lit,size;${zfn}${coc}
+    discMesh = new T.Mesh(g, new T.ShaderMaterial({transparent: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, depthTest: false, depthWrite: false, uniforms: {depth: common.depth, held, frame: common.frame, sharp: common.sharp, aperture: common.aperture, on: discs.matrix, power: discs.power, ratio: mBokeh.uniforms.ratio, strength: discs.strength, grow: discs.grow}, vertexShader: `attribute vec4 spot;uniform mat4 on;uniform sampler2D depth;uniform float power,ratio,strength,grow;varying vec2 q,mid;varying float far,lit,size;${zfn}${coc}
       void main(){vec4 v=viewMatrix*on*vec4(spot.xyz,1.),c=projectionMatrix*v;far=-v.z;q=position.xy;float b=abs(blurOf(far));b*=1.+grow*smoothstep(.003,.011,b)*max(1.,.0165/b);size=b;vec2 s=c.xy/max(c.w,.001)*.5+.5;mid=s*2.-1.;lit=0.;
-        if(far>.03&&b>.0012&&spot.w<power*1.02){float seen=0.;for(int i=0;i<5;i++){float a=float(i)*1.2566;vec2 o=i==0?vec2(0.):vec2(cos(a)*ratio,sin(a))*b*.55;seen+=step(far-.42,metres(texture2D(depth,s+o).x));}
-        float own=.0052*projectionMatrix[1][1]*.5/far;lit=min(own*own/(b*b),1.2)*strength*(.25+1.1*fract(spot.w*37.7))*(.35+.65*power)*(.12+.88*seen/5.)*smoothstep(.0012,.0035,b);}
-        gl_Position=lit>.0005?vec4(c.xy/c.w+position.xy*vec2(ratio,1.)*b*2.*(.86+.28*fract(spot.w*91.3)),0.,1.):vec4(2.,2.,2.,1.);}`, fragmentShader: `uniform sampler2D depth;uniform vec2 sharp;varying vec2 q,mid;varying float far,lit,size;${zfn}
+        if(far>.03&&b>.0012&&spot.w<power*1.02){float seen=0.;for(int i=0;i<48;i++){float a=float(i)*2.399963;vec2 o=vec2(cos(a)*ratio,sin(a))*b*.85*sqrt((float(i)+.5)/48.);seen+=smoothstep(far-.55,far-.30,metres(texture2D(depth,s+o).x));}
+        float own=.0052*projectionMatrix[1][1]*.5/far;lit=min(own*own/(b*b),1.2)*strength*(.25+1.1*fract(spot.w*37.7))*(.35+.65*power)*(.12+.88*seen/48.)*smoothstep(.0012,.0035,b);}
+        gl_Position=lit>.0005?vec4(c.xy/c.w+position.xy*vec2(ratio,1.)*b*2.*(.86+.28*fract(spot.w*91.3)),0.,1.):vec4(2.,2.,2.,1.);}`, fragmentShader: `uniform sampler2D held,frame;varying vec2 q,mid;varying float far,lit,size;${coc}
       void main(){vec2 p=q*1.04;float d=length(p),w=max(fwidth(d),.02);
         // Towards the edge of the picture the barrel of the lens cuts the disc into a lemon.
         float cut=length(p+mid*.55);float in1=smoothstep(1.,1.-w*1.6,d)*smoothstep(1.32,1.32-w*2.,cut);float ring=.72+.5*smoothstep(.62,.97,d);
-        float near1=min(sharp.y+.01,far*.5),open=0.;ivec2 at=ivec2(gl_FragCoord.xy*2.);
-        // Fine hair in front of a lamp covers a pixel only partly: the disc keeps clear of a place unless most of it is open.
-        for(int i=0;i<9;i++)open+=smoothstep(near1,near1+.12,metres(texelFetch(depth,at+ivec2(i%3-1,i/3-1)*3,0).x));open=smoothstep(.3,.74,open/9.);gl_FragColor=vec4(vec3(1.,.5,.17)*lit*ring*in1*open,0.);}`}))
+        float full=max(blurOf(far)*.5,1e-5),open=0.;ivec2 at=ivec2(gl_FragCoord.xy*2.);
+        // Fine hair in front of a lamp covers a pixel only partly: the disc keeps clear of a place unless most of it is open. How open it
+        // is tells the blur in the steadied picture. The depth of this one picture says something else every time, and the edge of the fur would flicker.
+        for(int i=0;i<9;i++){ivec2 p=at+ivec2(i%3-1,i/3-1)*2;open+=clamp(max(texelFetch(held,p,0).a/(50.*full),(texelFetch(frame,p,0).a-1.)*12.),0.,1.);}open=smoothstep(.34,.86,open/9.);gl_FragColor=vec4(vec3(1.,.5,.17)*lit*ring*in1*open,0.);}`}))
     discMesh.frustumCulled = false; discScene = new T.Scene(); discScene.add(discMesh)
   }
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2), mEnd), post = new T.Scene(), flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)

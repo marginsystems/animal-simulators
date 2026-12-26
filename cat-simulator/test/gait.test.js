@@ -41,7 +41,7 @@ test('pushing, the paw goes on where the leg points, whacks with its toes, and n
     for (let n = 0; n < 200; n++) {
       if (n === 90) { w.hold = false; w.swipe = 1 } if (w.hold) w.out = Math.min(1, w.out + dt / .5); else if (w.swipe > 0) w.swipe = Math.max(0, w.swipe - dt / .3); else w.out = Math.max(0, w.out - dt / .3)
       press(w, ball, dt); for (const k of ['bend', 'roll', 'open']) assert.ok(Math.abs(w[k] - was[k]) < .24, `${k} jumps by ${w[k] - was[k]} at ${n}`); was = {...w}; if (n > 90) lowest = Math.min(lowest, w.bend)
-      if (n === 89) assert.ok(Math.abs(w.bend - (ball ? .30 : .55)) < .01 && w.flat > (ball ? -1 : .99))
+      if (n === 89) assert.ok(Math.abs(w.bend - (ball ? .20 : .24)) < .01 && w.flat > (ball ? -1 : .99))
     }
     assert.ok(lowest < -.3, 'the toes come down: ' + lowest); assert.ok(Math.abs(w.bend) < .01 && w.open < .01 && w.flat < .01)
   }

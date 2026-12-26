@@ -14,11 +14,12 @@ export function press(w, ball, dt) {
   const thrown = w.swipe > 0 ? 1 - w.swipe : w.hold ? 0 : 1
   const to = (k, v) => { w[k] = damp(w[k], v, 24, dt) }
   const curl = w.curl || 0, pressure = w.pressure || 0
-  const bend = w.hold ? (ball ? .30 : .55) * w.out : w.swipe > 0 ? .55 - 1.25 * thrown : 0
+  const bend = w.hold ? (ball ? .20 : .24) * w.out : w.swipe > 0 ? .24 - .94 * thrown : 0
   to('bend', bend - .58 * curl - .09 * pressure)
   to('roll', w.hold ? (ball ? .10 : .05) + .25 * curl : .60 * ss(0, .5, thrown))
-  to('open', ((w.hold ? .45 : .17) - .26 * curl + .14 * pressure) * w.out)
+  to('open', ((w.hold ? .30 : .15) - .26 * curl + .14 * pressure) * w.out)
   to('flat', w.hold && !ball ? 1 : 0)
+  to('claws', w.swipe > 0 ? .86 * ss(.04, .50, w.swipe) : ball ? .46 * pressure : 0)
 }
 
 export function createGait() {

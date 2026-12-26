@@ -3,6 +3,8 @@
 import * as T from 'three'
 import {probeGLSL, probeUniforms} from './probes.js'
 import {noiseGLSL} from './util.js'
+// Light that is added to the picture and leaves its alpha alone, which belongs to the whiskers.
+export const GLOW = {blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor}
 const u = value => ({value})
 // No light may be too bright for a 16-bit picture: one infinite pixel would grow into a black hole in every blurred copy.
 T.ShaderChunk.opaque_fragment = 'if(!(outgoingLight.r+outgoingLight.g+outgoingLight.b<1e5))outgoingLight=vec3(.1);outgoingLight=clamp(outgoingLight,vec3(0.),vec3(200.));\n' + T.ShaderChunk.opaque_fragment

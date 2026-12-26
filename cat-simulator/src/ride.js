@@ -24,6 +24,8 @@ export function rideSpot(base, lean, things = []) {
   return best || {x: 0, y: .9, z: .9}
 }
 const UP = V(0, 1, 0), lie = V(), M = new T.Matrix4(), q = new T.Quaternion(), yaw = new T.Quaternion(), a = V(), b = V(), c = V(), HEAD = V(0, 27.8, 3.3), LONG = V(-1.6, 31.6, -.6), neck = V(), up = V(), way = V(), toes = V(), ahead = V(), aside = V(), c2 = V(), TRUNK = {x: -5.5, z: 7}
+// Where the trunk has come down on the table, a foot that would stand in the wood of it stands on it.
+export const ontop = (p, t = PERCHES.table, m = .02) => { if (p.x > t.x0 - m && p.x < t.x1 + m && p.z > t.z0 - m && p.z < t.z1 + m && p.y < t.y + .0125 && p.y > t.y - .25) p.y = t.y + .0125; return p }
 export function createRide({cat, root, tree}) {
   const R = {back: 1, t: 0, down: 0, spot: null, nod: 0, up: 0, under: 0, look: V(), eye: V(), head: V()}
   // The top of the tree makes room for a cat: no needles, no boughs and no wire where it sits, only the trunk that it holds on to.
@@ -47,17 +49,18 @@ export function createRide({cat, root, tree}) {
   // Down on the table it lets go, `k` of the way: the arms flop out in front of it, and the hind feet come up and stand on the
   // trunk, toes towards the head. Each of the two says where its paw comes to lie, in `c2`, where the back of it looks, and how far it bends.
   const flop = s => { ahead.set(0, 1, 0).applyQuaternion(root.quaternion); ahead.y = 0; ahead.normalize(); aside.set(s, 0, 0).applyQuaternion(root.quaternion); aside.y = 0; aside.addScaledVector(ahead, -aside.dot(ahead)).normalize(); c2.copy(R.head).addScaledVector(ahead, s > 0 ? .07 : .02).addScaledVector(aside, .075); c2.y = R.under + .0125; lie.copy(UP); return .3 }
-  const stand = s => { root.localToWorld(c2.set(TRUNK.x + s * Math.sin(1.05) * 2.7, s > 0 ? 3 : 6, TRUNK.z - Math.cos(1.05) * 2.7)); lie.set(0, 1, 0).applyQuaternion(root.quaternion); return 1.35 }
+  const stand = s => { ontop(root.localToWorld(c2.set(TRUNK.x + s * Math.sin(1.05) * 2.7, s > 0 ? 3 : 6, TRUNK.z - Math.cos(1.05) * 2.7))); lie.set(0, 1, 0).applyQuaternion(root.quaternion); return 1.35 }
   const grip = (p, s, from, y, side, out, close, size, sag, k, rest, sags) => {
-    b.set(TRUNK.x - Math.sin(side) * out, y, TRUNK.z + Math.cos(side) * out); way.copy(b).sub(from).normalize(); toes.set(-s * Math.cos(side), 0, -s * Math.sin(side)); const d = toes.dot(way)
-    up.copy(way).multiplyScalar(d).sub(toes).normalize().applyQuaternion(root.quaternion); root.localToWorld(b)
-    let bend = -Math.acos(d) - close; if (k > 0) { bend = lerp(bend, rest(s), k); b.lerp(c2, k); b.y += .05 * Math.sin(k * Math.PI); up.lerp(lie, k).normalize() }
+    b.set(TRUNK.x - Math.sin(side) * out, y, TRUNK.z + Math.cos(side) * out); way.copy(b).sub(from).normalize(); toes.set(-s * Math.cos(side), 0, -s * Math.sin(side)); const d = toes.dot(way); let bend
+    // On our side of the trunk a paw lies flat on it and shows us its back. On the far side it hooks round it.
+    if (s > 0) { up.set(-Math.sin(side), 0, Math.cos(side)); up.addScaledVector(way, -up.dot(way)).normalize(); bend = Math.atan2(toes.dot(up), d) - close * .5 } else { up.copy(way).multiplyScalar(d).sub(toes).normalize(); bend = -Math.acos(d) - close }
+    up.applyQuaternion(root.quaternion); root.localToWorld(b); if (k > 0) { bend = lerp(bend, rest(s), k); b.lerp(c2, k); b.y += .05 * Math.sin(k * Math.PI); up.lerp(lie, k).normalize() }
     flex(p, bend, .1, lerp(sag, sags, k), k); leg(p, root.localToWorld(a.copy(from)), b, {up, claws: 1 - k, size})
   }
   R.hands = () => {
-    wrist.tuck.value = 1; const k = R.head.y - R.under < .16 ? ss(.02, .20, R.down) : 0
-    cat.paws.forEach((p, i) => { const s = i ? 1 : -1; p.userData.wrist.flare.value = 1 + .45 * k; grip(p, s, c.set(s * (5.2 - .7 * k), 16.8 + 5.4 * k, 2.6 + 1.2 * k), 21 - i * 3, -s * .5, 2.3, .6, .0096, .3, k, flop, 1.6) })
-    cat.hind.forEach((p, i) => { const s = i ? 1 : -1; grip(p, s, c.set(s * 5.2, 5.5 - 2 * k, -1), -2 + i * 2.5, -s * .35, 2.5, .35, .0108, -1.6, k, stand, .8) })
+    wrist.tuck.value = cat.lids.neck.value = 1; const k = R.head.y - R.under < .16 ? ss(.02, .20, R.down) : 0
+    cat.paws.forEach((p, i) => { const s = i ? 1 : -1; p.userData.wrist.flare.value = 1 + .1 * k; grip(p, s, c.set(s * (5.2 - 1.7 * k), 16.8 + 5.4 * k, 2.6 + .4 * k), 21 - i * 3, s > 0 ? -1.15 : .5, 2.3, .6, .0096, .3, k, flop, 1.1) })
+    cat.hind.forEach((p, i) => { const s = i ? 1 : -1; grip(p, s, c.set(s * 5.2, 5.5 - 2 * k, -1), i ? -2.5 : 6.3, s > 0 ? -1.25 : .05, 2.5, i ? .35 : .6, .0108, i ? -1.6 : .3, k, stand, .8) })
   }
   // The whole tree at first, the cat at the end.
   R.aim = (to, tall) => { const near = ss(.55, REST, tree.state.angle), h = R.down > 0 ? ss(0, 1.1, R.down) : 0; tree.toWorld(a.set(0, lerp(1.12, 1.55, near), 0), to); to.lerp(b.copy(R.head).lerp(root.position, .22 * h), .25 + .45 * near + .28 * h); return lerp(tall ? 54 : 44, (tall ? 25 : 18) * R.back, near * .45 + h * .55) }

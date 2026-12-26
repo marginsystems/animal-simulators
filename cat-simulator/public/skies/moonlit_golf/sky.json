@@ -4,10 +4,12 @@
   "license": "CC0",
   "source": "https://polyhaven.com/a/moonlit_golf",
   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/moonlit_golf_4k.hdr",
-  "file": "moonlit_golf_4k.hdr",
+  "original": "blender/moonlit_golf_4k.hdr",
+  "file": "moonlit_golf_4k.webp",
+  "packedBy": "blender/sky.py: full size, lawn under snow, (c / (c + 0.15)) ^ (1 / 2.2) per channel",
   "width": 4096,
   "height": 2048,
-  "sha256": "66452c13b77cd8dbdd44b8ff9837d304c64d5d095ef3c93b31465024a2fb0d07",
+  "originalSha256": "66452c13b77cd8dbdd44b8ff9837d304c64d5d095ef3c93b31465024a2fb0d07",
   "title": "Moonlit Golf",
   "author": "Greg Zaal",
   "licenseUrl": "https://polyhaven.com/license",
@@ -27,5 +29,5 @@
     1.5,
     2.6
   ],
-  "radianceLimit": 64
+  "radianceLimit": 65
 }

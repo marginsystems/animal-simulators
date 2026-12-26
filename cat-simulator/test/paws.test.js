@@ -15,9 +15,10 @@ test('muted launch never creates an audio context on a gesture or a sound cue', 
 })
 
 test('four toe pads overlap the flesh but protrude beyond the underside', () => {
-  for (const {x, z} of TOES) {
-    assert.ok(beanAt(x, -.9, z) < 0 && pawAt(x, -.9, z) < 0)
-    assert.ok(beanAt(x, -1.13, z) < 0 && pawAt(x, -1.13, z) > 0)
+  for (const {x, z, l} of TOES) {
+    const pad = z + l - 1.08
+    assert.ok(beanAt(x, -.9, pad) < 0 && pawAt(x, -.9, pad) < 0)
+    assert.ok(beanAt(x, -1.04, pad) < 0 && pawAt(x, -1.04, pad) > 0)
     assert.equal(gaps(x, 0, z), 0)
   }
   assert.ok(beanAt(0, -.9, 1.08) > 0)
