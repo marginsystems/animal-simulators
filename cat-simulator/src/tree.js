@@ -8,6 +8,12 @@ import {bounceGLSL, field, focus, lit, plain} from './light.js'
 export const HIGH = 2.12, FOOT = .3, REST = 1.38 // of the green part, and how far it leans when it lies
 export const spread = y => .86 * Math.pow(clamp((HIGH - y) / (HIGH - FOOT), 0, 1), .82) + .03
 
+// The cat's own paws are never hidden by a twig: what stands between them and its eyes makes way. Three places of each arm, w is how
+// wide the gap has to be there, nought for an arm that is not in the picture.
+export const arms = {value: Array.from({length: 6}, () => new T.Vector4())}
+const wayGLSL = `uniform vec4 arms[6];
+float inTheWay(vec3 p,float more){float k=0.;vec3 d=p-cameraPosition;for(int i=0;i<6;i++){if(arms[i].w>0.){vec3 q=arms[i].xyz-cameraPosition;float m=length(q),s=max(dot(d,q)/m,.01),side=length(d-q*(s/m))*m/s;
+  k=max(k,(1.-smoothstep(arms[i].w+more,arms[i].w*1.7+more,side))*(1.-smoothstep(m-.02,m+.012,length(d))));}}return k;}`
 export function createTree(scene, place, {phone = false} = {}) {
   const group = new T.Group(), r = dice(11); group.position.set(place.x, 0, place.z); scene.add(group)
   const boughs = [], twigs = [], hooks = [], bulbs = []
@@ -52,14 +58,14 @@ export function createTree(scene, place, {phone = false} = {}) {
     float out1=length(spot.xz);q.y+=sin(time*.7+way.w*6.28)*.0012*out1;vec3 k=q-kick.xyz;float d=length(k);q+=(k/max(d,.05)*.35+vec3(0.,-.6,0.))*kick.w*exp(-d*d*16.);return q;}
   // What would go through the floor lies on it instead.
   vec4 land(vec4 w){float low=.02+.05*way.w;if(w.y<low){w.y=low+(w.y-low)*.03;}return w;}`
-  const share = {...field, kick, power}
-  const needles = new T.Mesh(g, new T.ShaderMaterial({side: T.DoubleSide, lights: true, uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...share}, vertexShader: `${bend}
+  const share = {...field, kick, power, arms}
+  const needles = new T.Mesh(g, new T.ShaderMaterial({side: T.DoubleSide, lights: true, uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...share}, vertexShader: `${bend}${wayGLSL}
     varying vec3 vN,vW,vL;varying float vStem,vR,vLamp,vIn;
     #include <common>
     #include <shadowmap_pars_vertex>
     void main(){vec3 n;vec3 q=twig(position,n,normal);vec4 worldPosition=land(modelMatrix*vec4(q,1.));
     // Nothing right in front of the eye: a cat pushes those twigs aside.
-    {vec3 base=(modelMatrix*vec4(spot.xyz+way.xyz*spot.w*.5,1.)).xyz;worldPosition.xyz=mix(base,worldPosition.xyz,smoothstep(.10,.2,distance(base,cameraPosition)));}vW=worldPosition.xyz;vN=mat3(modelMatrix)*n;vL=mat3(modelMatrix)*lamp.xyz;vLamp=lamp.w;vStem=stem;vR=way.w;vIn=smoothstep(.05,.8,length(spot.xz)/max(.12,.86*(2.2-spot.y)/1.9));gl_Position=projectionMatrix*viewMatrix*worldPosition;
+    {vec3 base=(modelMatrix*vec4(spot.xyz+way.xyz*spot.w*.5,1.)).xyz;float far=distance(base,cameraPosition),off=0.;if(far<.55){vec3 e=mat3(modelMatrix)*way.xyz*spot.w*.38;off=max(inTheWay(base,spot.w*.2),max(inTheWay(base-e,spot.w*.2),inTheWay(base+e,spot.w*.2)));}worldPosition.xyz=mix(base,worldPosition.xyz,smoothstep(.10,.2,far)*(1.-smoothstep(0.,.5,off)));}vW=worldPosition.xyz;vN=mat3(modelMatrix)*n;vL=mat3(modelMatrix)*lamp.xyz;vLamp=lamp.w;vStem=stem;vR=way.w;vIn=smoothstep(.05,.8,length(spot.xz)/max(.12,.86*(2.2-spot.y)/1.9));gl_Position=projectionMatrix*viewMatrix*worldPosition;
     vec3 transformedNormal=normalize(mat3(viewMatrix)*vN);
     #include <shadowmap_vertex>
     }`, fragmentShader: `varying vec3 vN,vW,vL;varying float vStem,vR,vLamp,vIn;uniform float power;
@@ -85,13 +91,14 @@ export function createTree(scene, place, {phone = false} = {}) {
       gl_FragColor=vec4(col,1.);}`}))
   needles.customDepthMaterial = new T.ShaderMaterial({side: T.DoubleSide, uniforms: share, vertexShader: `${bend}void main(){vec3 n;vec3 q=twig(position,n,normal);gl_Position=projectionMatrix*viewMatrix*land(modelMatrix*vec4(q,1.));}`, fragmentShader: '#include <packing>\nvoid main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}'})
   if (phone) { needles.onBeforeShadow = () => g.setDrawRange(0, 27); needles.onAfterShadow = () => g.setDrawRange(0, Infinity) } needles.castShadow = true; needles.receiveShadow = true; needles.frustumCulled = false; group.add(needles)
-  // Trunk, boughs and stand.
-  const bark = lit(new T.MeshStandardMaterial({color: '#fff', roughness: .95, vertexColors: true}), {key: 'bark', surface: true, colour: '{float near=smoothstep(.085,.135,distance(wp,cameraPosition));if(near<=fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(turn,16.),vec2(.06711056,.00583715)))))discard;}diffuseColor.rgb*=.5+fbm(vec2(atan(lp.x,lp.z)*7.+lp.x*60.,lp.y*14.));', head: 'uniform float turn;', uniforms: {turn}})
+  // Trunk, boughs and stand. Wood and wire that come close to the eye, or between it and a paw, are left out.
+  const makeWay = {surface: true, head: 'uniform float turn;' + wayGLSL, uniforms: {turn, arms}}, clear = '{float near=smoothstep(.085,.135,distance(wp,cameraPosition))*(1.-smoothstep(.02,.24,inTheWay(wp,0.)));if(near<=fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(turn,16.),vec2(.06711056,.00583715)))))discard;}'
+  const bark = lit(new T.MeshStandardMaterial({color: '#fff', roughness: .95, vertexColors: true}), {...makeWay, key: 'bark', colour: clear + 'diffuseColor.rgb*=.5+fbm(vec2(atan(lp.x,lp.z)*7.+lp.x*60.,lp.y*14.));'})
   const wood = [paint(at(new T.CylinderGeometry(.012, .036, 2.1, 14, 10), 0, 1.05, 0), '#4a3020', .95), ...boughs.map(b => paint(new T.TubeGeometry(new T.CatmullRomCurve3([0, .33, .66, 1].map(b.p)), 5, .0055 * (.5 + b.len), 4), '#2a2616', .95))]
   const trunk = new T.Mesh(join(wood), bark); trunk.castShadow = trunk.receiveShadow = true; group.add(trunk)
   const foot = new T.Mesh(join([paint(lathe([[0, 0], [.2, 0], [.2, .02], [.17, .05], [.075, .075], [.06, .16], [.045, .16], [.045, .08], [0, .08]], 36), '#7c1f16', .35, .2), ...[0, 1, 2].map(i => paint(at(new T.CylinderGeometry(.006, .006, .07, 8), Math.cos(i * 2.1) * .07, .13, Math.sin(i * 2.1) * .07, 0, -i * 2.1, Math.PI / 2), '#b98a3c', .3, 1))]), plain()); foot.position.copy(group.position); foot.castShadow = foot.receiveShadow = true; scene.add(foot)
   // The wire and the lamps.
-  const wire = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(bulbs), LAMPS * 4, .0013, 4), new T.MeshStandardMaterial({color: '#0b2214', roughness: .6})); group.add(wire)
+  const wire = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(bulbs), LAMPS * 4, .0013, 4), lit(new T.MeshStandardMaterial({color: '#0b2214', roughness: .6}), {...makeWay, surface: false, key: 'wire', colour: clear})); group.add(wire)
   const lamps = new T.InstancedMesh(lathe([[0, 0], [.003, .001], [.0052, .006], [.0046, .012], [.002, .019], [0, .021]], 10), new T.ShaderMaterial({uniforms: {power, big, before, flicker, time: field.time, ...focus}, vertexShader: 'uniform mat4 before;uniform float big,power,flicker;varying float on;uniform vec2 sharp;uniform float aperture;varying float dim;varying float e;uniform float time;attribute float lot;varying float k;void main(){vec4 w=modelMatrix*instanceMatrix*vec4(position*big,1.);vec3 n=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);vec4 o=before*instanceMatrix*vec4(position*big,1.);vec3 mv=(w.xyz-o.xyz)*.7;float trailing=length(mv);if(trailing>.001&&dot(n,mv)<0.)w.xyz-=mv;on=step(lot,power*1.02)*(1.-flicker*step(.62,fract(sin(floor(time*22.)*7.3+lot*311.)*43758.5)))/(1.+trailing*26.);e=mix(max(dot(n,normalize(cameraPosition-w.xyz)),0.),.75,smoothstep(.001,.01,trailing));k=lot;float dd=length(cameraPosition-w.xyz);dim=1.-.98*smoothstep(.0012,.0035,abs(aperture*(dd-clamp(dd,sharp.x,sharp.y))/dd*.0105));gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: 'varying float dim;varying float e;varying float k;varying float on;uniform float power;void main(){gl_FragColor=vec4(mix(vec3(3.2,1.15,.28),vec3(16.,9.5,4.4),pow(max(0.,e),1.6))*on*(.3+.7*power)*dim+vec3(.05,.04,.03),1.);}'}), LAMPS)
   const lots = new Float32Array(LAMPS); const m = new T.Matrix4(), q = new T.Quaternion(); bulbs.forEach((b, i) => { q.setFromEuler(new T.Euler((r() - .5) * 1.4, r() * 6, (r() - .5) * 1.4 + Math.PI * (r() > .5))); lamps.setMatrixAt(i, m.compose(b, q, V(1, 1, 1))); lots[i] = (i + .5) / LAMPS * .999 }); for (let i = LAMPS - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [lots[i], lots[j]] = [lots[j], lots[i]] }
   lamps.geometry.setAttribute('lot', new T.InstancedBufferAttribute(lots, 1)); lamps.frustumCulled = false; group.add(lamps)

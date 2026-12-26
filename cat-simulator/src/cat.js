@@ -5,7 +5,7 @@ import {V, clamp, damp, dice, mix, noise3, ss, tube} from './util.js'
 import {ball, carve, egg, limb, melt, mesh, scatter} from './sdf.js'
 import {fur, newWrist, tonedGLSL, tuckGLSL, twin, wrist, wristGLSL, wristed} from './fur.js'
 import {COATS, dyer, lips, mouth} from './coats.js'
-import {LEG, TOES, beanAt, clawGeometry, gaps, padMaps, pawAt} from './paws.js'
+import {LEG, TOES, beanAt, clawGeometry, gaps, notch, padMaps, pawAt} from './paws.js'
 import {DROP, EYE, NOSE, SINK, drawn, dropped, lidAt, lidGLSL, lids} from './lids.js'
 import {buildCurl} from './curl.js'
 import {bounceGLSL, field, lit} from './light.js'
@@ -45,13 +45,14 @@ const FRIGHT = [[1, 7, -13], [1.5, 4.5, -17], [2, .5, -21.5], [1.6, -4, -25.5], 
 const bodyAt = (x, y, z) => {
   const X = abs(x); let d = egg(x, y - 8.2, z + 6.5, 7.6, 8, 8.4)
   d = melt(d, limb(x, y, z, 0, 10, -5.5, 0, 19, -1.4, 6.6, 4.6), 3); d = melt(d, egg(x, y - 15.8, z - 1.6, 5, 6.2, 4.4), 2)
-  d = melt(d, limb(x, y, z, 0, 18, -1, 0, 26.2, .4, 4.2, 3), 2.4); d = melt(d, egg(X - 3.5, y - 14.8, z - .4, 2.5, 5.4, 3.5), 2.4)
+  d = melt(d, limb(x, y, z, 0, 18, -1, 0, 26.2, .4, 4.2, 3), 2.4); d = melt(d, limb(x, y, z, 0, 25, 1.9, 0, 17.2, 3.0, 2.8, 3.1), 2) // the ruff: from the chin to the chest without a step
+  d = melt(d, egg(X - 3.25, y - 14.8, z - .4, 2.4, 5.4, 3.5), 2.4)
   d = melt(d, limb(X, y, z, 3.0, 13.5, 3, 2.45, 2.2, 5.5, 2.05, 1.32), .9); d = melt(d, egg(X - 2.4, y - 1.25, z - 6.2, 1.65, 1.2, 2), .8)
   for (let i = 0; i < 4; i++) d = melt(d, egg(X - 1.35 - i * .7, y - .85, z - 7.55 - (i === 1 || i === 2 ? .38 : 0), .46, .72, .85), .22)
   d = melt(d, egg(X - 6.4, y - 6, z + 2.6, 3.0, 5.6, 5.8), 1.6); d = melt(d, egg(X - 6.6, y - 1.25, z - 2.4, 1.5, 1.2, 3.2), 1.2); return d
 }
 // Skin under the fur, in the colour of the coat's roots, so gaps between hairs show nothing strange.
-const bending = (m, own) => { const old = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = s => { old(s); Object.assign(s.uniforms, own); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 lift,key,keyAt;uniform float calm;${tonedGLSL}`).replace('irradiance+=bounce(wp,inverseTransformDirection(normal,viewMatrix));', '{vec3 wn=inverseTransformDirection(normal,viewMatrix);float own=calm*smoothstep(.64,.34,(diffuseColor.r-diffuseColor.b)/max(diffuseColor.r,1e-4))*smoothstep(.02,.15,diffuseColor.r);irradiance+=lift*toned(bounce(wp,wn),own)+toned(key,own)*clamp(dot(wn,keyAt)*.72+.28,0.,1.);}'); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + wristGLSL).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=wristTurn(objectNormal,position.z);').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=wristed(transformed);') }; m.customProgramCacheKey = () => key + 'wrist'; return m }
+const bending = (m, own) => { const old = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = s => { old(s); Object.assign(s.uniforms, own, {bars: wrist.bars}); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 lift,key,keyAt;uniform float calm;${tonedGLSL}`).replace('irradiance+=bounce(wp,inverseTransformDirection(normal,viewMatrix));', '{vec3 wn=inverseTransformDirection(normal,viewMatrix);float own=calm*smoothstep(.64,.34,(diffuseColor.r-diffuseColor.b)/max(diffuseColor.r,1e-4))*smoothstep(.02,.15,diffuseColor.r);irradiance+=lift*toned(bounce(wp,wn),own)+toned(key,own)*clamp(dot(wn,keyAt)*.72+.28,0.,1.);}'); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + wristGLSL).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=wristTurn(toeTurn(objectNormal,position),position.z);').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=wristed(transformed);').replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_COLOR\n{float d=legBars(position,normal,.5)*.92;vColor.rgb=mix(vColor.rgb,bars.rgb*.6,d)*(1.-.8*toeLines(position));}\n#endif') }; m.customProgramCacheKey = () => key + 'wrist'; return m }
 const tucking = m => { const old = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = s => { old(s); s.uniforms.tuck = wrist.tuck; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + tuckGLSL).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=tucked(transformed);') }; m.customProgramCacheKey = () => key + 'tuck'; return m }
 // What a shut eye does to the place of the skin. Its shadow has to do the same: that of an open eye would lie on the shut lid as a dark disc.
 const SHUT = '{float shut0=1.-open*(position.x>0.?1.-wink:1.);transformed=necked(transformed+shutBy*shut0*shut0*shut0);}'
@@ -285,9 +286,9 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
     const g = mesh(pawAt, [-3.2, -3.2, -LEG - 3.2], [3.2, 3.4, 3.2], phone ? .155 : .115), bg = mesh(beanAt, [-1.8, -1.6, -1.8], [1.8, 0, 2.3], .063), long = p => clamp((p.z + LEG) / (LEG + 3), 0, 1); dyeSkin(g, 4, long, .85)
     const n = many(68000), coat = fur(n, hair => scatter(g, n, r, (p, m) => {
       const sole = m.y < -.35 && p.z > -2.3, pad = sole ? beanAt(p.x, p.y, p.z) : 9; if (pad < .01) return
-      const toe = ss(-.3, 1.0, p.z), hand = ss(-9.5, -3, p.z), t = TOES.reduce((a, b) => abs(p.x - a.x) < abs(p.x - b.x) ? a : b), side = (p.x - t.x) / t.w; const back = ss(.2, -.65, m.y) * ss(-3.4, -6.8, p.z); let len = (.30 + .030 * max(0, .4 - p.z) + .080 * max(0, -6.8 - p.z)) * (1 + .3 * back); if (sole) len = .34; len *= (1 - .5 * toe * ss(-.25, -.85, p.y)) * (1 - .5 * gaps(p.x, p.y, p.z))
+      const toe = ss(-.3, 1.0, p.z), hand = ss(-9.5, -3, p.z), t = TOES.reduce((a, b) => abs(p.x - a.x) < abs(p.x - b.x) ? a : b), side = (p.x - t.x) / t.w; const back = ss(.2, -.65, m.y) * ss(-3.4, -6.8, p.z); let len = (.30 + .022 * max(0, .4 - p.z) + .050 * max(0, -6.8 - p.z)) * (1 + .3 * back); if (sole) len = .34; len *= (1 - .5 * toe * ss(-.25, -.85, p.y)) * (1 - .5 * gaps(p.x, p.y, p.z)) * (1 - .62 * notch(p.x, p.y, p.z))
       // Down the leg, and over every toe outwards from its middle: the dark lines between them are partings, not cuts.
-      lean.set(side * .7 * toe, -toe * (.32 + .78 * ss(.1, .6, m.z)) - .25 * back, 1); if (pad < .30) { const e = .04, k = 1.6 * ss(.30, .10, pad); lean.x -= k * (beanAt(p.x + e, p.y, p.z) - pad) / e; lean.z -= k * (beanAt(p.x, p.y, p.z + e) - pad) / e } // over the edge of a pad, so that it lies in the fur
+      lean.set(side * mix(.7, .3, ss(-.4, .1, p.y)) * toe, -toe * (.32 + .78 * ss(.1, .6, m.z)) - .25 * back, 1); if (pad < .30) { const e = .04, k = 1.6 * ss(.30, .10, pad); lean.x -= k * (beanAt(p.x + e, p.y, p.z) - pad) / e; lean.z -= k * (beanAt(p.x, p.y, p.z + e) - pad) / e } // over the edge of a pad, so that it lies in the fur
       const cl = 1 - toe * .8, cx = noise3(p.x * 1.1, p.y * 1.1, p.z * .7) - .5, cy = noise3(p.x * 1.1 + 9, p.y * 1.1, p.z * .7 + 5) - .5; lean.x += (r() - .5) * .3 + cx * .5 * cl; lean.y += (r() - .5) * .3 + cy * .5 * cl; lean.z += (r() - .5) * .2
       flat(lean, m).normalize().multiplyScalar(mix(2.1, 1.9, hand)); hair(p, m, lean, len * (.55 + r() * .7) * (r() < .05 ? 1.3 : 1), mix(.030, .0195, hand) * wide * (.7 + r() * .6))
     }, (x, y, z) => mix(mix(.8, 1.35, ss(-12, -7, z)), mix(1.9, 4.25, ss(-5.2, -.2, z)), ss(-7.5, -2.8, z))), r, {paw: true}); dyes.push(d => coat.userData.dye(d(4, long))); cat.beans = []
@@ -319,8 +320,8 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
         c.visible = out > .02
         if (!c.visible) return
         const t = TOES[i], k = paw.scale.z / paw.scale.x
-        const extension = 1.28 * out, z = t.z + t.l - 1.50 + extension
-        wristed(root.set(t.x * .96, t.y + .30 + .09 * out, z), own, k)
+        const extension = 1.16 * out, z = t.z + t.l - 1.50 + extension
+        wristed(root.set(t.x * .96, t.y + .20 + .09 * out, z), own, k)
         c.matrix.makeScale(1, 1, 1 / k)
           .multiply(turn.makeRotationX(-own.bend.value - .14 * (1 - out)))
           .multiply(turn.makeRotationY(t.x * (.045 + own.splay.value * .23)))
@@ -333,7 +334,7 @@ export function createCat({phone = false, tick = async () => {}} = {}) {
   }
 
   cat.dress = coat => {
-    cat.coat = COATS[coat] ? coat : 'orange'; const c = COATS[cat.coat], d = dyer(cat.coat); dyes.forEach(f => f(d)); cat.leather?.color.set(c.nose); rimTint.value.set(c.rim); lids.lidBase.value.copy(c.base); lids.lidPale.value.copy(c.tabby ? c.pale : c.base); if (c.tabby) lids.lidDark.value.setRGB(c.dark.r / c.base.r, c.dark.g / c.base.g, c.dark.b / c.base.b); else lids.lidDark.value.setRGB(1, 1, 1); cat.inside?.forEach(m => m.color.set(c.ear)); cat.beans?.forEach(m => m.color.set(cat.coat === 'black' || c.points || c.mottle ? '#51373b' : cat.coat === 'grey' ? '#a5736f' : '#d29a90'))
+    cat.coat = COATS[coat] ? coat : 'orange'; const c = COATS[cat.coat], d = dyer(cat.coat); wrist.bars.value.set(c.dark.r, c.dark.g, c.dark.b, .95 * min(1, c.tabby)); dyes.forEach(f => f(d)); cat.leather?.color.set(c.nose); rimTint.value.set(c.rim); lids.lidBase.value.copy(c.base); lids.lidPale.value.copy(c.tabby ? c.pale : c.base); if (c.tabby) lids.lidDark.value.setRGB(c.dark.r / c.base.r, c.dark.g / c.base.g, c.dark.b / c.base.b); else lids.lidDark.value.setRGB(1, 1, 1); cat.inside?.forEach(m => m.color.set(c.ear)); cat.beans?.forEach(m => m.color.set(cat.coat === 'black' || c.points || c.mottle ? '#51373b' : cat.coat === 'grey' ? '#a5736f' : '#d29a90'))
     cat.eyes?.forEach((e, i) => { const k = i && c.eye2 || c.eye; e.material.uniforms.inner.value.set(k[0]); e.material.uniforms.outer.value.set(k[1]) })
   }
   // What the cat sees of itself: whiskers at both edges of the view. And what only the light sees: its shadow.

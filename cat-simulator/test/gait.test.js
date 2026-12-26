@@ -43,6 +43,6 @@ test('pushing, the paw goes on where the leg points, whacks with its toes, and n
       press(w, ball, dt); for (const k of ['bend', 'roll', 'open']) assert.ok(Math.abs(w[k] - was[k]) < .24, `${k} jumps by ${w[k] - was[k]} at ${n}`); was = {...w}; if (n > 90) lowest = Math.min(lowest, w.bend)
       if (n === 89) assert.ok(Math.abs(w.bend - (ball ? .20 : .24)) < .01 && w.flat > (ball ? -1 : .99))
     }
-    assert.ok(lowest < -.3, 'the toes come down: ' + lowest); assert.ok(Math.abs(w.bend) < .01 && w.open < .01 && w.flat < .01)
+    assert.ok(lowest < -.15 && lowest > -.5, 'the toes come down, but the paw does not hang like a hook: ' + lowest); assert.ok(Math.abs(w.bend) < .01 && w.open < .01 && w.flat < .01)
   }
 })

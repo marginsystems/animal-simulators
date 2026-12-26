@@ -7,6 +7,8 @@ import {forepaw} from './jump.js'
 import {createClimb} from './climb.js'
 export {STEP, phases, stride} from './footfalls.js'
 export {HELD, RUNG, rung} from './climb.js'
+// How far a lifted paw folds under its wrist. A real one folds further, but from above that is a stump.
+export const FOLD = .40
 
 // The wrist of a paw that pushes: hardly bent, so that the paw goes on where the leg points and its toes and their pads touch the
 // thing. Bent any further it stands up like a hand that says stop. It whacks by throwing the toes down and inwards. `w` is the game's paw, `ball` a bauble, which hangs higher and is pushed from below.
@@ -14,7 +16,7 @@ export function press(w, ball, dt) {
   const thrown = w.swipe > 0 ? 1 - w.swipe : w.hold ? 0 : 1
   const to = (k, v) => { w[k] = damp(w[k], v, 24, dt) }
   const curl = w.curl || 0, pressure = w.pressure || 0
-  const bend = w.hold ? (ball ? .20 : .24) * w.out : w.swipe > 0 ? .24 - .94 * thrown : 0
+  const bend = w.hold ? (ball ? .20 : .24) * w.out : w.swipe > 0 ? .24 - .64 * thrown : 0
   to('bend', bend - .58 * curl - .09 * pressure)
   to('roll', w.hold ? (ball ? .10 : .05) + .25 * curl : .60 * ss(0, .5, thrown))
   to('open', ((w.hold ? .30 : .15) - .26 * curl + .14 * pressure) * w.out)
@@ -61,7 +63,7 @@ export function createGait() {
     const forward = .025 * stretch * G.walk + .027 * brace - .022 * crouch * (g.launch ? 1 : -.45)
     const walk = {
       x: p.x, y, z: p.z, up, forward, curl,
-      bend: Math.atan2(.10 - y, Math.max(.04, p.z + .06 - forward)) - .78 * curl,
+      bend: Math.atan2(.10 - y, Math.max(.04, p.z + .06 - forward)) - FOLD * curl,
       sag: .55 + .94 * curl + .34 * (1 - stretch) + .87 * crouch - .13 * brace,
       splay: -.068 * curl + .16 * brace + .079 * crouch,
       claws: 0, roll: .014 + .22 * curl,

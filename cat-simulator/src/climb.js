@@ -5,6 +5,9 @@ import {V, clamp, lerp, ss} from './util.js'
 
 export const RUNG = .12, HELD = {y: .148, z: .174}
 export const THICK = .0085, SOLE = .0135
+// The paw lies on the near side of the top of a bough, its toes up and over it, so that the cat sees them and not the back of its wrist.
+export const TILT = .50
+const UP = Math.cos(TILT), NEAR = Math.sin(TILT)
 export const climbRadius = h => clamp(.27 * (2.35 - h) / 1.4, .1, .3)
 export const branchLine = x => V(x, .018 * Math.sin(x * 7) - .22 * x * x, .03 * Math.sin(x * 5 + 1) - .025)
 
@@ -17,7 +20,7 @@ export function branch(k) {
     const h = k * RUNG, height = h + HELD.y + (k === 1 ? .025 : 0)
     const pads = [-1, 1].map(s => {
       const p = branchLine(s * (k % 2 ? -.05 : .05)).applyEuler(rotation)
-      return {x: p.x, y: height + p.y, z: HELD.z - p.z - .004}
+      return {x: p.x, y: height + p.y - (THICK + SOLE) * (1 - UP), z: HELD.z - p.z - .004 - (THICK + SOLE) * NEAR}
     })
     branches.set(k, {pads, height, rotation, radius: climbRadius(h)})
   }
@@ -63,13 +66,12 @@ export function createClimb() {
       const x = lerp(from.x, to.x, reach) + (i ? 1 : -1) * .013 * off
       const y = lerp(from.y, to.y, reach) - h + lift
       const z = lerp(from.z, to.z, reach) - .048 * off
-      // Foreleg pitch changes as the body pulls up. Keep the tips hooked
-      // just past the wood, uncurling them to clear it on the next swing.
+      // Foreleg pitch changes as the body pulls up. The wrist makes up for it.
       const pitch = Math.atan2(y - .10, z + .06)
       return {
         x, y, z, off, grip, branch: reach < .5 ? k : k + 1, radius: lerp(a.radius, b.radius, reach),
-        bend: 1.22 * (-.255 - pitch) + .65 * off,
-        splay: .11 + .09 * off, claws: .94 - .43 * off, roll: .065 + .16 * off
+        bend: TILT - pitch + .24 * off,
+        splay: .11 + .09 * off, claws: .66 - .28 * off, roll: .065 + .16 * off
       }
     }
   }

@@ -4,7 +4,7 @@
 import * as T from 'three'
 import {bounceGLSL, field} from './light.js'
 import {EYE, K, lidGLSL, lids} from './lids.js'
-import {detail, noise3, ss} from './util.js'
+import {detail, noise3, noiseGLSL, ss} from './util.js'
 
 function strand(SEG) {
   const g = new T.InstancedBufferGeometry(), p = [], index = []
@@ -16,29 +16,58 @@ export const screen = {value: new T.Vector2(1280, 720)}, castSize = {value: new 
 export const turn = {value: 0}
 export const breeze = {value: new T.Vector3()}
 // A wrist that bends and toes that spread. Each paw has its own, shared with the skin under its fur.
-export const wrist = {tuck: {value: 0}}, newWrist = () => ({bend: {value: 0}, splay: {value: 0}, sag: {value: 0}, lift: {value: new T.Vector3(1, 1, 1)}, calm: {value: 0}, thin: {value: 1}, flare: {value: 1}, key: {value: new T.Vector3()}, keyAt: {value: new T.Vector3(0, 1, 0)}})
+export const wrist = {tuck: {value: new T.Vector3()}, bars: {value: new T.Vector4()}}, newWrist = () => ({lines: {value: .75}, bow: {value: 0}, bend: {value: 0}, splay: {value: 0}, sag: {value: 0}, lift: {value: new T.Vector3(1, 1, 1)}, calm: {value: 0}, thin: {value: 1}, flare: {value: 1}, key: {value: new T.Vector3()}, keyAt: {value: new T.Vector3(0, 1, 0)}})
 // The same in script, for what sits on the toes: where a point of the paw comes to lie. `k` is how much longer the leg is than drawn.
 export function wristed(v, w, k = 1) {
   const a = w.bend.value, s = Math.min(5.4, Math.max(0, v.z + 6.9)), t = a * s / 5.4, rest = v.z + 6.9 - s, r = 5.4 / (a || 1), d = (v.z + 12) / 3.2, y = v.y - w.sag.value * Math.exp(-d * d)
   return v.set(v.x * (1 + w.splay.value * ss(-.6, 2, v.z)), (Math.abs(a) > .001 ? r * (1 - Math.cos(t)) : 0) + rest * Math.sin(t) + y * Math.cos(t), ((Math.abs(a) > .001 ? r * Math.sin(t) : s) + rest * Math.cos(t) - y * Math.sin(t) - 6.9) / k)
 }
-export const wristGLSL = `uniform float bend,splay,sag,thin,flare;
+export const wristGLSL = `uniform float bend,splay,sag,thin,flare,lines,bow;uniform vec4 bars;
+${noiseGLSL}
+// Four round toes, and between them soft valleys that run back over a third of the paw and fade.
+// Any longer, and they make fingers. x is how deep in a valley a place lies, y how steep its side is.
+vec2 toeGap(vec3 p){
+  float X=abs(p.x),e=X-.82-.045*(p.z-1.),s=p.x<0.?-1.:1.;
+  // Each toe is round, so its sides meet in a crease and not in a wave.
+  vec2 far=vec2(smoothstep(-.45,1.05,p.z),smoothstep(-.75,.75,p.z))*smoothstep(-.80,-.20,p.y)*lines,u=1.-clamp(vec2(X,abs(e))/.42,0.,1.),r=sqrt(1.-.96*u*u);
+  vec2 g=(1.-r)*1.25*far,k=-min(2.857*u/r,vec2(6.))*far*s;
+  return g.x>g.y?vec2(g.x,k.x):vec2(g.y,e<0.?-k.y:k.y);
+}
+float toeDepth(vec3 p){return .13+.15*smoothstep(.9,1.9,p.z);}
+vec3 toed(vec3 p){return p-normalize(vec3(0.,max(p.y+.35,.05),max(p.z-.55,0.)*1.1))*toeDepth(p)*toeGap(p).x;}
+vec3 toeTurn(vec3 n,vec3 p){return normalize(vec3(n.x+1.4*toeDepth(p)*toeGap(p).y,n.yz));}
+float toeLines(vec3 p){float g=toeGap(p).x;return .16*g+.42*smoothstep(.12,.85,g);}
+// The stripes of a foreleg keep their width however far it reaches: they are counted from the wrist, in the size a leg has.
+float legBars(vec3 p,vec3 n,float chance){
+  if(bars.w<=0.)return 0.;
+  float k=length(modelMatrix[2].xyz)/length(modelMatrix[0].xyz),z=p.z<-6.9?(p.z+6.9)*k-6.9:p.z,l=(z+17.)*.05;
+  float wob=vn(vec2(p.x*.9+p.y*.6+9.,z*.9+3.))-.5,fine=vn(vec2(p.x*3.+p.y*2.+5.,z*3.+20.))-.5;
+  float v=l*9.2+.52+wob*.62+fine*.26+.08*p.x+.07*p.x*p.x+(chance-.5)*.16,row=floor(v),d=abs(v-row-.5);
+  // No two are alike: some are broad, some are faint, and some stop halfway round.
+  float own=vn(vec2(row*3.7+1.3,8.)),whole=(.74+.26*smoothstep(.15,.45,own))*(.58+.42*smoothstep(.22,.44,vn(vec2(p.x*.75+p.y*.5+3.,row*1.7+5.))+.10)),broad=.24+.14*vn(vec2(row*2.3+4.,3.));
+  return bars.w*(1.-smoothstep(broad*.40,broad,d))*(1.-smoothstep(.55,.66,l+wob*.04))*smoothstep(.03,.20,(p.z+17.)*.05)*(.66+.34*smoothstep(.15,.75,chance+vn(vec2(p.x*2.+p.y,z*1.2))*.5))*whole*mix(.82,1.,smoothstep(-.5,.3,n.y));
+}
 // sag is the elbow: the middle of the leg hangs lower than its ends.
 float elbow(float z){float d=(z+12.)/3.2;return sag*exp(-d*d);}
+// And it is no pole: seen from above the foreleg bends a little outwards.
+float bowed(float z){float d=(z+10.5)/4.6;return bow*exp(-d*d);}
 // The wrist bends along an arc, five centimetres of it, so the leg keeps its thickness there.
 // A leg that reaches far is made longer by its matrix. That holds for the leg alone: the paw takes it back.
-vec3 wristed(vec3 p){
+vec3 wristed(vec3 p){p=toed(p);
   float k=length(modelMatrix[2].xyz)/length(modelMatrix[0].xyz),slim=mix(1.,inversesqrt(max(k,1.)),smoothstep(-6.5,-12.,p.z))*mix(1.,thin,smoothstep(-2.2,-7.5,p.z))*mix(1.,flare,smoothstep(-10.5,-17.,p.z));p.x*=slim;p.y*=slim; // what stretches gets thinner
-  p.y-=elbow(p.z);p.x*=1.+splay*smoothstep(-.6,2.,p.z);
+  p.y-=elbow(p.z);p.x*=1.+splay*smoothstep(-.6,2.,p.z);p.x+=bowed(p.z);
   float s=clamp(p.z+6.9,0.,5.4),t=bend*s/5.4,rest=p.z+6.9-s,flatly=step(abs(bend),1e-3),r=5.4/(bend+flatly);
   vec2 q=mix(vec2(r*sin(t),r*(1.-cos(t))),vec2(s,0.),flatly)+rest*vec2(cos(t),sin(t))+p.y*vec2(-sin(t),cos(t));q.x-=6.9;
   if(q.x<-7.)q.x=-7.+(q.x+7.)*(17.*k-7.)*.1;return vec3(p.x,q.y,q.x/k);
 }
 vec3 wristSwing(vec3 h,float z){float a=bend*clamp((z+6.9)/5.4,0.,1.),c=cos(a),s=sin(a);return vec3(h.x,h.z*s+h.y*c,h.z*c-h.y*s);}
-vec3 wristTurn(vec3 n,float z){return wristSwing(normalize(vec3(n.x,n.y,n.z-n.y*elbow(z)*(z+12.)*-.195)),z);}`
+vec3 wristTurn(vec3 n,float z){return wristSwing(normalize(vec3(n.x,n.y,n.z-n.y*elbow(z)*(z+12.)*-.195+n.x*bowed(z)*(z+10.5)*.0945)),z);}`
 // A cat that hugs a tree with its arms has no front feet under it as well: the sitting body draws them, and its heels, into the belly.
-export const tuckGLSL = `uniform float tuck;
-vec3 tucked(vec3 p){float x=abs(p.x),k=max(smoothstep(12.5,7.5,p.y)*smoothstep(-1.5,2.,p.z)*smoothstep(5.4,4.6,x),smoothstep(4.6,2.6,p.y)*smoothstep(-2.,0.,p.z));return mix(p,vec3(p.x*.6,9.,-3.),k*tuck);}`
+// `tuck` says how far: x the front legs, y the heels, and z how much of its rump, which hangs down behind the tail when it lies along something.
+// Below zero, z draws the ruff in under the chin of a cat that sits up straight, or its head stands on its chest like a lid.
+export const tuckGLSL = `uniform vec3 tuck;
+vec3 tucked(vec3 p){float x=abs(p.x),k=max(tuck.x*smoothstep(12.5,7.5,p.y)*smoothstep(-1.5,2.,p.z)*smoothstep(5.4,4.6,x),tuck.y*smoothstep(4.6,2.6,p.y)*smoothstep(-2.,0.,p.z));p=mix(p,vec3(p.x*.6,9.,-3.),k);
+  float low=max(0.,8.5-p.y)*max(0.,tuck.z);p.y+=.62*low;p.z+=.10*low*smoothstep(-4.,-12.,p.z);p.z+=min(0.,tuck.z)*2.4*smoothstep(17.5,23.,p.y)*smoothstep(0.,2.5,p.z);return p;}`
 // White fur stays white by a fire: the light on it is taken for nearly neutral, as an eye would. `k` is how much.
 export const tonedGLSL = `vec3 toned(vec3 c,float k){return mix(c,dot(c,vec3(.30,.55,.15))*vec3(1.15,1.,.81),k);}`
 const n4 = v => v.toFixed(4), EYE_AT = `vec3(sign(root.x)*${n4(EYE.x)},${n4(EYE.y)},${n4(EYE.z)})`
@@ -58,9 +87,9 @@ void main(){
   vec3 nd=up;${paw === 'legs' ? 'c+=tucked(root)-root;' : paw ? `
   // Reaching changes the length of the foreleg. Keep the nap over the toes the same length and angle.
   float unscale=length(modelMatrix[0].xyz)/length(modelMatrix[2].xyz);
-  float own=mix(1.,unscale,.25+.75*smoothstep(-8.,-4.,root.z));
+  float own=unscale;
   vec3 h=wristSwing(c-seat,root.z);h.z*=own;c=wristed(seat)+h;
-  tangent=wristTurn(tangent,root.z);tangent.z*=own;nd=wristTurn(nd,root.z);nd.z*=unscale;` : ''}
+  tangent=wristTurn(tangent,root.z);tangent.z*=own;nd=wristTurn(toeTurn(nd,root),root.z);nd.z*=unscale;` : ''}
   vec4 world=modelMatrix*vec4(c,1.);vec3 tw=normalize(mat3(modelMatrix)*tangent);
   vec3 eye=${shadow ? 'vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])' : 'normalize(cameraPosition-world.xyz)'};
   vec3 side=normalize(cross(tw,eye)+1e-6);float scale=length(modelMatrix[0].xyz),w=shape.y*scale*pow(max(1.-t,0.),.7);vCover=1.;
@@ -73,11 +102,11 @@ void main(){
   w=max(w,dist*2./(projectionMatrix[1][1]*screen.y));vCover=fine/max(w,1e-7);`}
   float longer=smoothstep(.25,1.2,shape.x);
   vRand=clamp(.5+(shape.z-.5)*mix(.42,.95,longer)+(tuft-.5)*.50,0.,1.);
-  vRoot=mix(.52,.21,longer);
+  vRoot=mix(.52,${paw === 'legs' ? '.34' : '.21'},longer);
   #ifdef SOFT_WHISKER
     vRoot=.75; // nothing stands round a whisker, so its root is as light as its tip
   #endif
-  world.xyz+=side*position.x*w*.5;vW=world.xyz;vT=tw;vt=t;vN=normalize(mat3(modelMatrix)*nd);vA=tintA;vB=tintB;${face && !shadow ? 'vec3 ls=lidShade(root)*(1.+.10*lidOn(root));vA*=ls;vB*=ls;vSheen=1.-.85*lidOn(root);' : ''}
+  world.xyz+=side*position.x*w*.5;vW=world.xyz;vT=tw;vt=t;vN=normalize(mat3(modelMatrix)*nd);vA=tintA;vB=tintB;${paw === true && !shadow ? '{float d=legBars(root,normalDir,shape.z)*.92,k=toeLines(root);vA=mix(vA,bars.rgb*.7,d)*(1.-k);vB=mix(vB,bars.rgb,d)*(1.-.85*k);}' : ''}${face && !shadow ? 'vec3 ls=lidShade(root)*(1.+.10*lidOn(root));vA*=ls;vB*=ls;vSheen=1.-.85*lidOn(root);' : ''}
   gl_Position=projectionMatrix*viewMatrix*world;
   ${shadow ? '' : `vec3 transformedNormal=normalize(mat3(viewMatrix)*vN);vec4 worldPosition=world;
   #include <shadowmap_vertex>`}
@@ -181,7 +210,7 @@ export function fur(count, fill, random, {face = false, seg = detail.hair, cast 
   }
   const o = new T.Mesh(g, look); o.customDepthMaterial = m.cast; o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false
   // Further off fewer hairs do: `part` says how many of them are drawn, `wide` how much thicker they are for it.
-  o.userData.part = o.userData.wide = 1; o.onBeforeRender = (a, b, c, d, m) => { if (m.uniforms.wider.value !== o.userData.wide) { m.uniforms.wider.value = o.userData.wide; m.uniformsNeedUpdate = true } }; o.onBeforeShadow = () => { g.instanceCount = Math.ceil(n * .28 * Math.min(1, o.userData.part * 1.4)) }; o.onAfterShadow = () => { g.instanceCount = Math.ceil(n * o.userData.part) }; o.userData.thin = (k, wide = 1) => { o.userData.part = k; o.userData.wide = wide; g.instanceCount = Math.ceil(n * k) }
+  o.userData.part = o.userData.wide = 1; o.onBeforeRender = (a, b, c, d, m) => { if (m.uniforms.wider.value !== o.userData.wide) { m.uniforms.wider.value = o.userData.wide; m.uniformsNeedUpdate = true } }; o.onBeforeShadow = () => { g.instanceCount = Math.ceil(n * (o.userData.shade || .28) * Math.min(1, o.userData.part * 1.4)) }; o.onAfterShadow = () => { g.instanceCount = Math.ceil(n * o.userData.part) }; o.userData.thin = (k, wide = 1) => { o.userData.part = k; o.userData.wide = wide; g.instanceCount = Math.ceil(n * k) }
   const p = new T.Vector3(), q = new T.Vector3(), a = new T.Color(), b = new T.Color()
   o.userData.dye = paint => { const A = g.attributes.tintA, B = g.attributes.tintB; for (let i = 0; i < n; i++) { p.fromArray(D.root, i * 3); q.fromArray(D.normalDir, i * 3); paint(p, q, D.shape[i * 3 + 2], a, b); A.array.set([a.r, a.g, a.b], i * 3); B.array.set([b.r, b.g, b.b], i * 3) } A.needsUpdate = B.needsUpdate = true }
   return o

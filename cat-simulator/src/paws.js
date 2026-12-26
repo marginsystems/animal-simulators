@@ -9,17 +9,20 @@ export const LEG = 17
 // Four toes of one size on an arc. With small ones between two big ones it is a
 // mitten. Made separate, they are fingers, and the paw is a hand.
 export const TOES = [-1.13, -.43, .43, 1.13].map(x => Math.abs(x) < 1
-  ? {x, y: -.17, z: 1.17, w: .61, h: .77, l: .92}
+  ? {x, y: -.17, z: 1.25, w: .61, h: .77, l: .92}
   : {x, y: -.24, z: .68, w: .52, h: .71, l: .92})
 
-// Partings follow the space between knuckles: short lines low on the front, and
-// soft valleys that run back over a third of the paw, so it has toes from above.
+// The toes part low on the front, and only there. A parting that runs up over the
+// paw turns it into a fist. The lines a cat sees from above are drawn in fur.js.
 export function gaps(x, y, z) {
+  const X = Math.abs(x), side = Math.abs(X - .82 - .045 * (z - 1)), low = ss(-.06, -.42, y) * ss(-.92, -.56, y)
+  return Math.max(ss(.17, .03, X) * ss(1.1, 1.8, z), ss(.17, .03, side) * ss(.8, 1.4, z)) * low
+}
+
+// Where the fur is shorter, so that the outline has four toes from above as well.
+export function notch(x, y, z) {
   const X = Math.abs(x), side = Math.abs(X - .82 - .045 * (z - 1))
-  const front = ss(1.2, 1.9, z), wide = .26 - .11 * front, deep = .9 + .1 * front - .62 * front * ss(-.32, .12, y)
-  const middle = ss(wide, .03, X) * ss(-.20, .95, z)
-  const outer = ss(wide, .03, side) * ss(-.50, .60, z)
-  return Math.max(middle, outer) * deep * ss(-.92, -.52, y)
+  return Math.max(ss(.24, .04, X) * ss(1.45, 1.95, z), ss(.24, .04, side) * ss(1.05, 1.55, z)) * ss(.62, .30, y)
 }
 
 // A foreleg that points along +z, sole down, shaped after photographs of standing
@@ -29,27 +32,26 @@ export function pawAt(x, y, z) {
   // One smooth column. Pieces melted together swell where they meet, and a knob behind the wrist looks like the end of a sleeve.
   // Narrow at the wrist, and from there it swells into a forearm.
   const a = Math.min(-2.7, Math.max(-LEG, z)), up = Math.min(.32, .1 + .022 * (-2.7 - a))
-  let d = Math.hypot(x, y - up, z - a) - 1.07 - .56 * ss(-4.2, -13, a)
+  let d = Math.hypot(x, y - up, z - a) - .99 - .64 * ss(-3.9, -13, a)
   if (z < -5) return d
   d = melt(d, egg(x, y + .02, z + .42, 1.47, 1.05, 1.92), 1.1)
   let toes = 9
-  for (const t of TOES) toes = melt(toes, egg(x - t.x, y - t.y, z - t.z, t.w, t.h, t.l), .20)
+  // Low down four toes, above them one dome.
+  const one = .20 + .42 * ss(-.36, .16, y)
+  for (const t of TOES) toes = melt(toes, egg(x - t.x, y - t.y, z - t.z, t.w, t.h, t.l), one)
   d = melt(d, toes, .46)
-  // Short lines in front, soft valleys on the back: a parting that is deep all the way makes fingers.
   const X = Math.abs(x)
-  d = carve(d, limb(x, y, z, 0, -.46, 2.32, 0, .06, 2.24, .13, .04), .18)
-  d = carve(d, limb(X, y, z, .84, -.50, 2.04, .83, -.02, 1.95, .13, .04), .18)
-  d = carve(d, limb(x, y, z, 0, .72, 1.62, 0, 1.04, .22, .14, .03), .30)
-  d = carve(d, limb(X, y, z, .82, .64, 1.32, .79, .95, -.10, .14, .03), .30)
+  d = carve(d, limb(x, y, z, 0, -.64, 2.30, 0, -.26, 2.34, .12, .03), .18)
+  d = carve(d, limb(X, y, z, .84, -.66, 1.98, .83, -.28, 2.02, .12, .03), .18)
   // A flatter underside where the toes come to rest on the table.
   return Math.max(d, -1.025 - y)
 }
 
 // Small, and sunk into the fur between the toes. Pads that stand out look like beads.
 export function beanAt(x, y, z) {
-  let d = egg(x, y + .89, z + .44, .70, .35, .58)
-  d = melt(d, egg(Math.abs(x) - .64, y + .87, z + .86, .45, .33, .46), .22)
-  d = melt(d, egg(x, y + .87, z + 1.0, .45, .33, .43), .18)
+  let d = egg(x, y + .89, z + .20, .80, .35, .62)
+  d = melt(d, egg(Math.abs(x) - .70, y + .87, z + .64, .50, .33, .50), .22)
+  d = melt(d, egg(x, y + .87, z + .82, .48, .33, .46), .18)
   for (const t of TOES) d = Math.min(d, egg(x - t.x * .97, y + .70, z - t.z - t.l + .98, .41, .35, .53))
   return d
 }
@@ -107,7 +109,7 @@ export function clawGeometry() {
   const curve = new T.CubicBezierCurve3(new T.Vector3(), new T.Vector3(0, .235, .46),
     new T.Vector3(0, .10, .93), new T.Vector3(0, -.48, 1.135))
   const g = new T.TubeGeometry(curve, 18, 1, 12, false), p = g.attributes.position
-  const colors = [], center = new T.Vector3(), quick = new T.Color('#d6a387'), ivory = new T.Color('#fff6de')
+  const colors = [], center = new T.Vector3(), quick = new T.Color('#e4c6b2'), ivory = new T.Color('#fff8ea')
   for (let i = 0; i < p.count; i++) {
     const t = Math.floor(i / 13) / 18, radius = .004 + .149 * (1 - t) ** 1.07
     curve.getPointAt(t, center)

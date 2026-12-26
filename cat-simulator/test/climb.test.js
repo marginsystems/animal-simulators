@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {BufferGeometry, Float32BufferAttribute, Group, ShaderMaterial, Triangle} from 'three'
-import {RUNG, SOLE, createClimb} from '../src/climb.js'
+import {RUNG, SOLE, TILT, createClimb} from '../src/climb.js'
 import {createPerch} from '../src/perch.js'
 import {V} from '../src/util.js'
 
@@ -88,7 +88,7 @@ test('a planted pad touches the bark and stays put in the swaying tree', () => {
         last[i] = fixed
         const bough = perch.children[p.branch % 3]
         assert.ok(bough.visible)
-        point.add(V(0, -SOLE, -.004).applyQuaternion(perch.quaternion))
+        point.add(V(0, -SOLE * Math.cos(TILT), -SOLE * Math.sin(TILT) - .004).applyQuaternion(perch.quaternion))
         bough.worldToLocal(point)
         const pos = bough.children[0].geometry.attributes.position
         let gap = Infinity

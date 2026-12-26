@@ -22,8 +22,28 @@ test('four toe pads overlap the flesh but protrude beyond the underside', () => 
     assert.equal(gaps(x, 0, z), 0)
   }
   assert.ok(beanAt(0, -.9, 1.08) > 0)
-  assert.ok(pawAt(0, .1, 1.96) > 0)
-  assert.ok(pawAt(.42, .1, 1.96) < 0)
+})
+
+test('from in front a paw is one dome, and its toes part only low down', () => {
+  const front = (x, y) => { let z = 3; while (pawAt(x, y, z) > 0) z -= .005; return z }
+  const depth = y => front(.43, y) - front(0, y)
+  assert.ok(depth(-.5) > .16, 'low down there is a gap between two toes: ' + depth(-.5))
+  assert.ok(depth(.2) < .10, 'higher up there is none: ' + depth(.2))
+  assert.ok(front(.43, -.17) > front(1.13, -.17) + .3, 'the two in the middle reach further')
+  assert.equal(gaps(0, .1, 2), 0)
+})
+
+test('the wrist is the narrowest place, and from there the arm widens to the elbow', () => {
+  const half = z => { let x = 0; while (pawAt(x, .1, z) < 0) x += .005; return x }
+  const paw = half(0), wrist = half(-4), arm = half(-12.5)
+  assert.ok(wrist < .72 * paw, `wrist ${wrist}, paw ${paw}`)
+  assert.ok(arm > 1.4 * wrist, `arm ${arm}, wrist ${wrist}`)
+})
+
+test('the large pad sits right under the toes', () => {
+  let gap = 0
+  for (let z = -.2; z < 1.2; z += .005) if (beanAt(.43, -1, z) > 0) gap += .005
+  assert.ok(gap > .05 && gap < .7, 'fur between the pads: ' + gap)
 })
 
 test('pads have linear relief and varied roughness under the sRGB tint', () => {

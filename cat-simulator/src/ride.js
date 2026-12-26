@@ -58,7 +58,7 @@ export function createRide({cat, root, tree}) {
     flex(p, bend, -.1, lerp(.3, 1.1, k), k); leg(p, root.localToWorld(a.copy(from)), b, {up, claws: .25 * (1 - k)})
   }
   R.hands = () => {
-    wrist.tuck.value = cat.lids.neck.value = 1; const k = R.head.y - R.under < .16 ? ss(.02, .20, R.down) : 0
+    wrist.tuck.value.set(1, 1, .6); cat.lids.neck.value = 1; const k = R.head.y - R.under < .16 ? ss(.02, .20, R.down) : 0
     cat.paws.forEach((p, i) => { const s = i ? 1 : -1; p.userData.wrist.flare.value = 1 + .1 * k; hug(p, s, c.set(s * (3.9 - .4 * k), 16.8 + 5.4 * k, 2.4 + .6 * k), k) })
     cat.hind.forEach((p, i) => { const s = i ? 1 : -1; flex(p, stand(s), -.1, .8, 1); leg(p, root.localToWorld(a.set(s * 5.2, 5.5 - 2 * k, -1)), c2, {up: lie, size: .0108}) })
   }

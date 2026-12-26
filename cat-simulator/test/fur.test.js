@@ -15,6 +15,10 @@ test('claw roots spread with the toes through the smooth part of the bend', () =
   }
 })
 
+test('a paw has toes in every view, unless a view says otherwise', () => {
+  assert.ok(newWrist().lines.value > .5)
+})
+
 test('a tuft follows the same roots across shuffles, both paws and reduced shadow detail', () => {
   const fill = hair => {
     for (let i = 0; i < 16; i++) hair(V(i / 8, .3, 1), V(0, 1, 0), V(0, 0, 1), .4, .02)
