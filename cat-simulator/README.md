@@ -2,7 +2,7 @@
 
 **It is 3 a.m. The tree is right there.**
 
-![The cat behind a red bauble, a paw against a glass of milk, the cat looking over the edge of the table and waving goodbye to the falling glass, a bauble bursting on the floor, the cat hugging the trunk as the tree goes over, the cat’s face afterwards, two white paws climbing the tree with their claws out, the cat asleep in its basket, and a mug shot with both paws up](docs/pictures.jpg)
+![The cat pushing a red bauble to the edge of the table and looking at you, a paw against a glass of milk, the cat looking over the edge of the table and waving goodbye to the falling glass, a bauble bursting on the floor, the cat hugging the trunk as the tree goes over, the cat’s face afterwards, two white paws climbing the tree with their claws out, the cat asleep in its basket, and a mug shot with both paws up](docs/pictures.jpg)
 
 You are a cat, alone at night with a Christmas tree. Stretch out a paw and push something, slowly, towards the edge. Or let go and
 whack it. Climb the tree, swat it in time with its own swing, and it goes. Noise wakes the people upstairs. When they come, be in your basket and look
@@ -36,6 +36,7 @@ The animals, fur, furniture and sounds are built in code. Open the game with `?m
   Asleep in its basket it has a body of its own, curled round its head (`curl.js`).
 - **The eyes** have a slit pupil behind a cornea that bends light, and the tree in them is the tree in the room. The skin, the fur and the
   eyeball share one rule for where the lids are (`lids.js`), so a slow blink closes all three.
+- **When nobody plays** it still breathes, blinks, listens and sniffs, each on a clock of its own (`idle.js`). The eyes move first, the head follows.
 - **Your own paws** stay planted while the shoulders move over them. Short steps, pivots and stops share a distance clock with the
   footfalls (`footfalls.js`, `gait.js`). The wrists fold on lift and the toes spread as they take weight (`legs.js`, `paws.js`).
   Before a jump they stay down while the cat gathers itself, then the wrists fold over the edge, and it lands one paw after the other (`jump.js`).
@@ -44,6 +45,7 @@ The animals, fur, furniture and sounds are built in code. Open the game with `?m
 - **The tree** is a spring until you push it too far. Then it is a falling rod (`tree.js`). Its lamps light the room by a formula, and
   every bauble shows the room bent round it, cat included (`props.js`).
 - **The floor** is polished, so everything on it stands on its own reflection: the room is drawn once more from under the boards (`below.js`).
+- **The basket** is woven: seventeen willow rods go over and under forty stakes, with a twisted edge for the chin to lie on (`basket.js`).
 - **Things that fall** follow a small physics of their own (`bodies.js`). Height, time and speed on the card are read from it.
 - **The sound**, from the purr to breaking glass, is oscillators and filtered noise (`audio.js`). The tune is the opening of the Dance of
   the Sugar Plum Fairy (P. I. Tchaikovsky, 1892).

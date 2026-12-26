@@ -29,7 +29,7 @@ export const at = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => g.applyMat
 export const join = list => mergeGeometries(list)
 // How finely round things are cut. A phone gets half the corners and hair with one joint less. Set before anything is built.
 export const detail = {round: 1, hair: 3}
-const cut = (n, least) => Math.max(least, Math.round(n * detail.round))
+export const cut = (n, least) => Math.max(least, Math.round(n * detail.round))
 export const lathe = (points, seg = 40) => new T.LatheGeometry(points.map(([r, y]) => new T.Vector2(r, y)), cut(seg, Math.min(seg, 8)))
 // A box with soft edges. Light catches on them, and nothing in a room has a perfectly sharp one.
 export function rbox(w, h, d, r = .01, s = 3) {

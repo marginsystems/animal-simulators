@@ -4,6 +4,7 @@ import * as T from 'three'
 import {V, at, dice, join, lathe, paint, rbox, tube} from './util.js'
 import {GLOW, field, lit, plain} from './light.js'
 import {noiseGLSL} from './util.js'
+import {createBasket} from './basket.js'
 import {windowSky} from './night.js'
 
 export const TREE = {x: -1.15, z: -1.45}
@@ -37,7 +38,7 @@ export function createRoom(scene, {phone = false} = {}) {
     colour: `vec2 q=wp.xz;float w=.145,row=floor(q.x/w),off=h21(vec2(row,3.))*1.7,len=1.5,col=floor((q.y+off)/len);vec2 id=vec2(row,col);float k=h21(id);
       float fx=abs(fract(q.x/w)-.5)*w,fz=abs(fract((q.y+off)/len)-.5)*len;float px=fwidth(q.x)+fwidth(q.y);float gap=max(smoothstep(w*.5-.0022-px,w*.5-.0006,fx),smoothstep(len*.5-.002-px,len*.5-.0006,fz));
       vec2 g=vec2(q.x*26.+k*40.,q.y*1.6+k*9.);float grain=fbm(g+fbm(g*.5)*1.6),fine=fbm(vec2(q.x*160.+k*9.,q.y*5.));
-      diffuseColor.rgb=mix(vec3(.105,.042,.016),vec3(.36,.17,.07),grain*.75+k*.28)*(.75+.5*fine);gap*=clamp(.0032/px,.12,1.);diffuseColor.rgb*=1.-.85*gap;boardsEdge=gap;boardWarp=vec2(fbm(q*9.+k*7.)-.47,fbm(q*7.+31.)-.47)+(k-.5)*.35;`,
+      diffuseColor.rgb=mix(vec3(.105,.042,.016),vec3(.36,.17,.07),grain*.75+k*.28)*(.75+.5*fine);gap*=clamp(.0032/px,.12,1.);diffuseColor.rgb*=1.-.85*gap;boardsEdge=gap;diffuseColor.rgb*=1.-.78*exp(-24.*max(0.,length(q-vec2(${BASKET.x},${BASKET.z}))-${BASKET.r + .034}));boardWarp=vec2(fbm(q*9.+k*7.)-.47,fbm(q*7.+31.)-.47)+(k-.5)*.35;`,
     gloss: 'roughnessFactor=.34+.3*boardsEdge+.16*(vn(wp.xz*3.)-.5);',
     final: `if(mirrorOn>.5){vec3 e=normalize(cameraPosition-wp);float f=.035+.75*pow(max(0.,1.-max(e.y,0.)),4.);vec2 s=gl_FragCoord.xy/mirrorSize;s.x=1.-s.x;s+=boardWarp*vec2(.012,.02);
       vec3 m=vec3(0.);for(int i=0;i<5;i++){float a=float(i)*2.4;m+=textureLod(mirrorMap,s+vec2(cos(a),sin(a)*2.2)*.0035*sqrt(float(i)),mirrorBlur).rgb;}outgoingLight+=m*.2*f*(1.-.8*boardsEdge);}`
@@ -120,9 +121,8 @@ export function createRoom(scene, {phone = false} = {}) {
     if(e<.22){c=navy;float t=(a.x>1.03?q.y:q.x)/.11,z=abs(fract(t)-.5);c=mix(c,red,step(abs(e-.11),.075*(1.-1.2*z)));c=mix(c,cream,step(abs(e-.2),.008)+step(abs(e-.02),.01));}
     float wv=.55+.45*sin(q.x*900.)*sin(q.y*900.);diffuseColor.rgb=c*(.55+.5*vn(q*220.)+.25*fbm(q*5.))*mix(1.,wv,.25);`}))
   rug.position.set(RUG.x, RUG.h / 2, RUG.z); rug.receiveShadow = true; group.add(rug)
-  // The basket: wicker rings, and a cushion. This is where the innocent live.
-  const wick = []; for (let k = 0; k < 9; k++) { const n = 64, pts = Array.from({length: n}, (_, i) => { const a = i / n * Math.PI * 2, rr = BASKET.r + .03 + k * .004 + .007 * Math.sin(a * 16 + k * Math.PI), front = 1 - .27 * Math.max(0, Math.cos(a - 3.7)) ** 3 * (k / 8); return V(Math.cos(a) * rr, (.015 + k * .019) * front, Math.sin(a) * rr) }); wick.push(paint(tube(pts, .0095, 190, 6, true), ['#7a4f26', '#8d6233', '#6b4320'][k % 3], .7)) }
-  const basket = new T.Mesh(join(wick), plain()); basket.position.set(BASKET.x, 0, BASKET.z); basket.castShadow = basket.receiveShadow = true; group.add(basket)
+  // The basket, and a cushion in it. This is where the innocent live.
+  const basket = createBasket(BASKET.r); basket.position.set(BASKET.x, 0, BASKET.z); group.add(basket)
   const pad = new T.Mesh(new T.SphereGeometry(BASKET.r + .02, 40, 20).scale(1, .24, 1), lit(new T.MeshStandardMaterial({color: '#c9b79a', roughness: 1}), {key: 'pad', colour: 'diffuseColor.rgb*=.7+.5*vn(wp.xz*140.)*vn(wp.zx*37.);'})); pad.position.set(BASKET.x, .045, BASKET.z); pad.receiveShadow = true; group.add(pad)
   // Door frame to the hall, and pictures on the wall.
   for (const [a, b, x, y] of [[.08, 2.1, -DOOR.w / 2 - .03, 1.05], [.08, 2.1, DOOR.w / 2 + .03, 1.05], [DOOR.w + .2, .1, 0, 2.1]]) add(at(rbox(a, b, .14, .012), DOOR.x + x, y, z1 + .02), TRIM, .5)
