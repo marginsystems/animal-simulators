@@ -1,0 +1,23 @@
+Cat Simulator • Third-person cat
+The game code is MIT licensed. The adapted rig and motion data are supplied
+under CC BY-SA 4.0. Keep these credits with copies of the assets.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+The reference rig was adapted from Cloverwhisker by Carve (CC0).
+The game recreates the study joint hierarchy in code and builds the visible
+cat procedurally. The game contains no reference mesh or animation clips.
+https://www.getcarve.app/guides/animated-cat-glb-jump-sleep-controller
+
+We tracked and annotated movement from the following Wikimedia Commons
+recordings, retargeted the poses and fit a small motion regression model.
+No video is loaded by the game.
+
+Tiger playing with mouse 03 • Frank Vincentz • CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Radevormwald_-_Tiger_playing_with_mouse_03_ies.webm
+https://creativecommons.org/licenses/by-sa/3.0/
+
+Cat play 02 • NairobiPapel (Kamaa) • CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Cat_play_02.webm
+
+Hiirepyyk kass koer 2022 • Sillerkiil • CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Hiirepyyk_kass_koer_2022.webm

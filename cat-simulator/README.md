@@ -4,7 +4,7 @@
 
 ![The cat pushing a red bauble to the edge of the table and looking at you, a paw against a glass of milk, the cat looking over the edge of the table and waving goodbye to the falling glass, a bauble bursting on the floor, the cat hugging the trunk as the tree goes over, the cat’s face afterwards, two white paws climbing the tree with their claws out, the cat asleep in its basket, and a mug shot with both paws up](docs/pictures.jpg)
 
-You are a cat, alone at night with a Christmas tree. Stretch out a paw and push something, slowly, towards the edge. Or let go and
+Follow your cat in third person as it walks, turns and jumps onto furniture. You are alone at night with a Christmas tree. Stretch out a paw and push something, slowly, towards the edge. Or let go and
 whack it. Climb the tree, swat it in time with its own swing, and it goes. Noise wakes the people upstairs. When they come, be in your basket and look
 innocent. Every round ends with a mug shot, and with luck the dog is blamed.
 
@@ -20,6 +20,7 @@ innocent. Every round ends with a mug shot, and with luck the dog is blamed.
 | --- | --- | --- |
 | Walk | WASD or arrows | Stick |
 | Look | Mouse | Drag |
+| Cycle follow, side and front views | C | |
 | Push, whack | Hold the button, let go | Hold Paw, let go |
 | Jump, climb | Space | Jump |
 | Pause, start over, sound | P or Escape, R, M | |
@@ -32,11 +33,11 @@ Aim at a cookie and tap to bat it. For a harder swat, hold until the toes press 
 
 ## How the cat is made
 
-The animals, fur, furniture and sounds are built in code. Open the game with `?muted=1` to start silently, including after a reload.
+The [third-person rig and local motion model](motion/README.md) use movement from three real cats. The [asset credits](public/motion-credits.txt) ship with the build. The portraits, furniture and sounds are built in code. Open the game with `?muted=1` to start silently, including after a reload.
 
 The five cookies have separate bodies. Their contact points follow the well and rim in `src/plate.js`. The chocolate and crumb meshes in `src/biscuits.js` share three original 1024 × 1024 material maps. Run `uv run blender/biscuits.py` to regenerate them.
 
-- **The cat** is a few dozen smooth shapes melted into each other (`sdf.js`, `cat.js`), turned into a mesh, with over 370,000 strands of fur on desktop (`fur.js`), 96,000 of them on the body it sleeps in. A coat is a function of where you are on the cat (`coats.js`).
+- **The portrait cat** is a few dozen smooth shapes melted into each other (`sdf.js`, `cat.js`), turned into a mesh, with over 370,000 strands of fur on desktop (`fur.js`), 96,000 of them on the body it sleeps in. A coat is a function of where you are on the cat (`coats.js`).
   Asleep in its basket it has a body of its own, curled round its head (`curl.js`).
 - **The eyes** have a slit pupil behind a cornea that bends light, and the tree in them is the tree in the room. The skin, the fur and the
   eyeball share one rule for where the lids are (`lids.js`), so a slow blink closes all three.

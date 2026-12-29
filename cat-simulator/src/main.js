@@ -25,6 +25,9 @@ import {biscuitsReady} from './biscuits.js'
 import {createPrints} from './prints.js'
 import {insideWalls, pawCentre} from './tracks.js'
 import {createCat} from './cat.js'
+import {createPlayer} from './player.js'
+import {bindPortraitHead} from './portrait-head.js'
+import {createChase} from './chase.js'
 import {pose as fold} from './curl.js'
 import {COATS} from './coats.js'
 import {createGame, ROUND, ALARM} from './game.js'
@@ -59,6 +62,16 @@ const lens = createLens($('#world'), scene, camera, {sun: moon, dpr: phone ? 1.5
 
 // --- the cat ---
 const root = new T.Group(), cat = createCat({phone, tick: pause}); root.scale.setScalar(.01); scene.add(root); const paws = new T.Group(); scene.add(paws)
+let player, portraitHead, playerPieces, chasing = false, cameraView = 0, lastCamera = 0
+const followEye = new T.Vector3()
+const chase = createChase()
+const makePlayer = () => createPlayer(scene,renderer,phone,pause).then(actor => {
+  portraitHead = bindPortraitHead(cat,actor.cat,mug.strip)
+  playerPieces = [...portraitHead.pieces,...actor.pieces]
+  actor.dress(coat)
+  player = actor
+  if (FILM && window.cat3) window.cat3.player = player
+}).catch(error => console.error('Cat motion unavailable', error))
 const mug = createMug(scene, cat), ride = createRide({cat, root, tree})
 const PEEK = V(.365, .478, -.475) // the menu: behind the coffee table, chin just over the edge
 const HEAD = V(0, 27.8, 3.3)
@@ -94,7 +107,7 @@ const setScreen = name => {
   for (const [id, on] of [['#hud', 'play'], ['#over', 'over'], ['#rest', 'pause']]) $(id).inert = name !== on
   $('#menu').inert = name !== 'menu' && name !== 'loading'
 }
-function begin() { if ($('#play').disabled) return; props.baubles.forEach(b => { b.r = b.r0 ?? b.r }); view.dawn = 1; view.mode = 'play'; document.body.classList.remove('act'); dressSet(); audio.wake(); audio.tense = 0; audio.hush(false); game.reset(); mug.show(false); view.mode = 'play'; develop(); setScreen('play'); verdict(''); $('#fall').classList.remove('on'); $('#paid').textContent = ''; shownScore = 0; said = {}; PEER.on = false; ride.clear(); lens.forget(); if (!coarse && !FILM) lock() }
+function begin() { if ($('#play').disabled) return; player?.reset(); cameraView = 0; chasing = false; props.baubles.forEach(b => { b.r = b.r0 ?? b.r }); view.dawn = 1; view.mode = 'play'; document.body.classList.remove('act'); dressSet(); audio.wake(); audio.tense = 0; audio.hush(false); game.reset(); mug.show(false); view.mode = 'play'; develop(); setScreen('play'); verdict(''); $('#fall').classList.remove('on'); $('#paid').textContent = ''; shownScore = 0; said = {}; PEER.on = false; ride.clear(); lens.forget(); if (!coarse && !FILM) lock() }
 function menu() { document.body.classList.remove('act'); game.reset(); { act.t = 0; act.n = 0; act.wash = null; act.paw.set(0, 0, 0); act.lean = act.bend = act.show = 0; act.eyes = null; act.shut = undefined; lay(); for (const id of ['milk', 'cookies', 'remote', 'laptop', 'globe']) item(id).body.p.y = -2; for (const it of props.cookies) it.body.p.y = -2 } mug.show(false); view.mode = 'menu'; setScreen('menu'); verdict('') }
 function showMug() {
   const innocent = game.ending?.innocent, bill = game.bill; if (document.pointerLockElement) document.exitPointerLock(); view.mode = 'mug'; view.t = 0; view.said = false; setScreen('over'); for (const b of props.bits) if (b && Math.hypot(b.p.x - SPOT.x, b.p.z - SPOT.z - .06) < .24) b.s = 0; // no shard sticks out from under its feet
@@ -106,7 +119,7 @@ function showMug() {
   factAt = (factAt + 1) % FACTS.length; const [a, b, c] = FACTS[factAt]; $('#known').innerHTML = `<b>${a}${/\?$/.test(a) ? "" : "."}</b> ${b} <i>${c}</i>`
   try { window.OWA?.score?.(total, {unit: 'pts', board: 'damage'}) } catch {}
 }
-function wear(k) { coat = COATS[k] ? k : 'orange'; store.set('cat-coat', coat); cat.dress(coat); const c = COATS[coat]; say('#coatName', c.name); document.querySelectorAll('#coats button').forEach(b => b.setAttribute('aria-checked', b.dataset.k === coat)) }
+function wear(k) { coat = COATS[k] ? k : 'orange'; store.set('cat-coat', coat); cat.dress(coat); player?.dress(coat); const c = COATS[coat]; say('#coatName', c.name); document.querySelectorAll('#coats button').forEach(b => b.setAttribute('aria-checked', b.dataset.k === coat)) }
 for (const k in COATS) { const b = document.createElement('button'), [x, y] = COATS[k].swatch; b.dataset.k = k; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', COATS[k].name); b.style.backgroundImage = `linear-gradient(135deg,${x} 52%,${y} 52%)`; b.onclick = () => { wear(k); audio.wake(); audio.play('chirp') }; $('#coats').append(b) }
 
 // --- where we look from ---
@@ -225,6 +238,7 @@ function live(dt) {
     f.shut = guilty ? .56 * idle.open : undefined
   } else if (mode === 'play') {
     f.ears[0] = f.ears[1] = 0; f.shut = undefined; f.squint = 0
+    portraitHead?.express(game,dt)
   }
   cat.live(dt, mode)
 }
@@ -587,6 +601,33 @@ function mirror() {
 }
 
 // --- what is on the glass ---
+// The climb and authored close-ups continue to use the original camera.
+function showPlayer(dt) {
+  if (!player) return
+  const on = view.mode === 'play' && game.mode !== 'tree' &&
+    !game.watch && !(game.watchTree > 0) && !game.ending && !view.low && !view.zoomed
+  player.show(on)
+  if (on) {
+    player.dress(coat)
+    paws.visible = self.visible = cat.shade.visible = false
+    if (chasing) camera.position.copy(followEye)
+    if (lastCamera !== cameraView) lens.forget()
+    chase(camera,game,game.screen === 'pause' ? 0 : dt,!chasing || lastCamera !== cameraView,cameraView)
+    lastCamera = cameraView
+    // Keep the soft, warm gameplay fill over the visible shoulder.
+    fill.position.lerpVectors(game.p,camera.position,.48)
+    fill.position.y = game.p.y+.72
+    fill.target.position.copy(game.p).y += .17
+    fill.intensity = .67
+    fill.angle = 1.05
+    followEye.copy(camera.position)
+    aim.near=.1
+    aim.far=5
+    aim.aperture=.12
+  }
+  if (chasing !== on) lens.forget()
+  chasing = on
+}
 function hint(html, item) {
   const h = $('#hint')
   h.classList.toggle('on', !!(html || item))
@@ -601,6 +642,18 @@ function hud(dt) {
   const g = game, up = g.phase === 'awake', film = g.watchTree > 0 || g.cut > 0 || !!g.ending || view.mode === 'stare'; if (film && view.mode !== 'stare') said.tree = g.real; $('#hud').classList.toggle('film', film); if (g.screen !== 'play') return; shownScore = g.score - shownScore < 1 ? g.score : shownScore + (g.score - shownScore) * Math.min(1, dt * 7); say('#points', money(shownScore)); say('#time', String(Math.ceil(up ? Math.max(0, g.alarm) : g.left)))
   $('#sleep').classList.toggle('up', up); say('#sleepText', up ? 'They are coming!' : g.alert > 0 ? 'Noise: “What was that?”' : g.noise > 70 ? 'Noise: somebody turned over' : g.noise > 35 ? 'Noise: the snoring stopped' : 'Noise: all asleep'); $('#meter i').style.transform = `scaleX(${(up ? g.alarm / ALARM : g.noise / 100).toFixed(3)})`
   const t = !g.paw.hold && !g.paw.swing && !g.launch && g.mode !== 'air' && !up ? g.choose() : null
+  // The shoulder camera is offset from the ray used to choose an object.
+  const dot = $('#dot')
+  if (chasing) {
+    const where = t?.body.p ?? g.paw.target?.body.p ?? g.launch?.to ?? g.air?.to ?? g.goal?.at
+    if (where) project.copy(where)
+    else g.facing(project).multiplyScalar(1.1).add(g.eye)
+    project.project(camera)
+    dot.style.left = clamp(50+50*project.x,3,97)+'%'
+    dot.style.top = clamp(50-50*project.y,5,95)+'%'
+  } else {
+    dot.style.left = dot.style.top = ''
+  }
   $('#dot').classList.toggle('on', !!t)
   $('#dot').style.opacity = g.watch || g.ending ? 0 : 1
   if (g.watch && !(g.watchTree > 0)) { const it = g.watch, r = g.fell || {height: Math.max(0, it.body.rest - it.body.p.y), air: it.body.fallT, speed: Math.max(0, -it.body.v.y)}; say('#fH', r.height.toFixed(2) + ' m'); say('#fT', r.air.toFixed(2) + ' s'); say('#fV', r.speed.toFixed(1) + ' m/s') } else if (!(g.treeDown && g.real - (said.tree ??= g.real) < 2.4)) { if ($('#fall').classList.contains('on') && !(g.watchTree > 0)) { $('#fall').classList.remove('on'); if (!up) audio.hush(false) } }
@@ -633,13 +686,13 @@ function hud(dt) {
 function glass(dt) { const s = view.mode === 'play' ? view.shut || 0 : 0; $('#lidA').style.transform = `translateY(${(-104 + 86 * s).toFixed(1)}%)`; $('#lidB').style.transform = `translateY(${(104 - 86 * s).toFixed(1)}%)`; $('#flash').style.opacity = (view.flash || 0).toFixed(3) }
 
 let spare = 0, frameDt = 0
-const advance = seconds => { spare += seconds; while (spare > STEP * .5) { if (game.screen !== 'pause') { view.play?.(); game.simulate(STEP); view.t += STEP; if (view.mode === 'mug' && view.t >= 1.25 && !view.said) { view.said = true; audio.play('meow', .7) } live(STEP); follow(STEP); audio.now += STEP } spare -= STEP; frameDt += STEP } }
+const advance = seconds => { spare += seconds; while (spare > STEP * .5) { if (game.screen !== 'pause') { view.play?.(); game.simulate(STEP); if (player && view.mode === 'play' && game.mode !== 'tree') player.update(game,STEP); view.t += STEP; if (view.mode === 'mug' && view.t >= 1.25 && !view.said) { view.said = true; audio.play('meow', .7) } live(STEP); follow(STEP); audio.now += STEP } spare -= STEP; frameDt += STEP } }
 let moving = [] // the pieces of the cat, for the pass that keeps the picture steady
 function draw() {
   prints.userData.update(game.tracks.marks)
   sit(); const dt = Math.min(.1, frameDt); frameDt = 0; if (view.mode === 'play' && game.ride && game.watchTree > 0 && (view.lurch = (view.lurch || 0) + dt) > LURCH) { view.mode = 'ride'; ride.start(game.treeHooks.aside, props.list.filter(o => o.gift).map(o => ({x: o.body.p.x, z: o.body.p.z, r: o.reach}))); cat.face.pupil = .82; aimWet(-.42, 1); lens.forget() } else if (view.mode === 'ride' && !(game.watchTree > 0)) { view.mode = 'play'; view.lurch = 0; lens.forget() } else if (!game.ride) view.lurch = 0
-  if (game.cut > 0 && view.mode === 'play') { const s = portraitSpot(game.p, tree.group.position, tree.state.lean, camera.aspect < 1 ? .62 : .40, props.list.filter(o => o.gift).map(o => ({x: o.body.p.x, z: o.body.p.z, r: o.reach}))); if (s) game.put(s.x, s.z, s.yaw); view.mode = 'face'; lens.forget(); turnNow.x = turnNow.y = turnNow.z = 0; cat.face.pupil = .80; const f = facingTree(tmp2); aimWet(f.x, f.z) } else if (view.mode === 'face' && !(game.cut > 0)) { view.mode = 'play'; lens.forget(); aimWet(-.42, 1) } { const on = (view.mode === 'play' || view.mode === 'stare') && peering(); if (on !== (view.mode === 'stare') && view.mode !== 'face' && (on || view.mode === 'stare')) { view.mode = on ? 'stare' : 'play'; PEER.on = on; game.hold = false; lens.forget(); if (on) { turnNow.x = .5; turnNow.y = 0; turnNow.z = .1; cat.face.pupil = .84 } } } if ((view.mode === 'play' || view.mode === 'alibi') && (game.screen === 'play' && !!game.ending?.innocent && game.ending.t > 1.3) !== (view.mode === 'alibi')) { view.mode = view.mode === 'play' ? 'alibi' : 'play'; view.a = 0; lens.forget(); if (view.mode === 'alibi') { cat.lids.open.value = 0; cat.lids.wink.value = 1; turnNow.x = .16; turnNow.y = .10; turnNow.z = -.20; cat.face.pupil = .72; cat.face.gaze.set(-.4, .02, 1).normalize() } } dressSet(); tree.shine(); setLights(); look(dt); if (!view.alone && view.dawn < 1) view.dawn = Math.min(1, view.dawn + dt / 1.6); showPaws(); showSelf(); if (FILM) window.cat3?.after?.(); props.look.catAt.value.copy(view.mode === 'play' ? camera.position : tmp.copy(HEAD).multiplyScalar(.01).add(root.position)); props.draw(); cat.seat(); scene.updateMatrixWorld(); if (cat.head) cat.before(cat.head)
-  turn.value++; furScreen.value.set(...lens.size()); hud(dt); glass(dt); if (!view.alone && view.mode !== 'menu' && view.mode !== 'stare' && !(phone && view.mode === 'mug' && view.t > .5 && turn.value % 8)) mirror(); lens.render({time: game.time, pieces: moving, near: aim.near, far: aim.far, aperture: aim.aperture, exposure: aim.exposure, corners: view.mode !== 'mug', mist: view.alone ? 0 : view.mode === 'play' || view.mode === 'stare' ? .7 : .5})
+  if (game.cut > 0 && view.mode === 'play') { const s = portraitSpot(game.p, tree.group.position, tree.state.lean, camera.aspect < 1 ? .62 : .40, props.list.filter(o => o.gift).map(o => ({x: o.body.p.x, z: o.body.p.z, r: o.reach}))); if (s) game.put(s.x, s.z, s.yaw); view.mode = 'face'; lens.forget(); turnNow.x = turnNow.y = turnNow.z = 0; cat.face.pupil = .80; const f = facingTree(tmp2); aimWet(f.x, f.z) } else if (view.mode === 'face' && !(game.cut > 0)) { view.mode = 'play'; lens.forget(); aimWet(-.42, 1) } { const on = (view.mode === 'play' || view.mode === 'stare') && peering(); if (on !== (view.mode === 'stare') && view.mode !== 'face' && (on || view.mode === 'stare')) { view.mode = on ? 'stare' : 'play'; PEER.on = on; game.hold = false; lens.forget(); if (on) { turnNow.x = .5; turnNow.y = 0; turnNow.z = .1; cat.face.pupil = .84 } } } if ((view.mode === 'play' || view.mode === 'alibi') && (game.screen === 'play' && !!game.ending?.innocent && game.ending.t > 1.3) !== (view.mode === 'alibi')) { view.mode = view.mode === 'play' ? 'alibi' : 'play'; view.a = 0; lens.forget(); if (view.mode === 'alibi') { cat.lids.open.value = 0; cat.lids.wink.value = 1; turnNow.x = .16; turnNow.y = .10; turnNow.z = -.20; cat.face.pupil = .72; cat.face.gaze.set(-.4, .02, 1).normalize() } } dressSet(); tree.shine(); setLights(); look(dt); if (!view.alone && view.dawn < 1) view.dawn = Math.min(1, view.dawn + dt / 1.6); showPaws(); showSelf(); showPlayer(dt); if (FILM) window.cat3?.after?.(); props.look.catAt.value.copy(view.mode === 'play' ? camera.position : tmp.copy(HEAD).multiplyScalar(.01).add(root.position)); props.draw(); cat.seat(); portraitHead?.sync(chasing); scene.updateMatrixWorld(); if (cat.head) cat.before(chasing ? portraitHead.head : cat.head)
+  turn.value++; furScreen.value.set(...lens.size()); hud(dt); glass(dt); if (!view.alone && view.mode !== 'menu' && view.mode !== 'stare' && !(phone && view.mode === 'mug' && view.t > .5 && turn.value % 8)) mirror(); lens.render({time: game.time, pieces: chasing ? playerPieces : moving, near: aim.near, far: aim.far, aperture: aim.aperture, exposure: aim.exposure, corners: view.mode !== 'mug', mist: view.alone ? 0 : view.mode === 'play' || view.mode === 'stare' ? .7 : .5})
 }
 
 // --- hands ---
@@ -652,6 +705,7 @@ const mute = () => soundButton(audio.toggle())
 addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && isPlay()) e.preventDefault(); if (e.repeat) return; keys.add(e.code); audio.wake()
   if (e.code === 'KeyM') mute(); else if (e.code === 'KeyP' || e.code === 'Escape') { if (isPlay()) stop(); else if (game.screen === 'pause') resume() } else if (e.code === 'KeyR' && ['play', 'pause', 'over'].includes(game.screen)) begin()
+  else if (isPlay() && e.code === 'KeyC') cameraView = (cameraView+1)%3
   else if (isPlay()) { if (e.code === 'Space') game.press('jump'); else if (e.code === 'KeyE' || e.code === 'KeyF') game.press('paw'); else steer() }
   else if ((e.code === 'Enter' || e.code === 'Space') && (game.screen === 'menu' || game.screen === 'over') && !document.activeElement?.matches('button')) { e.preventDefault(); begin() }
 })
@@ -718,7 +772,8 @@ const ready = (async () => {
   menu(); later.forEach(o => { o.visible = false }); view.dawn = 0; await lens.warm(root); view.alone = true; mark('cat shaders'); start(); await pause()
   if (!FILM) await soon(26); busy = true // first the control for slow devices has its look, and the building that follows must not confuse it
   await Promise.all(['700 40px Barlow', '500 40px Barlow', '800 40px Fraunces'].map(f => document.fonts.load(f))); mug.chart()
-  await biscuitsReady()
+  await Promise.all([biscuitsReady(),makePlayer()])
+  if (player) await lens.warm(player.cat, undefined, FILM ? null : pause)
   if (FILM) await room.photograph
   for (const o of later) await lens.warm(o, undefined, FILM ? null : pause); mark('room shaders'); later.forEach(o => { o.visible = true }); mug.show(false); if (photograph) { room.hang(photograph); photograph = null } survey(); moonFor = ''; view.alone = false; ledge.removeFromParent(); ledge.geometry.dispose(); ledge.material.dispose(); mark('room'); { dog = await createDog({phone, tick: pause});  dog.root.rotation.y = -.10; dog.root.visible = false; mug.group.add(dog.root); dog.root.visible = true; await lens.warm(dog.root); dog.root.visible = false; dog.root.traverse(o => o.userData.thin?.(phone ? .45 : .6)) } mark('ready'); busy = false; lens.anew(); $('#play').disabled = false; if (FILM) view.dawn = 1
 })()
@@ -782,4 +837,4 @@ const shots = {
 film({ready, lens, advance, draw, press: (n, d) => game.press(n, d), look: (x, y = 0) => game.look(x, y), get bot() { return game.bot }, set bot(on) { game.bot = on },
   reset(seed) { spare = 0; frameDt = 0; audio.hush(false); audio.tense = 0; game.bot = false; game.real = 0; view = {mode: 'menu', t: 0, dawn: 1}; Object.assign(turnNow, {x: -.12, y: -.2, z: 0}); cat.resetIdle(seed); point.at = -9; if (cat.coat !== 'orange') wear('orange'); menu() },
   shots, state: () => ({screen: game.screen, score: game.score, left: +game.left.toFixed(1), noise: +game.noise.toFixed(0), phase: game.phase, mode: game.mode, bill: game.bill.length, tree: game.treeDown ? 'down' : +tree.state.angle.toFixed(2), x: +game.p.x.toFixed(2), z: +game.p.z.toFixed(2)}), sound: (name, seconds) => audio.offline(name, seconds), rewind: () => audio.rewind(), track: (from, seconds) => audio.track(from, seconds)})
-if (FILM) window.cat3 = {game, tree, props, cat, view, wear, scene, lens, T, field, camera, aim, wrist, paws, ride, flex, leg, act, PEEK, selfie, renderer}
+if (FILM) window.cat3 = {game, player, tree, props, cat, view, wear, scene, lens, T, field, camera, aim, wrist, paws, ride, flex, leg, act, PEEK, selfie, renderer}

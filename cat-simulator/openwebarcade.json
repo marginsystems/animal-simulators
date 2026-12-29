@@ -1,13 +1,13 @@
 {
   "title": "Cat Simulator",
   "summary": "It is 3 a.m. The tree is right there. Be a cat: push things off tables, topple the Christmas tree, look innocent.",
-  "description": "A living room at night, a Christmas tree with two hundred lamps, and you: a cat. Hold to stretch out a paw and push something, slowly, towards the edge. Let go to whack it. Height, seconds in the air and speed at the floor are read from the simulation as it falls, and the damage in dollars is your score. Climb the tree and swat it in time with its own swing until it goes, with you on it. Noise wakes the people upstairs, and then you have a few seconds to get to your basket and look innocent. Every round ends with a mug shot, and with luck the dog is blamed. Eight coats, so pick yours. The cat, its individual hairs and the sounds are made in code. Moonlight falls on the cat through the window. Made with AI agents.",
+  "description": "A living room at night, a Christmas tree with two hundred lamps, and you: a cat. Hold to stretch out a paw and push something, slowly, towards the edge. Let go to whack it. Height, seconds in the air and speed at the floor are read from the simulation as it falls, and the damage in dollars is your score. Climb the tree and swat it in time with its own swing until it goes, with you on it. Noise wakes the people upstairs, and then you have a few seconds to get to your basket and look innocent. Every round ends with a mug shot, and with luck the dog is blamed. Eight coats, so pick yours. Follow your fluffy cat in third person. A small model trained on three real cats animates the walk and jump in your browser. Moonlight falls on the cat through the window. Made with AI agents.",
   "developer": "Margin Systems",
   "developer_url": "https://github.com/marginsystems",
   "engine": "three-js",
   "genre": "arcade",
   "license": "mit",
-  "controls": "WASD or arrows to walk, mouse to look. Hold the left button to push with a paw, let go to whack. Space jumps, onto furniture and into the tree. P or Escape pauses, R starts over, M for sound. On touchscreens: stick to walk, drag to look, hold Paw, tap Jump.",
+  "controls": "WASD or arrows to walk, mouse to look. C cycles follow, side and front views. Hold the left button to push with a paw, let go to whack. Space jumps, onto furniture and into the tree. P or Escape pauses, R starts over, M for sound. On touchscreens: stick to walk, drag to look, hold Paw, tap Jump.",
   "cover": "cover.jpg",
   "source_url": "https://github.com/marginsystems/animal-simulators/tree/main/cat-simulator",
   "license_url": "https://github.com/marginsystems/animal-simulators/blob/main/LICENSE"

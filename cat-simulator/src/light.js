@@ -9,6 +9,8 @@ const u = value => ({value})
 // No light may be too bright for a 16-bit picture: one infinite pixel would grow into a black hole in every blurred copy.
 T.ShaderChunk.opaque_fragment = 'if(!(outgoingLight.r+outgoingLight.g+outgoingLight.b<1e5))outgoingLight=vec3(.1);outgoingLight=clamp(outgoingLight,vec3(0.),vec3(200.));\n' + T.ShaderChunk.opaque_fragment
 export const field = {
+  playerBody: u(new T.Vector4(0,0,0,0)),
+  playerFeet: u(Array.from({length:4}, () => new T.Vector3())),
   reachAt: u(new T.Vector4(0, 0, 0, 0)),
   cookieAt: u(Array.from({length: 5}, () => new T.Vector3(0, -9, 0))),
   cookieAxis: u(Array.from({length: 5}, () => new T.Vector3(0, 1, 0))),
@@ -76,6 +78,26 @@ vec3 bounce(vec3 p,vec3 n){
 // Puts the tree's light, and a pattern if there is one, into one of Three's own materials.
 // `colour` may change diffuseColor, `gloss` may change roughnessFactor and metalnessFactor. Both know wp, the place in the world.
 export function lit(m, {colour = '', gloss = '', bump = '', head = '', uniforms = {}, vertex = '', key = '', surface = false, local = false, final = ''} = {}) {
+  // Evaluate on the actual receiver so the occlusion ends at a ledge.
+  if (['floor','timber','velvet','rug','plain'].includes(key)) {
+    head += '\nuniform vec4 playerBody; uniform vec3 playerFeet[4];\n'
+    final += `{
+      vec3 d=playerBody.xyz-wp;
+      if(playerBody.w>.5 && d.y>-.045 && d.y<.5 && dot(d.xz,d.xz)<.36){
+        vec2 axis=playerFeet[0].xz+playerFeet[1].xz-playerFeet[2].xz-playerFeet[3].xz;
+        axis*=inversesqrt(dot(axis,axis)+.00001);
+        vec2 r=d.xz-axis*clamp(dot(axis,d.xz),-.14,.14);
+        float open=1.-.36*exp(-dot(r,r)*52.-max(0.,d.y)*7.);
+        for(int i=0;i<4;i++){
+          vec3 q=playerFeet[i]-wp;
+          float gap=max(0.,q.y-.025);
+          float width=.043+.36*gap;
+          open*=1.-.77*smoothstep(.0,.017,q.y)*exp(-gap*23.-dot(q.xz,q.xz)/(width*width));
+        }
+        outgoingLight*=open;
+      }
+    }`
+  }
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, field, uniforms)
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 wp;varying vec3 lp;${surface ? 'attribute vec2 surface;varying vec2 vSurface;' : ''}${vertex.includes('//head') ? vertex.split('//head')[0] : ''}`)
