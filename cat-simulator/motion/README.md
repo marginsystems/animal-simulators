@@ -13,7 +13,9 @@ The 27 output values are pelvis height, chest height, spine arch, head pitch, pa
 
 ## Constraints
 
-`src/player.js` steers and limits the pose. The game determines velocity, collisions and where the jump lands. `src/stride.js` keeps a paw in place between steps, adjusts for props and shelf edges, bends the stifle forward and hock back, and reaches toward a swat. Sideways tail swing, floor clearance, turning and the timing of foot contacts are procedural. This model has no independent ability to choose where to walk or to plan an attack.
+`src/player.js` steers and limits the pose. The game determines velocity, collisions and where the jump lands. `src/stride.js` keeps a paw in place between steps, adjusts for props and shelf edges, bends the stifle forward and hock back, and reaches toward a swat. The 11 tail segments slide against the walls, floor and furniture in `src/player-tail.js`. A walk uses four beats. A trot draws the diagonal pairs together. Feet follow curved paths through a pivot, and the front paws take the landing first. This model has no independent ability to choose where to walk or to plan an attack.
+
+The camera and aiming use `g.yaw`. Input turns the cat toward the camera-relative direction of travel. `g.bodyYaw` follows that turn at up to 5.5 radians per second. Orbiting at rest leaves the feet in place. `src/steering.js` checks for headroom and tests the intended trajectory against furniture before a jump. The camera can still orbit after takeoff.
 
 The visible character is built in code. The 43-joint hierarchy comes from the retargeted study. The body and tail have a continuous skinned undercoat, with strands that use the same joint weights for lighting and shadows. The legs and paws follow the solver. The head shares the original portrait geometry, ears, eye materials, whiskers and coat. Portraits, close-ups and climbing retain the original camera choreography.
 

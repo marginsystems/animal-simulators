@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Bone, Group, Vector3} from 'three'
-import {createStride} from '../src/stride.js'
+import {createStride, strideLength} from '../src/stride.js'
 
 const pad = .025002
 const names = ['FrontLeft', 'FrontRight', 'HindLeft', 'HindRight']
@@ -30,7 +30,7 @@ function fixture() {
     room.rotation.y = g.yaw + Math.PI
     g.p.x -= Math.sin(g.yaw) * speed * dt
     g.p.z -= Math.cos(g.yaw) * speed * dt
-    phase = (phase + speed * dt / (.44 * g.strideScale)) % 1
+    phase = (phase + speed * dt / strideLength(speed)) % 1
     pelvis.position.set(0, .220 - .060 * g.crouch, -.155)
     chest.position.set(0, .215 - .063 * g.crouch, .155)
     pelvis.rotation.y = .04 * Math.cos(2 * Math.PI * phase)

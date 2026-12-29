@@ -10,6 +10,10 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 const unit = x => x - Math.floor(x)
 const ease = x => smoothstep(x, 0, 1)
 
+// Metres from one contact to the next by the same paw. Measure travelled
+// distance, independent of where the camera happens to be pointing.
+export const strideLength = speed => .24 + .26 * smoothstep(speed, .04, 1.07)
+
 // The study's limb bones point down local -Y. Transport their lateral axis
 // along each link, then convert the result into the animated parent's frame.
 function solver() {
@@ -63,7 +67,7 @@ function solver() {
 
     // The stifle points forward and the elbow points back. A small outward
     // component leaves room for the rib cage when the feet come together.
-    pole.copy(forward).multiplyScalar(rear ? 1 : -1).addScaledVector(left, side * (rear ? .31 : .15))
+    pole.copy(forward).multiplyScalar(rear ? 1 : -1).addScaledVector(left, side * (rear ? .16 : .12))
     pole.addScaledVector(ray, -pole.dot(ray))
     if (pole.lengthSq() < 1e-7) pole.crossVectors(ray, left)
     pole.normalize()
@@ -88,9 +92,9 @@ function limb(cat, rear, side) {
     yaw: 0, rise: 0, pitch: 0, elapsed: 0, step: null}
 }
 
-function begin(p, type, time, progress = 0) {
+function begin(p, type, time) {
   p.step = type
-  p.elapsed = progress
+  p.elapsed = 0
   p.time = time
   p.from.copy(p.at)
   p.to.copy(p.rest)
@@ -100,10 +104,13 @@ function begin(p, type, time, progress = 0) {
 }
 
 function swing(p, yaw, height, left) {
-  const u = ease(p.elapsed), arc = Math.sin(Math.PI * u)
-  p.at.lerpVectors(p.from, p.to, u).addScaledVector(left, p.side * height * .28 * arc)
-  p.rise = p.fromRise * (1 - u) + height * arc
-  p.pitch = p.fromPitch * (1 - u) + (p.rear ? .43 : .32) * arc * (1 - u) * 1.6
+  // Fold the toes early, then reach with a level wrist before taking weight.
+  // A braking step continues from its current height without a second lift.
+  const u = ease(p.elapsed), arc = Math.sin(Math.PI * u) * (1.17 - .34 * u)
+  p.at.lerpVectors(p.from, p.to, u).addScaledVector(left, p.side * height * .19 * arc)
+  p.rise = p.fromRise * (1 - u) + Math.max(0, height - p.fromRise) * arc
+  const fold = ease(u * 3) * (1 - ease((u - .29) / .58))
+  p.pitch = p.fromPitch * (1 - u) + (p.rear ? .41 : .31) * fold * Math.min(1, height / .04)
   p.yaw = p.fromYaw + wrap(yaw - p.fromYaw) * u
   if (p.elapsed >= 1) {
     p.at.copy(p.to)
@@ -112,13 +119,23 @@ function swing(p, yaw, height, left) {
   }
 }
 
+// Rotate the attachment point while the centre travels along the arc.
+// A turning cat can have considerable paw speed even when its centre is still.
+function predictContact(goal, leg, centre, travel, omega, sec, h, scratch) {
+  const angle = omega * sec
+  goal.subVectors(leg.rest, centre).applyAxisAngle(up, angle).add(centre)
+  const half = angle / 2
+  const arc = Math.abs(half) < .001 ? 1 : Math.sin(half) / half
+  goal.addScaledVector(scratch.copy(travel).applyAxisAngle(up, half), arc * h)
+}
+
 export function createStride(cat) {
   const solve = solver()
-  const pairs = [false, true].map(rear => [limb(cat, rear, 1), limb(cat, rear, -1)])
-  const legs = pairs.flat()
+  const pairs = [false, true].map(rear => ({feet: [limb(cat, rear, 1), limb(cat, rear, -1)], last: null}))
+  const legs = pairs.flatMap(pair => pair.feet)
   const centre = V(), last = V(), left = V(), forward = V(), travel = V(), goal = V(), change = V()
   const target = V(), hand = V()
-  let lastPhase, lastYaw, airborne = false
+  let lastPhase, lastYaw, airborne = false, lastPivot = 0
   return function stride(g, dt, phase, speed, pose = {}) {
     cat.updateWorldMatrix(true, true)
     centre.setFromMatrixPosition(cat.matrixWorld)
@@ -133,14 +150,19 @@ export function createStride(cat) {
     const moving = grounded && speed > .065 && !reset && !airborne
     const advance = reset || dt <= 0 ? 0 : unit(phase - lastPhase)
     const duty = clamp(pose.duty ?? .6, .5, .73)
-    const lift = clamp(pose.lift ?? .042, .015, .075)
-    const cycle = .44 * clamp(g.strideScale ?? 1, .26, 1.08)
+    const duck = clamp(g.duck || 0, 0, 1)
+    const lift = clamp(pose.lift ?? .042, .015, .052) * (1 - duck * .38)
+    const cycle = strideLength(speed)
+    const omega = reset || dt <= 0 ? 0 : clamp(wrap(yaw - lastYaw) / dt, -7, 7)
+    const pivot = !air && !airborne && Math.abs(omega) > Math.max(.55, .65 * speed / cycle)
+    const turnTime = clamp(.48 / Math.max(Math.abs(omega), speed * 3.3), .083, .19)
     const floor = centre.y
     const landing = !air && airborne
     travel.normalize()
     for (const p of legs) {
       p.floor = floor
-      p.rest.copy(centre).addScaledVector(left, .069 * p.side).addScaledVector(forward, p.rear ? -.148 : .167)
+      const width = (p.rear ? .052 : .049) + .02 * smoothstep(Math.abs(omega), .3, 3.5)
+      p.rest.copy(centre).addScaledVector(left, width * p.side).addScaledVector(forward, p.rear ? -.148 : .167)
       if (reset || landing) {
         p.at.copy(p.rest)
         p.yaw = yaw
@@ -157,67 +179,129 @@ export function createStride(cat) {
     }
 
     if (!air) for (const pair of pairs) {
-      let p = pair.find(a => a.step)
-      if (p && !moving && p.step === 'travel') begin(p, 'settle', g.launch ? .066 : .12)
+      const feet = pair.feet
+      if (reset || landing) pair.last = null
+      let p = feet.find(a => a.step)
+      if (pivot) {
+        // Step out with the inside forepaw and outside hind paw. Keep the
+        // opposite diagonal planted through the weight transfer.
+        const lead = (feet[0].rear ? -1 : 1) * Math.sign(omega)
+        const entering = Math.sign(omega) !== lastPivot
+        if (!p) {
+          p = pair.last && !entering ? feet.find(leg => leg !== pair.last) : feet[lead > 0 ? 0 : 1]
+        }
+        if (p.step !== 'pivot') {
+          // If the other diagonal was already in flight when steering
+          // changed, bring it down early so the inside foot can step out.
+          const plant = entering && p.side !== lead
+          begin(p, 'pivot', plant ? clamp(p.rest.distanceTo(p.at) / 2.1, .029, turnTime) : turnTime)
+        }
+      } else if (p && !moving && p.step !== 'settle') {
+        begin(p, 'settle', g.launch ? .066 : .105)
+      }
       if (!p && moving && advance > 0) {
         // Four beats at a walk, nearly diagonal pairs at a trot.
-        const lag = pair[0].rear ? lerp(.24, .47, smoothstep(speed, .30, 1.13)) : 0
-        for (const leg of pair) {
+        const lag = feet[0].rear ? lerp(.24, .47, smoothstep(speed, .72, 1.24)) : 0
+        let behind = .156
+        for (const leg of feet) {
+          const drift = change.subVectors(leg.rest, leg.at).dot(travel)
+          if (drift > behind) { behind = drift; p = leg }
+        }
+        if (!p) for (const leg of feet) {
           const t = unit(phase + lag + (leg.side === 1 ? 0 : .5))
-          if (t < duty || t > .89) continue
-          begin(leg, 'travel', 1 - t + advance)
+          if (t < duty || t > .89 || leg === pair.last) continue
           p = leg
           break
+        }
+        if (p) {
+          // A pivot may have left both feet under the shoulder. Shorten
+          // this first step before the planted leg runs out of reach.
+          const other = feet[0] === p ? feet[1] : feet[0]
+          const room = .15 + change.subVectors(other.at, other.rest).dot(travel)
+          const t = unit(phase + lag + (p.side === 1 ? 0 : .5))
+          const duration = Math.min(pair.last ? .49 : .24, room / cycle, 1 - t + advance)
+          begin(p, 'travel', Math.max(.20, duration))
         }
       }
       if (!p && grounded && !moving && !landing) {
         // Finish a held step before the opposite paw lifts during a pivot.
         let need = 1
-        for (const leg of pair) {
+        for (const leg of feet) {
           const drift = Math.max(leg.at.distanceTo(leg.rest) / .036, Math.abs(wrap(yaw - leg.yaw)) / .215)
           if (drift > need) { need = drift; p = leg }
         }
         if (p) begin(p, 'settle', .125)
       }
-      if (!p) continue
+      if (!p) {
+        if (!moving) pair.last = null
+        continue
+      }
       const walking = p.step === 'travel'
-      p.elapsed = Math.min(1, p.elapsed + (walking ? advance : dt) / p.time)
-      if (walking) {
-        const lead = cycle * ((1 - p.elapsed) * p.time + duty * .45)
-        goal.copy(p.rest).addScaledVector(travel, lead)
-        const lateral = change.subVectors(goal, centre).dot(left) * p.side
-        if (lateral < .033) goal.addScaledVector(left, (.033 - lateral) * p.side)
-        if (p.elapsed <= advance / p.time) p.to.copy(goal)
-        else p.to.add(change.subVectors(goal, p.to).clampLength(0, 2.15 * dt))
+      const first = p.elapsed === 0
+      p.elapsed = Math.min(1, p.elapsed + (walking ? Math.max(advance, dt * .9) : dt) / p.time)
+      let heading = yaw
+      if (walking || p.step === 'pivot') {
+        const period = walking ? Math.min(1 / .9, cycle / speed) : 1
+        const support = walking ? duty * period : p.time
+        const ahead = (1 - p.elapsed) * p.time * period + .5 * support
+        predictContact(goal, p, centre, travel, omega, ahead, speed * ahead, change)
+        heading += omega * support * .5
+        // At full lock the inner paw would otherwise land directly on the
+        // outer paw. Leave room for its toes before taking its weight.
+        const other = feet[0] === p ? feet[1] : feet[0]
+        hand.copy(left).applyAxisAngle(up, omega * (ahead - .5 * support))
+        const span = change.subVectors(goal, other.at).dot(hand) * p.side
+        if (span < .07) goal.addScaledVector(hand, p.side * (.07 - span))
+        if (first) p.to.copy(goal)
+        else p.to.add(change.subVectors(goal, p.to).clampLength(0, 2.4 * dt))
       } else p.to.copy(p.rest)
-      swing(p, yaw, walking ? lift : .019, left)
+      swing(p, heading, walking ? lift : pivot ? .028 : .018, left)
+      if (!p.step) pair.last = p
     }
 
     for (const p of legs) {
       const rear = p.rear, side = p.side
       let pitch = p.pitch, facing = p.yaw
       target.copy(p.at).setY(floor + pad + p.rise)
+      const lead = (flight || g.landing || g.launch)?.lead
+      const first = lead === undefined || (side === 1 ? 0 : 1) === lead
+      const catchHeight = rear ? (first ? .034 : .046) : (first ? 0 : .013)
       if (air) {
         const t = flight?.at ?? .15
-        const remaining = Number.isFinite(flight?.time) ? flight.time - t : 1
-        const peel = ease(t / (rear ? .115 : .09))
-        const approach = ease(1 - remaining / (rear ? .135 : .16))
+        const remaining = Number.isFinite(flight?.time) ? Math.max(0, flight.time - t) : 1
+        const peel = ease(t / (rear ? .103 : .082))
+        const approach = ease(1 - remaining / (rear ? .126 : .155))
         const tuck = clamp(pose.tuck ?? 1, 0, 1)
-        const reach = rear ? -.118 + .17 * tuck : .143 - .058 * tuck
-        const height = rear ? .049 + .045 * tuck : .067 + .052 * tuck
+        // The hind paws trail the push, then fold under the belly. The
+        // leading wrist unfolds sooner and reaches out to take the landing.
+        const fold = ease((t - .077) / .124) * (.55 + .45 * tuck)
+        const open = ease((t - (first ? .046 : .065)) / .123)
+        const reach = rear ? -.114 + .163 * fold : .043 + .095 * open
+        const height = rear ? .033 + .074 * fold : .076 + .041 * tuck + .015 * open
         goal.copy(p.rest).addScaledVector(forward, reach).setY(floor + pad + height)
-        goal.lerp(change.copy(p.rest).setY(floor + pad + (rear ? .034 : 0)), approach)
+        if (approach) {
+          change.copy(p.rest).setY(floor + pad + catchHeight)
+          if (flight?.support && g.footing) {
+            // Sample the destination before impact. At touchdown this must
+            // be exactly the same support as the first standing pose.
+            hand.subVectors(flight.support.p, centre).setY(0).clampLength(0, rear ? .044 : .083)
+            change.add(hand)
+            g.footing(change, flight.support)
+          }
+          goal.lerp(change, approach)
+        }
         target.copy(p.departure).applyAxisAngle(up, yaw).add(centre)
         target.y += pad + p.departRise
         target.lerp(goal, peel)
-        pitch = lerp(p.departPitch, (rear ? .54 : .26 * tuck) * (1 - approach), peel)
+        pitch = lerp(p.departPitch, (rear ? .73 - .39 * fold : .46 * tuck * (1 - open)) * (1 - approach), peel)
         facing = yaw
-      } else if (g.landing && rear) {
-        target.y += .034 * (1 - ease(g.landing.at / (side > 0 ? .068 : .086)))
+      } else if (g.landing) {
+        const settle = rear ? (first ? .067 : .086) : .03
+        target.y += catchHeight * (1 - ease(g.landing.at / settle))
       } else if (g.launch && !rear) {
-        const extension = ease((g.launch.at / g.launch.time - .60) / .40)
-        target.y += .027 * extension
-        target.addScaledVector(forward, .021 * extension)
+        const extension = ease((g.launch.at / g.launch.time - (first ? .56 : .65)) / (first ? .44 : .35))
+        target.y += .041 * extension
+        target.addScaledVector(forward, .033 * extension)
         pitch += .19 * extension
       }
       // Resolve against the same ledges, rug, plate and props as the game.
@@ -237,11 +321,12 @@ export function createStride(cat) {
       target.y = Math.max(target.y, floor + pad + .052 * Math.max(0, Math.sin(pitch)))
       p.previous.copy(target)
       p.previousPitch = pitch
-      solve(p, target, facing, pitch, forward, left, clamp(g.crouch || 0, 0, 1))
+      solve(p, target, facing, pitch, forward, left, clamp((g.crouch || 0) + duck, 0, 1))
     }
     last.copy(centre)
     lastPhase = phase
     lastYaw = yaw
+    lastPivot = pivot ? Math.sign(omega) : 0
     airborne = air
   }
 }

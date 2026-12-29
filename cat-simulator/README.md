@@ -19,8 +19,10 @@ innocent. Every round ends with a mug shot, and with luck the dog is blamed.
 | | Keyboard and mouse | Touch |
 | --- | --- | --- |
 | Walk | WASD or arrows | Stick |
-| Look | Mouse | Drag |
-| Cycle follow, side and front views | C | |
+| Trot | Hold Shift while walking | |
+| Orbit the cat | Mouse | Drag |
+| Center the view behind the cat | C | |
+| Inspect from the side or front | V | |
 | Push, whack | Hold the button, let go | Hold Paw, let go |
 | Jump, climb | Space | Jump |
 | Pause, start over, sound | P or Escape, R, M | |

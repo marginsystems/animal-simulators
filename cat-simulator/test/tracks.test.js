@@ -24,7 +24,7 @@ function room(x = 0, z = 1.02, yaw = Math.PI) {
 
 function foot(g, side) {
   const f = g.gait.paw(g, side < 0 ? 0 : 1)
-  const p = V(f.x, f.y, -f.z).applyAxisAngle(V(0, 1, 0), g.yaw).add(g.p)
+  const p = V(f.x, f.y, -f.z).applyAxisAngle(V(0, 1, 0), g.bodyYaw ?? g.yaw).add(g.p)
   return {f, p}
 }
 
@@ -38,12 +38,13 @@ function spill(g, pools) {
 }
 
 test('each planted paw transfers its own colour from the rug onto the boards', () => {
-  const {g, pools} = room(0, .03, 2.8)
+  // Clear the new table-leg collision volume and cover the route at walking speed.
+  const {g, pools} = room(-.19, .03, 3.04)
   spill(g, pools)
   const {marks} = g.tracks
   assert.equal(marks.length, 0)
   g.press('up')
-  for (let i = 0; i < 144; i++) {
+  for (let i = 0; i < 231; i++) {
     const before = marks.length
     tick(g)
     if (before === marks.length) continue
@@ -62,11 +63,11 @@ test('each planted paw transfers its own colour from the rug onto the boards', (
 })
 
 test('the rug absorbs more liquid per step than the boards', () => {
-  const [rug, boards] = [0, -1].map(x => {
+  const [rug, boards] = [-.22, -1].map(x => {
     const {g, pools} = room(x, -.3)
     spill(g, pools)
     g.press('up')
-    tick(g, 90)
+    tick(g, 152)
     return g.tracks.marks
   })
   for (const side of [-1, 1]) {
@@ -106,7 +107,7 @@ test('a raised paw stays clean even when a spill reaches the other paw', () => {
   tick(g, 90)
   assert.equal(g.tracks.marks.length, 0)
   g.press('up')
-  tick(g, 100)
+  tick(g, 163)
   assert.ok(g.tracks.marks.length >= 2)
   assert.ok(g.tracks.marks.every(m => m.side === -raised))
 })
@@ -168,7 +169,8 @@ test('spills below a perch or inside the basket cannot wet the paws', () => {
 })
 
 test('prints follow the supported foot around the trunk and stay inside walls', () => {
-  for (const {g, pools} of [room(TREE.x, TREE.z + .75, 0), room(0, ROOM.z1 - .7)]) {
+  for (const obstacle of ['tree', 'wall']) {
+    const {g, pools} = obstacle === 'tree' ? room(TREE.x, TREE.z + .75, 0) : room(0, ROOM.z1 - .7)
     spill(g, pools)
     g.press('up')
     let corrected = false
@@ -181,7 +183,15 @@ test('prints follow the supported foot around the trunk and stay inside walls', 
       g.footing(p)
       assert.ok(Math.hypot(m.x - p.x, m.z - Math.min(p.z, ROOM.z1 - .05)) < 1e-7)
     }
-    assert.ok(corrected)
+    if (obstacle === 'tree') assert.ok(corrected)
+    else {
+      // The body now stops before a regular stride can put a toe outside.
+      assert.ok(g.p.z > ROOM.z1-.5 && g.p.z < ROOM.z1 && g.pace < .005)
+      assert.ok(g.tracks.marks.length>=2 && g.tracks.marks.every(m=>m.z<=ROOM.z1-.05))
+      const reach = g.p.clone().setZ(ROOM.z1+.1)
+      g.footing(reach)
+      assert.ok(reach.z<=ROOM.z1-.02)
+    }
   }
 })
 
@@ -189,7 +199,7 @@ test('reset clears the trail and the liquid still on each paw', () => {
   const {g, pools} = room()
   spill(g, pools)
   g.press('up')
-  tick(g, 60)
+  tick(g, 100)
   assert.ok(g.tracks.marks.length >= 2)
   g.reset()
   assert.equal(g.tracks.marks.length, 0)

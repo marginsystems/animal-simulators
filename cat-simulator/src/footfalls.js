@@ -1,3 +1,4 @@
+import {strideLength} from './stride.js'
 // Metres, X to the right and Z ahead of the cat. Touchdowns use the same
 // distance clock as the pad sounds. Between them we keep the support in
 // room coordinates, even when the player turns, brakes or hits a wall.
@@ -17,9 +18,10 @@ export function advanceStep(g, dx, dz) {
     g.step = STEP * .62
     return false
   }
-  const forward = -(dx * Math.sin(g.yaw) + dz * Math.cos(g.yaw)) / distance
+  const forward = -(dx * Math.sin((g.bodyYaw ?? g.yaw)) + dz * Math.cos((g.bodyYaw ?? g.yaw))) / distance
   const length = lerp(.55, 1, ss(.18, .97, g.pace))
-  g.strideScale = length * lerp(.54, 1, ss(.24, .96, forward))
+  g.strideScale = g.bodyYaw == null ? length * lerp(.54, 1, ss(.24, .96, forward))
+    : strideLength(g.pace) / (2 * STEP)
   g.step -= distance / g.strideScale
   if (g.step > 0) return false
   g.step += STEP
@@ -51,9 +53,9 @@ export function stride(phase) {
 }
 
 const rest = (g, side, landing = false) => {
-  const c = Math.cos(g.yaw), s = Math.sin(g.yaw)
+  const c = Math.cos((g.bodyYaw ?? g.yaw)), s = Math.sin((g.bodyYaw ?? g.yaw))
   const {x, z} = landing ? stance(side > 0 ? 1 : 0, g.landing.lead) : {x: side * WIDTH, z: REST}
-  return {x: (g.p.x ?? 0) + x * c - z * s, z: g.p.z - x * s - z * c, yaw: g.yaw}
+  return {x: (g.p.x ?? 0) + x * c - z * s, z: g.p.z - x * s - z * c, yaw: g.bodyYaw ?? g.yaw}
 }
 
 // Take a wider step around the supporting leg during tight pivots.
@@ -102,14 +104,14 @@ export function createFeet() {
     if (!moving && gather < 0) {
       let greatest = 1
       for (const [i, p] of feet.entries()) {
-        const q = targets[i], twist = Math.abs(wrap(g.yaw - p.yaw))
+        const q = targets[i], twist = Math.abs(wrap((g.bodyYaw ?? g.yaw) - p.yaw))
         const need = Math.max(twist / .26, Math.hypot(q.x - p.x, q.z - p.z) / .048)
         if (need > greatest) { greatest = need; gather = i }
       }
     }
     for (const [i, p] of feet.entries()) {
       const q = targets[i], support = feet[1 - i]
-      if (!moving || p.gather) beside(q, support, i ? 1 : -1, g.yaw)
+      if (!moving || p.gather) beside(q, support, i ? 1 : -1, (g.bodyYaw ?? g.yaw))
       if (!moving) {
         p.lift = null
         if (i === gather) {
@@ -124,20 +126,20 @@ export function createFeet() {
       const t = phase[i] % 1
       if (t <= DOWN) {
         if (p.lift) {
-          Object.assign(p, {x: p.lift.tx, z: p.lift.tz, yaw: g.yaw, up: 0, curl: 0, lift: null})
+          Object.assign(p, {x: p.lift.tx, z: p.lift.tz, yaw: g.bodyYaw ?? g.yaw, up: 0, curl: 0, lift: null})
         }
         continue
       }
       // Predict the chest at touchdown plus a short lead. Steer the landing
       // gradually so reversing direction cannot snap a raised paw backwards.
-      const side = i ? 1 : -1, c = Math.cos(g.yaw), sn = Math.sin(g.yaw)
+      const side = i ? 1 : -1, c = Math.cos((g.bodyYaw ?? g.yaw)), sn = Math.sin((g.bodyYaw ?? g.yaw))
       const scale = g.strideScale ?? 1
       const lead = ((1 - t) * 2 * STEP + FRONT - REST) * scale
       const cross = strideX * c - strideZ * sn
       const stagger = .032 * side * cross
       q.x += strideX * lead - sn * stagger
       q.z += strideZ * lead - c * stagger
-      beside(q, support, side, g.yaw)
+      beside(q, support, side, (g.bodyYaw ?? g.yaw))
       const {x: tx, z: tz} = q
       if (!p.lift) {
         if (t > .87) continue // a pivot finished just before the next contact
@@ -152,7 +154,7 @@ export function createFeet() {
       const arc = side * rise * .21
       p.x = lerp(a.x, a.tx, P.swing) + arc * c
       p.z = lerp(a.z, a.tz, P.swing) - arc * sn
-      p.yaw = g.yaw
+      p.yaw = (g.bodyYaw ?? g.yaw)
       p.up = rise
       p.curl = P.curl
     }
@@ -167,7 +169,7 @@ export function createFeet() {
     if (departure) return departure[i]
     const p = feet?.[i] ?? {...rest(g, i ? 1 : -1), up: 0, curl: 0}
     const x = p.x - (g.p.x ?? 0), z = p.z - g.p.z
-    const c = Math.cos(g.yaw), s = Math.sin(g.yaw)
+    const c = Math.cos((g.bodyYaw ?? g.yaw)), s = Math.sin((g.bodyYaw ?? g.yaw))
     return {x: x * c - z * s, z: -x * s - z * c, up: p.up, curl: p.curl}
   }
   return {live, paw}

@@ -30,7 +30,7 @@ export function createTracks() {
     }
     while (marks[0]?.age >= 22) marks.shift()
     const floor = g.mode === 'walk' && !g.perch && g.p.y < .01 && !g.inBasket
-    const cy = Math.cos(g.yaw), sy = Math.sin(g.yaw)
+    const heading = g.bodyYaw ?? g.yaw, cy = Math.cos(heading), sy = Math.sin(heading)
     for (const [i, pad] of feet.entries()) {
       pad.wet = Math.max(0, pad.wet - dt * .073)
       if (!floor || g.paw.side === pad.side && g.paw.out > .02) { pad.down = false; continue }
@@ -50,7 +50,7 @@ export function createTracks() {
         pad.wet = 1
         pad.colour = pool.colour
       } else if (!pad.down && pad.wet > .10) {
-        marks.push({x, y, z, yaw: f.yaw, side: pad.side, colour: pad.colour,
+        marks.push({x, y, z, yaw: heading, side: pad.side, colour: pad.colour,
           strength: pad.wet, amount: pad.wet, age: 0})
         if (marks.length > MAX_PRINTS) marks.shift()
         pad.wet *= y ? .51 : .68

@@ -69,7 +69,10 @@ function shove(hold, byRemote) {
     const x = -.29, z = .107
     g.look(g.yaw - Math.atan2(x, z), 0)
     g.press('down')
-    advance(Math.hypot(x, z) / .75)
+    // The cat now turns to face the requested direction before advancing.
+    // Stop at the same approach to the rim, independent of pivot time.
+    for (let i=0; i<180 && g.p.x>.275; i++) advance(dt)
+    assert.ok(g.p.x<=.275)
     g.press('down', false)
     advance(.64)
   }

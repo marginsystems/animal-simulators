@@ -642,7 +642,7 @@ function hud(dt) {
   const g = game, up = g.phase === 'awake', film = g.watchTree > 0 || g.cut > 0 || !!g.ending || view.mode === 'stare'; if (film && view.mode !== 'stare') said.tree = g.real; $('#hud').classList.toggle('film', film); if (g.screen !== 'play') return; shownScore = g.score - shownScore < 1 ? g.score : shownScore + (g.score - shownScore) * Math.min(1, dt * 7); say('#points', money(shownScore)); say('#time', String(Math.ceil(up ? Math.max(0, g.alarm) : g.left)))
   $('#sleep').classList.toggle('up', up); say('#sleepText', up ? 'They are coming!' : g.alert > 0 ? 'Noise: “What was that?”' : g.noise > 70 ? 'Noise: somebody turned over' : g.noise > 35 ? 'Noise: the snoring stopped' : 'Noise: all asleep'); $('#meter i').style.transform = `scaleX(${(up ? g.alarm / ALARM : g.noise / 100).toFixed(3)})`
   const t = !g.paw.hold && !g.paw.swing && !g.launch && g.mode !== 'air' && !up ? g.choose() : null
-  // The shoulder camera is offset from the ray used to choose an object.
+  // Project the point selectable from the cat’s eye into the orbit view.
   const dot = $('#dot')
   if (chasing) {
     const where = t?.body.p ?? g.paw.target?.body.p ?? g.launch?.to ?? g.air?.to ?? g.goal?.at
@@ -667,6 +667,7 @@ function hud(dt) {
     const cue = held.body.table && g.paw.t < .82 ? 'Hold for a harder <b>whack</b>' : 'Let go to <b>whack</b>'
     hint(g.paw.touching && g.bill.length < 2 ? cue : '', held)
   }
+  else if (g.noRoom > g.time && !g.launch && g.mode === 'walk') hint('Step clear of the furniture to jump')
   else if (g.goal && g.mode !== 'tree' && !(said.jumps > 3) && !g.paw.hold && !(t && g.bill.length < 1))
     hint(leap + (g.goal.tree ? ' to climb the tree' : ' to jump onto ' + g.goal.name))
   else if (t) {
@@ -686,7 +687,7 @@ function hud(dt) {
 function glass(dt) { const s = view.mode === 'play' ? view.shut || 0 : 0; $('#lidA').style.transform = `translateY(${(-104 + 86 * s).toFixed(1)}%)`; $('#lidB').style.transform = `translateY(${(104 - 86 * s).toFixed(1)}%)`; $('#flash').style.opacity = (view.flash || 0).toFixed(3) }
 
 let spare = 0, frameDt = 0
-const advance = seconds => { spare += seconds; while (spare > STEP * .5) { if (game.screen !== 'pause') { view.play?.(); game.simulate(STEP); if (player && view.mode === 'play' && game.mode !== 'tree') player.update(game,STEP); view.t += STEP; if (view.mode === 'mug' && view.t >= 1.25 && !view.said) { view.said = true; audio.play('meow', .7) } live(STEP); follow(STEP); audio.now += STEP } spare -= STEP; frameDt += STEP } }
+const advance = seconds => { spare += seconds; while (spare > STEP * .5) { if (game.screen !== 'pause') { view.play?.(); game.simulate(STEP); if (player && view.mode === 'play' && game.mode !== 'tree') player.update(game,game.motionDt); view.t += STEP; if (view.mode === 'mug' && view.t >= 1.25 && !view.said) { view.said = true; audio.play('meow', .7) } live(STEP); follow(STEP); audio.now += STEP } spare -= STEP; frameDt += STEP } }
 let moving = [] // the pieces of the cat, for the pass that keeps the picture steady
 function draw() {
   prints.userData.update(game.tracks.marks)
@@ -697,15 +698,16 @@ function draw() {
 
 // --- hands ---
 function lock() { try { $('#world').requestPointerLock?.()?.catch?.(() => {}) } catch {} }
-const isPlay = () => game.screen === 'play', stop = () => { if (isPlay()) { game.press('paw', false); game.way(0, 0); keys.clear(); setScreen('pause'); if (document.pointerLockElement) document.exitPointerLock() } }, resume = () => { setScreen('play'); if (!coarse) lock() }, keys = new Set()
+const isPlay = () => game.screen === 'play', stop = () => { if (isPlay()) { game.press('paw', false); game.way(0, 0); game.fast=false; keys.clear(); setScreen('pause'); if (document.pointerLockElement) document.exitPointerLock() } }, resume = () => { setScreen('play'); if (!coarse) lock() }, keys = new Set()
 const soundButton = on => { $('#sound').setAttribute('aria-pressed', on); $('#sound').setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
-const steer = () => { const k = (a, b) => keys.has(a) || keys.has(b) ? 1 : 0; game.way(k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) }
+const steer = () => { game.fast = keys.has('ShiftLeft') || keys.has('ShiftRight'); const k = (a, b) => keys.has(a) || keys.has(b) ? 1 : 0; game.way(k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) }
 soundButton(audio.on)
 const mute = () => soundButton(audio.toggle())
 addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && isPlay()) e.preventDefault(); if (e.repeat) return; keys.add(e.code); audio.wake()
   if (e.code === 'KeyM') mute(); else if (e.code === 'KeyP' || e.code === 'Escape') { if (isPlay()) stop(); else if (game.screen === 'pause') resume() } else if (e.code === 'KeyR' && ['play', 'pause', 'over'].includes(game.screen)) begin()
-  else if (isPlay() && e.code === 'KeyC') cameraView = (cameraView+1)%3
+  else if (isPlay() && e.code === 'KeyC') { cameraView = 0; game.centerCamera(); lens.forget() }
+  else if (isPlay() && e.code === 'KeyV') cameraView = (cameraView+1)%3
   else if (isPlay()) { if (e.code === 'Space') game.press('jump'); else if (e.code === 'KeyE' || e.code === 'KeyF') game.press('paw'); else steer() }
   else if ((e.code === 'Enter' || e.code === 'Space') && (game.screen === 'menu' || game.screen === 'over') && !document.activeElement?.matches('button')) { e.preventDefault(); begin() }
 })
@@ -735,6 +737,7 @@ for (const event of ['pointerup', 'pointercancel', 'pointerout']) addEventListen
 addEventListener('blur', () => pet.stroke(pet.id, null))
 addEventListener('pointermove', e => {
   point.x = e.clientX / innerWidth * 2 - 1; point.y = e.clientY / innerHeight * 2 - 1; point.at = game.real; if (!isPlay()) return
+  if (drag?.id === e.pointerId || document.pointerLockElement && Math.hypot(e.movementX, e.movementY) > 2) cameraView = 0
   if (document.pointerLockElement) { if (Math.abs(e.movementX) < 150 && Math.abs(e.movementY) < 150) game.look(e.movementX * .0023, e.movementY * .0023) } // some browsers report one huge jump when they take the mouse
   else if (drag && drag.id === e.pointerId) { game.look((e.clientX - drag.x) * (coarse ? .0062 : .004), (e.clientY - drag.y) * (coarse ? .0062 : .004)); drag.x = e.clientX; drag.y = e.clientY }
 })
@@ -779,7 +782,7 @@ const ready = (async () => {
 })()
 
 // --- the canonical shots ---
-const place = (x, z, tx, ty, tz, perch) => { begin(); game.p.set(x, perch ? PERCHES[perch].y : 0, z); game.perch = perch || null; game.eyeAt(); const e = game.eye; game.yaw = Math.atan2(-(tx - e.x), -(tz - e.z)); game.pitch = Math.atan2(ty - e.y, Math.hypot(tx - e.x, tz - e.z)); view.d = 0; view.follow = 0 }
+const place = (x, z, tx, ty, tz, perch) => { begin(); game.p.set(x, perch ? PERCHES[perch].y : 0, z); game.perch = perch || null; game.eyeAt(); const e = game.eye; game.yaw = Math.atan2(-(tx - e.x), -(tz - e.z)); game.bodyYaw = game.yaw; game.pitch = Math.atan2(ty - e.y, Math.hypot(tx - e.x, tz - e.z)); view.d = 0; view.follow = 0 }
 const inTree = (h, ang, yaw, pitch) => { begin(); game.mode = 'tree'; game.h = h; game.ang = ang; game.yaw = yaw; game.pitch = pitch; game.eyeAt(); view.follow = 0 }
 const granny = () => { inTree(1.45, Math.PI / 2, Math.PI, 0); const p = item('bauble2').body.p; game.yaw = Math.atan2(-(p.x - game.eye.x), -(p.z - game.eye.z)); game.pitch = Math.atan2(p.y - game.eye.y, Math.hypot(p.x - game.eye.x, p.z - game.eye.z)) + .06; game.press('paw') }
 function item(id) { return props.all.find(o => o.id === id) }

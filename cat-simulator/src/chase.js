@@ -1,140 +1,129 @@
 import {Box3, Ray, MathUtils, Vector3} from 'three'
-import {PERCHES, ROOM, SOLID, TREE} from './room.js'
+import {PERCHES, ROOM, TREE} from './room.js'
+import {duckAt} from './steering.js'
+import {catSolids} from './furniture.js'
 
-const {clamp, damp, radToDeg} = MathUtils
-const boxes = SOLID.map(([x0, x1, y0, y1, z0, z1]) =>
-  new Box3(new Vector3(x0, y0, z0), new Vector3(x1, y1, z1)))
-
-// The movement solver only needs the tops. A low sightline can also hit a leg or apron.
-const table = PERCHES.table, side = PERCHES.side
-for (const z of [table.z0 + .07, table.z1 - .07]) {
-  boxes.push(new Box3(new Vector3(table.x0 + .05, .32, z - .02), new Vector3(table.x1 - .05, .39, z + .02)))
-  for (const x of [table.x0 + .07, table.x1 - .07]) {
-    boxes.push(new Box3(new Vector3(x - .03, 0, z - .03), new Vector3(x + .03, .39, z + .03)))
-  }
-}
-const sx = (side.x0 + side.x1) / 2, sz = (side.z0 + side.z1) / 2
-boxes.push(new Box3(new Vector3(sx - .05, 0, sz - .05), new Vector3(sx + .05, side.y, sz + .05)))
-for (const box of boxes) box.expandByScalar(.045)
-
-// Keep a three-quarter view when possible. The low orbit sees beneath the coffee table.
-const bearings = [.6, .3, .95, 0, -.55, -.95, 1.4, -1.4, 2, -2, 2.65, -2.65, Math.PI]
-const elevations = [0, .84, 1.15, 1.35, .015]
+const {clamp, damp, radToDeg, smoothstep, lerp} = MathUtils
+const boxes = catSolids.map(([x0, x1, y0, y1, z0, z1]) =>
+  new Box3(new Vector3(x0, y0, z0), new Vector3(x1, y1, z1)).expandByScalar(.038))
+const room = new Box3(new Vector3(ROOM.x0+.07,.08,ROOM.z0+.07),
+  new Vector3(ROOM.x1-.07,ROOM.h-.07,ROOM.z1-.07))
+const {table,sill} = PERCHES
+// Horizontal footprint, padded for the near plane and the table apron.
+const rim = new Box3(new Vector3(table.x0,-1,table.z0),new Vector3(table.x1,1,table.z1)).expandByScalar(.06)
 const landmarks = [
-  // forward, height, lateral offset
-  [.46, .34, 0], [.32, .46, 0], [-.66, .12, 0], [-.66, .68, 0],
-  [.28, 0, .1], [.28, 0, -.1], [-.27, 0, .1], [-.27, 0, -.1]
+  // nose, ears, tail and feet in the cat's frame
+  [.40, .32, 0], [.30, .455, 0], [-.62, .115, 0], [-.62, .64, 0],
+  [.27, 0, .1], [.27, 0, -.1], [-.27, 0, .1], [-.27, 0, -.1]
 ]
 
+// The arm can shorten, rise against a wall or duck under a table. It never
+// changes the player's heading. In particular, there is no shoulder offset.
 export function createChase() {
-  const last = new Vector3(), center = new Vector3(), lead = new Vector3(), look = new Vector3()
-  const best = new Vector3(), eye = new Vector3(), point = new Vector3(), ray = new Ray()
-  let yaw, pitch, fov
+  const last = new Vector3(), pivot = new Vector3(), target = new Vector3()
+  const ray = new Ray(pivot), hit = new Vector3(), sample = new Vector3()
+  let tilt, distance, fov, height, playing, passing = false, crawl = 0, backLimit
 
-  function blocked(from, to) {
-    ray.origin.copy(from)
-    ray.direction.subVectors(to, from).normalize()
-    const lengthSq = from.distanceToSquared(to)
+  function clearance(s, c, angle, length, tree) {
+    const horizontal = Math.cos(angle)
+    ray.direction.set(horizontal*s,Math.sin(angle),horizontal*c)
+    if (ray.intersectBox(room,hit)) length = Math.min(length, pivot.distanceTo(hit))
+    if (ray.direction.z < 0) length = Math.min(length,(backLimit-pivot.z) / ray.direction.z)
     for (const box of boxes) {
-      if (box.containsPoint(to)) return true
-      if (!box.containsPoint(from) && ray.intersectBox(box, point) && from.distanceToSquared(point) < lengthSq) return true
+      if (!box.containsPoint(pivot) && ray.intersectBox(box,hit)) {
+        length = Math.min(length,pivot.distanceTo(hit))
+      }
     }
-    return false
-  }
-
-  // Score depth inside the canopy. When the cat crawls under it, favor the shortest way out.
-  function branches(to) {
-    let cost = 0
-    for (let i = 1; i <= 8; i++) {
-      point.lerpVectors(center, to, i / 8)
-      const radius = Math.max(.1, 1.06 - .44 * point.y)
-      cost += Math.max(0, radius - Math.hypot(point.x - TREE.x, point.z - TREE.z))
+    if (tree && Math.hypot(pivot.x-TREE.x,pivot.z-TREE.z) < length+1.1) {
+      // A conical canopy, with a small allowance for the bright tips.
+      const at = i => {
+        ray.at(i,sample)
+        return Math.hypot(sample.x-TREE.x,sample.z-TREE.z) - Math.max(.11,1.01-.44*sample.y)
+      }
+      // Outside the canopy, stop before entering it. Inside, stop where the ray leaves it.
+      const inside = at(0) < 0
+      for (let i=.05; i<=length+.05; i+=.05) {
+        if (inside ? at(i)>0 : at(i)<0) return inside ? Math.min(i,length) : Math.min(i-.05,length)
+      }
+      if (inside) return 0
     }
-    return cost
+    return length
   }
 
   return function chase(camera, g, dt, reset = false, view = 0) {
     const {p} = g
-    const cut = reset || yaw === undefined || last.distanceToSquared(p) > .81
-    const turn = g.yaw - (yaw ?? g.yaw)
-    yaw = cut ? g.yaw : damp(yaw, yaw + Math.atan2(Math.sin(turn), Math.cos(turn)), 14, dt)
-    pitch = cut ? g.pitch ?? 0 : damp(pitch, g.pitch ?? 0, 10, dt)
-    center.set(p.x, p.y + .205, p.z)
-    const elevation = view ? clamp(.23 - pitch * .2,.16,.48) : clamp(.48 - pitch * .36, .27, .77)
+    const cut = reset || tilt === undefined || last.distanceToSquared(p) > .81 || playing !== view
+    playing = view
+    const body = g.bodyYaw ?? g.yaw
+    const yaw = view ? body + (view===1 ? Math.PI/2 : Math.PI) : g.yaw
+    const s = Math.sin(yaw), c = Math.cos(yaw)
     const portrait = clamp((1 - camera.aspect) / .55, 0, 1)
-    const distance = (view === 2 ? 1.19 : view === 1 ? 1.31 : 1.48) + .28 * portrait
-    // Above a shelf, look more from the side so the muzzle clears the swat target.
-    const shoulder = view === 2 ? 2.65 : view === 1 ? 1.4 : g.perch && g.mode === 'walk' ? 1.04 : .6
-    let score = Infinity
-    for (const bearing of bearings) {
-      const angle = yaw + bearing
-      for (const option of elevations) {
-        const tilt = option || elevation, reach = distance * Math.cos(tilt)
-        eye.set(
-          clamp(center.x + reach * Math.sin(angle), ROOM.x0 + .1, ROOM.x1 - .1),
-          clamp(center.y + distance * Math.sin(tilt), .12, ROOM.h - .1),
-          clamp(center.z + reach * Math.cos(angle), ROOM.z0 + .1, ROOM.z1 - .1)
-        )
-        const short = Math.max(0, distance - eye.distanceTo(center))
-        let cost = Math.abs(Math.abs(bearing) - shoulder) + (bearing < 0 ? .25 : 0)
-        cost += Math.abs(tilt - elevation) * 1.45 + short * short * 8
-        if (!cut) cost += .28 * eye.distanceToSquared(camera.position)
-        if (cost >= score) continue
-        if (blocked(center, eye)) cost += 50
-        if (!g.treeDown) cost += 5 * branches(eye)
-        if (cost < score) {
-          score = cost
-          best.copy(eye)
-        }
+    const pitch = g.pitch ?? 0
+    const reach = (view === 2 ? 1.18 : view === 1 ? 1.37 : 1.43) + .32*portrait
+    const desired = view ? .22 : clamp(.36 - pitch*.72, -.075, 1.25)
+    const tree = !g.treeDown
+    const bs = Math.sin(body), bc = Math.cos(body)
+    // The shoulders lead on entry. On exit the body can stand while the
+    // lens is still below the rails. Keep the whole camera path clear.
+    const grounded = p.y < .06 && !g.air && !g.launch
+    const duck = grounded ? duckAt(p,body) : 0
+    if (cut || !grounded) passing = false
+    if (grounded && rim.containsPoint(p)) passing = true
+    else if (passing) {
+      ray.origin.copy(p)
+      ray.direction.set(s,0,c)
+      passing = !!ray.intersectBox(rim,hit) && hit.distanceTo(p) <= reach
+    }
+    const low = passing ? 1 : duck
+    crawl = cut || !grounded ? low : Math.max(low,damp(crawl,low,10,dt))
+    const base = p.y + lerp(.22,.155,crawl)
+    // Separate the leap's vertical arc from the lens. Planar motion stays
+    // exactly centred and the camera takes a little of the impact out.
+    height = cut || crawl>.25 ? base : clamp(damp(height,base,15,dt),base-.115,base+.085)
+    pivot.set(p.x,height,p.z)
+    // Leave room to descend in front of the window sill instead of
+    // catching its top edge. Release that margin near the window itself.
+    backLimit = lerp(room.min.z,sill.z1+.04,smoothstep(p.z-sill.z1,.1,.6))
+    const wanted = lerp(desired,.015,crawl)
+    let best = wanted, available = clearance(s,c,wanted,reach,tree)
+    let score = available
+    if (available < reach-.005) {
+      for (let i=1;i<=40;i++) {
+        const a = lerp(wanted,1.566,i/40)
+        const length = clearance(s,c,a,reach,tree)
+        const quality = length - (a-wanted)*.51
+        if (quality>score) { score=quality; best=a; available=length }
+        if (length>=reach-.001) break
       }
     }
-
-    // Keep some translational lag, but carry the lens along on fast jumps. Recheck
-    // the actual interpolated ray, which can cut across a table or the tree.
-    if (cut) eye.copy(best)
-    else {
-      eye.subVectors(p, last).multiplyScalar(.65).add(camera.position).lerp(best, 1 - Math.exp(-12 * dt))
-      eye.x = clamp(eye.x, ROOM.x0 + .1, ROOM.x1 - .1)
-      eye.y = clamp(eye.y, .12, ROOM.h - .1)
-      eye.z = clamp(eye.z, ROOM.z0 + .1, ROOM.z1 - .1)
-      if (eye.distanceToSquared(center) < .9 || blocked(center, eye) ||
-          (!g.treeDown && branches(eye) > branches(best) + .35)) eye.copy(best)
-    }
+    // Resolve the actual interpolated arm as well. Never lerp through an
+    // obstacle, or across the cat on a fast 180-degree mouse turn.
+    // Ease down from a wall-supported high angle even when the low
+    // arm becomes usable all at once, particularly in portrait.
+    tilt = cut ? best : Math.max(tilt-2.7*dt,damp(tilt,best,16,dt))
+    if (passing) tilt = Math.min(tilt,.055)
+    let open = clearance(s,c,tilt,reach,tree)
+    if (open < Math.min(.88,available)) { tilt=best; open=clearance(s,c,tilt,reach,tree) }
+    distance = cut ? open : Math.min(open,damp(distance,open,8,dt))
+    ray.at(Math.max(.08,distance),camera.position)
     last.copy(p)
-    camera.position.copy(eye)
-    const ahead = view === 2 ? .025 : view === 1 ? -.045 : .13
-    lead.set(-ahead * Math.sin(yaw), .04 + pitch * .13, -ahead * Math.cos(yaw))
-    const target = g.launch?.to ?? g.air?.to ?? g.goal?.at
-    if (!view && target) lead.add(point.subVectors(target, center).clampLength(0, 1.5).multiplyScalar(.085))
-    // A wall can force a broadside view. Keep the shoulder and raised tip
-    // equidistant from the narrow screen edges instead of leading the nose.
-    lead.x *= 1 - .85 * portrait
-    lead.z *= 1 - .85 * portrait
-    if (cut) look.copy(lead)
-    else look.lerp(lead, 1 - Math.exp(-12 * dt))
-    camera.lookAt(point.addVectors(center, look))
+    const lead = view ? -.04 : lerp(.17,.035,crawl)
+    target.set(p.x-lead*s,height+(view ? .005 : .055*(1-crawl)),p.z-lead*c)
+    camera.lookAt(target)
     camera.updateMatrixWorld(true)
 
-    // Fit the moving silhouette in camera space, including the nearer tail.
-    // Widen immediately for clearance and ease back in after leaving a corner.
-    let required = 45
-    const s = Math.sin(g.yaw), c = Math.cos(g.yaw)
-    for (const [forward, height, right] of landmarks) {
-      point.set(p.x - forward * s + right * c, p.y + height, p.z - forward * c - right * s)
-      point.applyMatrix4(camera.matrixWorldInverse)
-      const extent = Math.max(Math.abs(point.x) / camera.aspect, Math.abs(point.y))
-      required = Math.max(required, 2 * radToDeg(Math.atan2(extent, -.83 * point.z)))
+    // Protect both ends in portrait and tight corners. The lens ignores
+    // changes in the target hint, so looking past props cannot cause a zoom.
+    let required = view ? 43 : 49
+    for (const [forward, y, right] of landmarks) {
+      sample.set(p.x-forward*bs+right*bc,p.y+y*(1-.45*duck),p.z-forward*bc-right*bs)
+      sample.applyMatrix4(camera.matrixWorldInverse)
+      const extent = Math.max(Math.abs(sample.x) / camera.aspect,Math.abs(sample.y))
+      required = Math.max(required,2*radToDeg(Math.atan2(extent,-.89*sample.z)))
     }
-    // Give a locked landing point some extra room, without chasing targets
-    // behind the lens or sacrificing the cat to an extreme wide angle.
-    if (target && !view) {
-      point.copy(target).applyMatrix4(camera.matrixWorldInverse)
-      const extent = Math.max(Math.abs(point.x) / camera.aspect, Math.abs(point.y))
-      if (point.z < -.1) required = Math.max(required, Math.min(68, 2 * radToDeg(Math.atan2(extent, -.9 * point.z))))
-    }
-    required = Math.min(required, 96 + 20 * portrait)
-    fov = cut ? required : Math.max(required, damp(fov, required, 4, dt))
-    camera.fov = fov
+    required = Math.min(required,90+20*portrait)
+    fov = cut ? required : Math.max(required,damp(fov,required,5,dt))
+    camera.fov=fov
     camera.updateProjectionMatrix()
   }
 }
