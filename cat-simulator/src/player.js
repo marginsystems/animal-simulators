@@ -38,7 +38,7 @@ export async function createPlayer(scene,renderer,phone,tick) {
   const cat=createRig()
   const get = name => cat.getObjectByName(name)
   const root = get('Root'), spine = spineNames.map(get), tail = tailNames.map(get)
-  const neck = get('Neck'), head = get('Head')
+  const head = get('Head')
   const maps=undercoat(renderer)
   await tick()
   const coat=coatFor(cat,spine,head,[...tail,get('TailTip')],maps,phone)
@@ -53,11 +53,7 @@ export async function createPlayer(scene,renderer,phone,tick) {
   }
   root.position.set(0,0,0)
   root.quaternion.identity()
-  const predict = createPredictor(), stride = createStride(cat)
-  const q = new T.Quaternion(), prev = new T.Quaternion(), euler = new T.Euler()
-  const last = new T.Vector3(), p = new T.Vector3(), hip = new T.Vector3()
-  const limb = {}, poseTail = createPlayerTail()
-  let phase=.25, speed=0, turn=0, yaw=0, glance=0, seen=false
+  const pose = createPose(cat)
   const paws = ['FrontLeft','FrontRight','HindLeft','HindRight'].map(s => get(s+'Paw'))
   function show(on) {
     cat.visible = on
@@ -69,9 +65,27 @@ export async function createPlayer(scene,renderer,phone,tick) {
       for (let i=0;i<paws.length;i++) field.playerFeet.value[i].setFromMatrixPosition(paws[i].matrixWorld)
     }
   }
-  const player = {cat, calls:0, update, dress, show, pieces:[...coat.pieces,...legs.pieces], reset() { seen=false; phase=.25; speed=0; turn=0; glance=0 }}
+  const player = {cat, calls:0, dress, show, pieces:[...coat.pieces,...legs.pieces], reset:pose.reset,
+    update(g,dt) {
+      pose.update(g,dt)
+      legs.update(g)
+      player.calls++
+    }}
   cat.visible=false
   scene.add(cat)
+  return player
+}
+
+// The gameplay rig can also run without a renderer for contact tests.
+export function createPose(cat) {
+  const get = name => cat.getObjectByName(name)
+  const spine = spineNames.map(get), tail = tailNames.map(get)
+  const neck = get('Neck'), head = get('Head')
+  const predict = createPredictor(), stride = createStride(cat)
+  const q = new T.Quaternion(), prev = new T.Quaternion(), euler = new T.Euler()
+  const last = new T.Vector3(), p = new T.Vector3(), hip = new T.Vector3()
+  const limb = {}, poseTail = createPlayerTail()
+  let phase=.25, speed=0, turn=0, yaw=0, glance=0, seen=false
 
   // Each joint is described in the cat's local frame. Only the transform
   // relative to its parent is stored on the skinned skeleton.
@@ -84,7 +98,7 @@ export async function createPlayer(scene,renderer,phone,tick) {
   }
 
   function update(g, dt) {
-    const event = jumpPhase(g), moving = g.mode==='walk' && !g.launch ? g.pace || 0 : 0
+    const event = jumpPhase(g), moving = g.mode==='walk' && (!g.launch || g.launch.adjust) ? g.pace || 0 : 0
     const heading = g.bodyYaw ?? g.yaw
     if (!seen) yaw = heading
     cat.position.copy(g.p)
@@ -95,7 +109,6 @@ export async function createPlayer(scene,renderer,phone,tick) {
     speed = damp(speed,moving,12,dt)
     if (moving>.065) phase = (phase + dt*moving/strideLength(moving))%1
     const y = predict(speed,phase,event)
-    player.calls++
     const crouch = clamp(g.crouch||0,0,1.2), amount = ss(.02,.95,speed)
     const beat = Math.sin(tau*phase)*amount
     // The learned pose is a reference. Counter-rotate the two girdles
@@ -105,12 +118,26 @@ export async function createPlayer(scene,renderer,phone,tick) {
     const stretch = Math.sin(Math.PI*flight)
     const takeoff = g.launch ? ss(.52,1,g.launch.at/g.launch.time) : 0
     const catchFront = g.landing ? ss(0,.025,g.landing.at)*ss(.14,.05,g.landing.at) : 0
-    const slopeY = .018*takeoff + (g.air ? .018*(1-ss(0,.16,flight))+.032*Math.sin(tau*flight) : 0) - .012*catchFront
+    const move = (g.launch || g.air || g.landing)?.tableMove
+    // Raise the chest before the paws hook over the edge. On the way
+    // down, reach with the shoulders while the hips trail overhead.
+    let tilt = 0
+    if (move) {
+      const up = move.kind === 'up'
+      if (g.launch) tilt = (up ? .28 : -.15)*takeoff
+      if (g.air) tilt = up
+        ? (.28+.42*ss(0,.17,flight))*ss(.74,.22,flight)
+        : -.15-.36*ss(0,.48,flight)+.42*ss(.69,1,flight)
+      if (g.landing && !up) tilt = -.09*ss(.13,0,g.landing.at)
+    }
+    const span = .156 + .022*stretch - .012*crouch
+    const slopeY = (move ? span*Math.sin(tilt) : .018*takeoff +
+      (g.air ? .018*(1-ss(0,.16,flight))+.032*Math.sin(tau*flight) : 0)) - .012*catchFront
     const bounce = .0045*Math.cos(2*tau*phase)*amount+.0018*Math.sin(g.time*3)
     const hy = clamp(.225+.39*(y[0]-.21),.199,.238)-.053*crouch+bounce-slopeY-.077*duck
     const sy = clamp(.222+.41*(y[1]-.20),.194,.236)-.059*crouch+bounce+slopeY-.079*duck
     const arch = clamp(.65*y[2],.009,.032)*(1-.52*stretch-.55*duck)
-    const half = .156 + .022*stretch - .012*crouch
+    const half = span*Math.cos(tilt)
     last.set(0,0,0);prev.identity()
     for (let i=0;i<spine.length;i++) {
       const t = i/6, u = t*2-1
@@ -120,7 +147,7 @@ export async function createPlayer(scene,renderer,phone,tick) {
         slope,-.044*beat+.041*turn*u,.036*beat*u-.024*turn*amount)
       if (i===0) hip.copy(last)
     }
-    const pitch = clamp(.49*y[3]-.36*g.pitch-.045-.09*stretch+.18*duck,-.29,.51)
+    const pitch = clamp(.49*y[3]-.36*g.pitch-.045-.09*stretch+.18*duck-.46*tilt,move?-.40:-.29,.51)
     // A glance is limited to the neck. Keep the head quiet when the player
     // looks back over the cat or checks the landing during flight.
     const focus = g.launch || g.air ? 0 : .36*Math.sin(g.yaw-heading)*(1-amount)
@@ -138,8 +165,7 @@ export async function createPlayer(scene,renderer,phone,tick) {
     limb.duty=.665-.121*ss(.52,1.18,speed)
     limb.tuck=clamp(y[4]*9+.18,.16,1)
     stride(g,dt,phase,moving,limb)
-    legs.update(g)
     seen=true
   }
-  return player
+  return {update, reset() { seen=false; phase=.25; speed=0; turn=0; glance=0 }}
 }

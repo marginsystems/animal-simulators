@@ -13,6 +13,7 @@ import {FILM, film, random} from './film.js'
 import {field} from './light.js'
 import {V, clamp, detail, damp, lerp, ss} from './util.js'
 import {BASKET, DOOR, PERCHES, ROOM, SOLID, TREE, createRoom} from './room.js'
+import {underTable} from './table-jump.js'
 import {lowSpot} from './lowview.js'
 import {portraitSpot} from './portrait.js'
 import {createRide, LURCH} from './ride.js'
@@ -667,7 +668,10 @@ function hud(dt) {
     const cue = held.body.table && g.paw.t < .82 ? 'Hold for a harder <b>whack</b>' : 'Let go to <b>whack</b>'
     hint(g.paw.touching && g.bill.length < 2 ? cue : '', held)
   }
-  else if (g.noRoom > g.time && !g.launch && g.mode === 'walk') hint('Step clear of the furniture to jump')
+  else if (g.launch || g.air) hint('')
+  else if (g.goal?.tableMove) hint(leap + ' to climb onto the coffee table')
+  else if (g.noRoom > g.time && g.mode === 'walk') hint(underTable(g.p) ? 'Move out from under the table first' : 'Step clear of the furniture to jump')
+  else if (g.perch === 'table' && !g.goal && !t) hint(leap + ' to jump down')
   else if (g.goal && g.mode !== 'tree' && !(said.jumps > 3) && !g.paw.hold && !(t && g.bill.length < 1))
     hint(leap + (g.goal.tree ? ' to climb the tree' : ' to jump onto ' + g.goal.name))
   else if (t) {

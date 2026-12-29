@@ -32,7 +32,7 @@ export function pushOff(g, dt) {
 export function touchDown(g) {
   const tree = g.mode === 'tree'
   const hard = ss(1.55, 4.85, -g.v.y)
-  g.landing = {at: 0, lead: g.air.lead, depth: tree ? .46 : .62 + .59 * hard,
+  g.landing = {at: 0, lead: g.air.lead, tableMove: g.air.tableMove, depth: tree ? .46 : .62 + .59 * hard,
     peak: tree ? .092 : .061 + .019 * hard, duration: .345 + .085 * hard}
   g.air = null
   g.crouch = 0

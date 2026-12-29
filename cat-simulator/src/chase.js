@@ -65,8 +65,8 @@ export function createChase() {
     const bs = Math.sin(body), bc = Math.cos(body)
     // The shoulders lead on entry. On exit the body can stand while the
     // lens is still below the rails. Keep the whole camera path clear.
-    const grounded = p.y < .06 && !g.air && !g.launch
-    const duck = grounded ? duckAt(p,body) : 0
+    const grounded = p.y < .06 && !g.air && (!g.launch || !!g.launch.tableMove)
+    const duck = grounded ? (g.launch ? g.duck : duckAt(p,body)) : 0
     if (cut || !grounded) passing = false
     if (grounded && rim.containsPoint(p)) passing = true
     else if (passing) {

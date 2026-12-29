@@ -27,6 +27,8 @@ innocent. Every round ends with a mug shot, and with luck the dog is blamed.
 | Jump, climb | Space | Jump |
 | Pause, start over, sound | P or Escape, R, M | |
 
+Face the coffee table and press **Space** or tap **Jump**, even with the cat's nose under the edge. The cat makes room, catches the top and brings its hind paws up. If its body is already underneath, walk out first. On the table, look level or down and press Jump to leap off in the direction the cat faces. Hold **S** to turn back toward the camera. You can also keep walking over an edge for a shorter hop. Aim up to jump to another perch.
+
 The damage in dollars is the score. A perfect alibi doubles it. There are eight coats, so pick yours.
 
 Aim at a cookie and tap to bat it. For a harder swat, hold until the toes press down, then let go. Aim at the red rim to move the whole plate. Try a glancing push to turn it, or a long shove to slide it out from under the cookies. Only the china goes on the bill.

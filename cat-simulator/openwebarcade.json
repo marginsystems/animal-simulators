@@ -7,7 +7,7 @@
   "engine": "three-js",
   "genre": "arcade",
   "license": "mit",
-  "controls": "Walk with WASD or arrows. Hold Shift to trot. Orbit with the mouse. C centers the camera behind the cat. V cycles side, front and follow views. Hold the left button to push with a paw, let go to whack. Space jumps, onto furniture and into the tree. P or Escape pauses, R starts over, M for sound. On touchscreens: stick to walk, drag to look, hold Paw, tap Jump.",
+  "controls": "Walk with WASD or arrows. Hold Shift to trot. Orbit with the mouse. C centers the camera behind the cat. V cycles side, front and follow views. Hold the left button to push with a paw, let go to whack. Face the coffee table and press Space to climb up. Look level or down and press Space again to jump off. Aim up to leap to a perch or the tree. P or Escape pauses, R starts over, M for sound. On touchscreens: stick to walk, drag to look, hold Paw, tap Jump.",
   "cover": "cover.jpg",
   "source_url": "https://github.com/marginsystems/animal-simulators/tree/main/cat-simulator",
   "license_url": "https://github.com/marginsystems/animal-simulators/blob/main/LICENSE"

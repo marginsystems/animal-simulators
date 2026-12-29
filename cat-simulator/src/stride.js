@@ -1,5 +1,6 @@
 // Cat study rig, metres. Local +Z is forward, +X is the cat's left.
 // Only the four limb chains are written. The caller owns the body and root.
+import {createTablePaws} from './table-paws.js'
 import {Matrix4, Quaternion, Vector3, MathUtils} from 'three'
 
 const {clamp, lerp, smoothstep} = MathUtils
@@ -130,7 +131,7 @@ function predictContact(goal, leg, centre, travel, omega, sec, h, scratch) {
 }
 
 export function createStride(cat) {
-  const solve = solver()
+  const solve = solver(), tablePaw = createTablePaws(pad)
   const pairs = [false, true].map(rear => ({feet: [limb(cat, rear, 1), limb(cat, rear, -1)], last: null}))
   const legs = pairs.flatMap(pair => pair.feet)
   const centre = V(), last = V(), left = V(), forward = V(), travel = V(), goal = V(), change = V()
@@ -143,7 +144,7 @@ export function createStride(cat) {
     left.crossVectors(up, forward)
     const yaw = Math.atan2(forward.x, forward.z)
     const air = g.mode === 'air', flight = g.air
-    const grounded = !air && !g.launch
+    const grounded = !air && (!g.launch || !!g.launch.adjust)
     travel.subVectors(centre, last).setY(0)
     const distance = travel.length()
     const reset = pose.reset || lastPhase === undefined || distance > .34 || (!air && !airborne && Math.abs(centre.y - last.y) > .16)
@@ -266,7 +267,10 @@ export function createStride(cat) {
       const lead = (flight || g.landing || g.launch)?.lead
       const first = lead === undefined || (side === 1 ? 0 : 1) === lead
       const catchHeight = rear ? (first ? .034 : .046) : (first ? 0 : .013)
-      if (air) {
+      if (air && flight?.tableMove) {
+        pitch = tablePaw(g,p,target,left,yaw,first,catchHeight,pose.tuck ?? 1)
+        facing = yaw
+      } else if (air) {
         const t = flight?.at ?? .15
         const remaining = Number.isFinite(flight?.time) ? Math.max(0, flight.time - t) : 1
         const peel = ease(t / (rear ? .103 : .082))
@@ -318,7 +322,7 @@ export function createStride(cat) {
         pitch = lerp(pitch, clamp(w.bend || 0, -.36, .42), out)
         facing += wrap(yaw - facing) * out
       }
-      target.y = Math.max(target.y, floor + pad + .052 * Math.max(0, Math.sin(pitch)))
+      target.y = Math.max(target.y, p.floor + pad + .052 * Math.max(0, Math.sin(pitch)))
       p.previous.copy(target)
       p.previousPitch = pitch
       solve(p, target, facing, pitch, forward, left, clamp((g.crouch || 0) + duck, 0, 1))

@@ -4,6 +4,7 @@ import * as T from 'three'
 import {V, clamp, damp, lerp, ss} from './util.js'
 import {BASKET, DOOR, PERCHES, ROOM, RUG} from './room.js'
 import {bodyBlocked, duckAt, flightTop, jumpTurn, steer, turnTo} from './steering.js'
+import {approachStep, prepareTable, startTableFlight, tableDrop, tableFlight, tableTarget, underTable} from './table-jump.js'
 import {catSolids} from './furniture.js'
 import {random} from './film.js'
 import {absorb, gather, pushOff, touchDown} from './jump.js'
@@ -47,9 +48,25 @@ export function createGame({tree, props, on}) {
   }
 
   // --- where a jump would go: the ledge you look at, or the tree ---
+  function travelYaw() {
+    return Math.hypot(keys.x,keys.y) > .03 ? g.yaw - Math.atan2(keys.x,keys.y) : g.bodyYaw
+  }
   function aim() {
     if (g.mode === 'air') return g.goal = null
-    if (g.mode === 'walk' && g.duck > .18) return g.goal = null
+    if (g.launch) return g.goal = g.launch.target
+    if (g.mode === 'walk') {
+      if (underTable(g.p)) return g.goal = null
+      const edge = tableTarget(g,g.yaw) || (Math.hypot(keys.x,keys.y) > .03 && tableTarget(g,travelYaw()))
+      if (edge) {
+        g.noRoom = 0
+        return g.goal = edge
+      }
+      if (g.duck > .18) return g.goal = null
+      // At a level or downward gaze, Space on the table means a drop.
+      // Only target the sill or mantel when looking up toward it.
+      if (g.perch === 'table' && !g.bot &&
+          (g.pitch <= .02 || Math.abs(wrap(travelYaw()-g.yaw)) > 1.1)) return g.goal = null
+    }
     facing(dir); let best = null, score = 1e9; const from = g.mode === 'tree' ? g.eye : a.copy(g.p)
     const ty = tree.group.position, dx = ty.x - g.p.x, dz = ty.z - g.p.z, dt = Math.hypot(dx, dz), off = Math.abs(wrap(Math.atan2(-dx, -dz) - g.yaw))
     if (g.mode !== 'tree' && !tree.state.gone && dt < 1.75 && off < .5) { best = {tree: true, name: 'the tree', at: V(ty.x, clamp(g.p.y + .55 + g.pitch * .5, .5, 1.25), ty.z)}; score = off * 1.4 + .15 + dt * .2 }
@@ -73,11 +90,14 @@ export function createGame({tree, props, on}) {
     const distance = g.perch ? 1.17 : .75
     const dx = treeStart ? direction.x * 1.3 : -Math.sin(g.yaw) * distance
     const dz = treeStart ? direction.z * 1.3 : -Math.cos(g.yaw) * distance
-    const to = t ? t.at : V(clamp(from.x + dx, treeStart ? -2.7 : -2.8, treeStart ? 2.6 : 2.7),
+    const down = !t && g.perch === 'table' ? tableDrop(g,travelYaw(),false) : null
+    if (!t && g.perch === 'table' && !down) { g.noRoom = g.time + 1.35; return }
+    const move = t?.tableMove ?? down?.tableMove
+    const to = down ? down.at : t ? t.at : V(clamp(from.x + dx, treeStart ? -2.7 : -2.8, treeStart ? 2.6 : 2.7),
       0, clamp(from.z + dz, treeStart ? -2.3 : -2.4, 2.4))
-    if (!t) to.y = groundAt(to.x, to.z, g.p.y)[0]
-    const top = treeStart || t?.tree ? undefined : flightTop(from,to,t ? .14 : .16)
-    if (!treeStart && (g.duck > .18 || top === null)) {
+    if (!t && !down) to.y = groundAt(to.x, to.z, g.p.y)[0]
+    const top = move || treeStart || t?.tree ? undefined : flightTop(from,to,t ? .14 : .16)
+    if (!treeStart && !move && (g.duck > .18 || underTable(from) || top === null)) {
       g.noRoom = g.time + 1.35
       return
     }
@@ -85,9 +105,10 @@ export function createGame({tree, props, on}) {
     gather(g, to, t, direction)
     g.launch.top = top
     jumpTurn(g)
+    if (move) prepareTable(g,move)
   }
   function launch() {
-    const {target: t, to, dir, lead, stepOff, top: planned} = g.launch
+    const {target: t, to, dir, lead, stepOff, tableMove, top: planned} = g.launch
     g.launch = null
     g.crouch = 0
     if (g.mode === 'tree') {
@@ -109,13 +130,22 @@ export function createGame({tree, props, on}) {
     }
     const support = {p: to, perch: t?.perch ?? groundAt(to.x, to.z, land)[1]}
     const start = g.mode === 'walk' ? {p: g.p.clone(), perch: g.perch} : null
-    g.air = {to, t, time, at: 0, lead, rise: land - g.p.y, support, start}
+    g.air = {to, t, time, at: 0, lead, rise: land - g.p.y, support, start, tableMove}
     g.mode = 'air'
     g.perch = null
+    if (tableMove) startTableFlight(g)
     on.sound('hop')
     if (!stepOff) g.jumped = true
   }
   function drop(x, z) {
+    if (g.perch === 'table') {
+      const down = tableDrop(g,g.bodyYaw,true)
+      if (!down) return
+      gather(g,down.at,null,facing(V()),true)
+      jumpTurn(g)
+      prepareTable(g,down.tableMove)
+      return
+    }
     const to = V(x, groundAt(x, z, g.p.y - .1)[0], z)
     const top = flightTop(g.p,to,.05)
     if (top === null) return
@@ -309,7 +339,9 @@ export function createGame({tree, props, on}) {
       else {
         if (g.launch.heading != null) turnTo(g,g.launch.heading,dt)
         if (g.launch.pivot > 0) g.launch.pivot -= dt
+        else if (g.launch.adjust) approachStep(g,dt)
         else if (pushOff(g, dt)) launch()
+        else if (g.launch.tableMove) g.duck = duckAt(g.p,g.bodyYaw)*(1-ss(0,.68,g.launch.at/g.launch.time))
         return
       }
     }
@@ -335,6 +367,10 @@ export function createGame({tree, props, on}) {
     }
     if (g.mode === 'air') {
       const air = g.air
+      if (air.tableMove) {
+        if (tableFlight(g,dt)) land()
+        return
+      }
       if (air.t?.tree && tree.state.gone) { air.t = null; air.time = undefined }
       // Integrate the parabola exactly. Stop at a scheduled catch rather
       // than overshooting a narrow ledge by up to a full simulation tick.
