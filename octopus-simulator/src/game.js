@@ -32,7 +32,7 @@ const hall = createHall({phone: PHONE}), sea = createSea({phone: PHONE}), pipe =
 const ground = createGround(renderer, scene, pet, PHONE ? 384 : 768), mirror = createReflection(renderer, scene, hall, PHONE ? .28 : .36), trail = createTrail(renderer, hall), witness = createWitness(renderer, scene, pet, eye => mirror.shoot(eye, 288, 160))
 
 const held = {}, stick = {x: 0, y: 0}, game = {screen: 'loading', part: 'menu', time: 0, clock: 0, bot: false, hide: 0, wet: 1, doubt: 0, inv: 1, invShown: 0, best: null, stare: 0, calm: 0, legs: 0, yaw: 0, pitch: .25, dist: .97, shake: 0, over: '', reveal: 0, revealTo: 0, paused: false, t: 0, looks: 0, dry: 0, closest: 9, seenBy: 0, point: new T.Vector3(), hearts: 0, loom: 0, still: 0, t0: 9}
-const lampAt = Object.assign(new T.Vector3(), {k: 0}), UP = [0, 1, 0], upAt = new T.Vector3(0, 1, 0), GLOW = new T.Color(.16, .42, .46), cam = {p: new T.Vector3(), at: new T.Vector3(), fov: 40, up: new T.Vector3(0, 1, 0)}, v = new T.Vector3(), w = new T.Vector3(), q = new T.Vector3()
+const lampAt = Object.assign(new T.Vector3(), {k: 0}), UP = [0, 1, 0], upAt = new T.Vector3(0, 1, 0), GLOW = new T.Color(.16, .42, .46), cam = {p: new T.Vector3(), at: new T.Vector3(), fov: 40, up: new T.Vector3(0, 1, 0)}, v = new T.Vector3(), w = new T.Vector3(), q = new T.Vector3(), camU = new T.Vector3()
 const setScreen = name => { game.screen = name; document.body.dataset.screen = name; for (const id of ['menu', 'hud', 'end']) $('#' + id).inert = (name === 'play' ? 'hud' : name) !== id; if (name === 'play') $('#hud').inert = false }
 const fact = id => FACTS.find(f => f.id === id)
 
@@ -42,7 +42,7 @@ function tell(id, seconds = 7) { const f = fact(id); if (!f) return; $('#factBig
 function hint(text, seconds = 3.2) { $('#hint').textContent = text; $('#hint').classList.add('on'); hintFor = seconds }
 
 // ---- parts of the night
-function stage(name) { hall.root.visible = guard.root.visible = name === 'hall'; guard.lamp.visible = true; sea.root.visible = name === 'sea'; pipe.root.visible = name === 'pipe'; light.lamps.value = name === 'hall' ? 1 : 0; solid.list.length = 0; if (name === 'hall') solid.list.push(...hallSolids); solid.everything() }
+function stage(name) { hall.root.visible = guard.root.visible = name === 'hall'; guard.lamp.visible = true; guard.lamp.shadow.autoUpdate = name === 'hall'; sea.root.visible = name === 'sea'; pipe.root.visible = name === 'pipe'; light.lamps.value = name === 'hall' ? 1 : 0; solid.list.length = 0; if (name === 'hall') solid.list.push(...hallSolids); solid.everything() }
 function menuPose() {
   stage('hall'); game.part = 'menu'; game.t = 0; sim.water = 1; sim.swim = 0; sim.hole = null; sim.height = .045; sim.lie = null
   for (const a of sim.arms) { a.point = null; a.free = 0; a.reach = 1 } sim.place(START.x - .33, 1.34, -1.40, .97, 0, .22); sim.flat = 0;
@@ -212,7 +212,7 @@ function shot(dt) {
     let dist = game.dist * 1.3 * (tall ? 1.52 : 1) * lerp(1, .86, hid) * lerp(1, 1.06, lm), pit = lerp(lerp(game.pitch, .24, min(1, side)), .27, lm); dist *= lerp(1, .74, min(1, side)); if (p === 'drain') { dist *= lerp(1, tall ? .46 : camera.aspect > 2 ? .54 : .64, smooth(game.t, 0, 1.5)); pit = lerp(pit, .30, smooth(game.t, 0, 1.2)); pit = lerp(pit, .13, game.bye); dist *= lerp(1, 1.5, game.bye) }
     v.set(b[0], b[1] + .02, b[2]).addScaledVector(n, .05); w.set(sin(yaw) * cos(pit), sin(pit), cos(yaw) * cos(pit)); const wall = (1 - smooth(abs(n.y), .55, .85)) * .45, below = smooth(-n.y, .1, .7); fwd.copy(n); const bend = u => { u.addScaledVector(fwd, wall); u.y = lerp(u.y, -abs(u.y) - .25, below); return u.normalize() }; bend(w)
     // If something large is in the way it looks for a better place: higher, or a little to one side.
-    solid.large(); let room = clearTo(v.x, v.y, v.z, v.x + w.x * dist, v.y + w.y * dist, v.z + w.z * dist, .06); if (room > .9) game.way = 0; if (room < .72 || game.way) { let best = room + (game.way ? 0 : .1), way = 0, i = 0; const u = new T.Vector3(); for (const [dp, dy] of [[.35, 0], [.75, 0], [.2, .6], [.2, -.6], [.5, 1.1], [.5, -1.1]]) { i++; u.set(sin(yaw + dy) * cos(pit + dp), sin(pit + dp), cos(yaw + dy) * cos(pit + dp)); bend(u); const c = clearTo(v.x, v.y, v.z, v.x + u.x * dist, v.y + u.y * dist, v.z + u.z * dist, .06); const worth = c - .12 - abs(dy) * .1 + (game.way === i ? .22 : 0); if (worth > best) { best = worth; way = i; w.copy(u); room = c } } game.way = way }
+    solid.large(); let room = clearTo(v.x, v.y, v.z, v.x + w.x * dist, v.y + w.y * dist, v.z + w.z * dist, .06); if (room > .9) game.way = 0; if (room < .72 || game.way) { let best = room + (game.way ? 0 : .1), way = 0, i = 0; for (const [dp, dy] of [[.35, 0], [.75, 0], [.2, .6], [.2, -.6], [.5, 1.1], [.5, -1.1]]) { i++; camU.set(sin(yaw + dy) * cos(pit + dp), sin(pit + dp), cos(yaw + dy) * cos(pit + dp)); bend(camU); const c = clearTo(v.x, v.y, v.z, v.x + camU.x * dist, v.y + camU.y * dist, v.z + camU.z * dist, .06); const worth = c - .12 - abs(dy) * .1 + (game.way === i ? .22 : 0); if (worth > best) { best = worth; way = i; w.copy(camU); room = c } } game.way = way }
     room = max(.36, room); q.copy(v).addScaledVector(w, dist * room); const s = dt ? 1 - exp(-dt * (p === 'drop' && sim.air ? 1.1 : lerp(3.2, 9, game.seat))) : 1; cam.p.lerp(q, s); q.copy(v).addScaledVector(fwd.set(-sin(yaw), 0, -cos(yaw)), -.02 + .5 * lm); q.y += (tall ? .32 : .29) * lm + (p === 'drain' ? (tall ? .36 : .30) * game.bye : 0); cam.at.lerp(q, dt ? 1 - exp(-dt * lerp(4, 11, game.seat)) : 1)
     for (let i = 0; i < 3; i++) { const h = near(cam.p.x, cam.p.y, cam.p.z); if (h.d < .06) { cam.p.x += h.x * (.06 - h.d); cam.p.y += h.y * (.06 - h.d); cam.p.z += h.z * (.06 - h.d) } } solid.everything()
     camera.position.copy(cam.p); camera.up.set(0, 1, 0); camera.lookAt(cam.at); fov = tall ? 58 : lerp(46, 60, lm); const d = cam.p.distanceTo(v); near0 = d - .35; far0 = d + 1.6 + .8 * lm; ap = .62 - .1 * lm; if (p === 'drain') { far0 += 1.4 * game.bye; fov += (tall ? 8 : 16) * game.bye }
@@ -267,11 +267,30 @@ function draw() {
 }
 const d2 = a => (a.x - sim.b[0]) ** 2 + (a.y - sim.b[1]) ** 2 + (a.z - sim.b[2]) ** 2
 const fadeNow = () => { const p = game.part, t = game.t; return p === 'drain' ? smooth(t, 7.40, 7.58) : p === 'pipe' ? 1 - smooth(t, 0, .25) : p === 'sea' ? max(1 - smooth(t, 0, .4), smooth(t, 10.4, 11)) : p === 'over' ? 0 : 0 }
+const hudEl = {seen: $('#seen'), percent: $('#percent'), water: $('#water'), waterBar: $('#water i'), goal: $('#goal'), far: $('#far'), count: $('#count')}
+const hudMem = {part: '', show: null, pct: -1, good: null, met: null, bars: null, wetW: '', low: null, farM: -1, pipeM: -1}
 function hud() {
-  if (document.body.dataset.part !== game.part) document.body.dataset.part = game.part
-  if (game.screen !== 'play') return; const show = game.part === 'crawl' && (held.hide || guard.mood === 'stare'); $('#seen').classList.toggle('on', show); const pct = Math.round(game.inv * 100); if (show) { $('#percent').textContent = pct + '%'; $('#seen').classList.toggle('good', pct >= 85) }
-  const hallPart = game.part === 'crawl'; document.body.classList.toggle('met', guard.mood === 'found'); $('#water').style.opacity = $('#goal').style.opacity = hallPart && guard.mood !== 'found' ? 1 : 0; $('#goal').classList.toggle('away', show); $('#water i').style.width = game.wet * 100 + '%'; $('#water').classList.toggle('low', game.wet < .3); $('#far').textContent = Math.round(left()) + ' m'
-  if (game.part === 'pipe') $('#count').innerHTML = `${Math.min(50, Math.round((11 - sim.b[2]) / 22.6 * 50))} m<em>of drainpipe</em>`
+  if (hudMem.part !== game.part) { hudMem.part = game.part; document.body.dataset.part = game.part; if (game.part !== 'pipe') hudMem.pipeM = -1 }
+  if (game.screen !== 'play') return
+  const show = game.part === 'crawl' && (held.hide || guard.mood === 'stare')
+  if (hudMem.show !== show) { hudMem.show = show; hudEl.seen.classList.toggle('on', show); hudEl.goal.classList.toggle('away', show) }
+  if (show) {
+    const pct = Math.round(game.inv * 100), good = pct >= 85
+    if (hudMem.pct !== pct) { hudMem.pct = pct; hudEl.percent.textContent = pct + '%' }
+    if (hudMem.good !== good) { hudMem.good = good; hudEl.seen.classList.toggle('good', good) }
+  }
+  const met = guard.mood === 'found', bars = game.part === 'crawl' && !met
+  if (hudMem.met !== met) { hudMem.met = met; document.body.classList.toggle('met', met) }
+  if (hudMem.bars !== bars) { hudMem.bars = bars; const op = bars ? '1' : '0'; hudEl.water.style.opacity = hudEl.goal.style.opacity = op }
+  const wetW = (Math.round(game.wet * 1000) / 10) + '%', low = game.wet < .3
+  if (hudMem.wetW !== wetW) { hudMem.wetW = wetW; hudEl.waterBar.style.width = wetW }
+  if (hudMem.low !== low) { hudMem.low = low; hudEl.water.classList.toggle('low', low) }
+  const farM = Math.round(left())
+  if (hudMem.farM !== farM) { hudMem.farM = farM; hudEl.far.textContent = farM + ' m' }
+  if (game.part === 'pipe') {
+    const pipeM = Math.min(50, Math.round((11 - sim.b[2]) / 22.6 * 50))
+    if (hudMem.pipeM !== pipeM) { hudMem.pipeM = pipeM; hudEl.count.innerHTML = `${pipeM} m<em>of drainpipe</em>` }
+  }
 }
 
 // ---- hands
@@ -279,12 +298,37 @@ const press = (name, on = true) => { held[name] = on }
 const KEYS = {KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hide'}
 const begin = () => { audio.wake(); audio.air(1); if (game.screen === 'end') { reset(); } leave(); grab() }
 const grab = () => { if (!PHONE && !FILM) try { $('#world').requestPointerLock?.()?.catch?.(() => {}) } catch {} }
-const pauseNow = (on = !game.paused) => { if (game.screen !== 'play') on = false; game.paused = on; document.body.classList.toggle('paused', on); $('#pause').inert = !on; audio.sleep(on); if (on) try { document.exitPointerLock?.() } catch {} }
+let last = 0, rafId = 0, started = false, hidden = document.hidden, contextLost = false
+const stopLoop = () => { if (rafId) { cancelAnimationFrame(rafId); rafId = 0 } }
+const startLoop = () => {
+  if (FILM || !started || rafId || hidden || contextLost || game.paused) return
+  last = performance.now()
+  rafId = requestAnimationFrame(loop)
+}
+const pauseNow = (on = !game.paused) => { if (game.screen !== 'play') on = false; game.paused = on; document.body.classList.toggle('paused', on); $('#pause').inert = !on; audio.sleep(on); if (on) { stopLoop(); try { document.exitPointerLock?.() } catch {} } else startLoop() }
 const again = () => { pauseNow(false); reset(); begin() }
 addEventListener('keydown', e => { if (e.repeat) return; if (KEYS[e.code]) { press(KEYS[e.code]); if (game.screen === 'play') e.preventDefault() } if ((e.code === 'Enter' || e.code === 'Space') && game.screen === 'menu' && document.activeElement?.tagName !== 'BUTTON') begin(); if (e.code === 'KeyP' || e.code === 'Escape') pauseNow(); if (e.code === 'KeyR' && game.screen !== 'loading') again(); if (e.code === 'KeyM') mute() })
 addEventListener('keyup', e => { if (KEYS[e.code]) press(KEYS[e.code], false) }); addEventListener('blur', () => { for (const k in held) held[k] = false; if (game.screen === 'play' && !FILM) pauseNow(true) })
 // Escape gives the mouse back without telling the page about the key.
-let had = false; document.addEventListener('pointerlockchange', () => { const on = !!document.pointerLockElement; if (had && !on && game.screen === 'play' && !game.paused) pauseNow(true); had = on }); document.addEventListener('visibilitychange', () => { if (document.hidden && game.screen === 'play' && !FILM) pauseNow(true) })
+let had = false; document.addEventListener('pointerlockchange', () => { const on = !!document.pointerLockElement; if (had && !on && game.screen === 'play' && !game.paused) pauseNow(true); had = on })
+document.addEventListener('visibilitychange', () => {
+  hidden = document.hidden
+  if (hidden) { stopLoop(); if (game.screen === 'play' && !FILM) pauseNow(true); audio.sleep(true) }
+  else { startLoop(); if (!game.paused) audio.sleep(false) }
+})
+addEventListener('pagehide', () => { hidden = true; stopLoop(); if (game.screen === 'play' && !FILM) pauseNow(true); audio.sleep(true) })
+addEventListener('pageshow', () => { hidden = document.hidden; if (!hidden) { startLoop(); if (!game.paused) audio.sleep(false) } })
+addEventListener('resize', () => { if (started && game.paused && !hidden && !contextLost && !FILM) draw() })
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault(); contextLost = true; stopLoop()
+  if (game.screen === 'play' && !FILM) pauseNow(true)
+  audio.sleep(true)
+})
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  contextLost = false; lens.forget(); tiles.redraw(); trail.clear()
+  if (started && !hidden && !FILM) { if (game.paused) draw(); else startLoop() }
+  if (!hidden && !game.paused) audio.sleep(false)
+})
 const mute = () => { audio.wake(); $('#sound').classList.toggle('muted', audio.mute()) }; $('#sound').classList.toggle('muted', audio.muted)
 $('#play').onclick = begin; $('#maker').onclick = e => { if (window.OWA?.open?.($('#maker').href)) e.preventDefault() }; $('#again').onclick = $('#restart').onclick = again; $('#resume').onclick = () => { pauseNow(false); grab() }; $('#pauseButton').onclick = () => pauseNow(); $('#sound').onclick = mute
 $('#reveal').onclick = () => { game.revealTo = game.revealTo ? 0 : 1; $('#reveal').textContent = game.revealTo ? 'Hide it again' : 'Show me' }
@@ -300,11 +344,16 @@ addEventListener('contextmenu', e => e.preventDefault())
 
 function reset() {
   for (const a of sim.arms) a.point = a.pull = null; Object.assign(game, {time: game.time, meet: 0, clock: 0, hide: -.3, wet: 1, doubt: 0, inv: 1, best: null, stare: 0, calm: 0, near: 0, loom: 0, lean: 1, still: 0, t0: 9, legs: 0, yaw: 0, pitch: .25, over: '', reveal: 0, revealTo: 0, looks: 0, dry: 0, closest: 9, hum: 2, paused: false, score: 0, wasHid: false, lookX: undefined, lookY: undefined}); for (const k in held) held[k] = false; leg = 0; sweep = random() * 6; jit = ROUND.map(() => (random() - .5) * .9); lastSeen = -9; spare = 0; sim.time = 0; sim.breath = 0; sim.stepped = 0; sim.puff = 0; sim.jet = 0; skin.time.value = 0; skin.mood.value = 0; factFor = hintFor = 0; next = null; $('#fact').classList.remove('on'); $('#hint').classList.remove('on'); $('#hold').classList.remove('quiet'); $('#count').textContent = ''; document.body.classList.remove('paused')
-  trail.clear(); weather(); robot.start(night === 1 ? .02 : random()); game.ride = game.rode = false; $('#night').textContent = night > 1 ? `Night ${night}.${PHONE ? '' : ' He is getting suspicious.'}` : 'The aquarium is closed.'; $('#sea').textContent = night > 1 ? `Tonight’s dare: fool him on ${PLACES[dare()]}.` : 'The sea is fifty metres away.'; game.eyeAt = null; game.dared = false; game.fooled = 0; game.peek = 9; game.scare = 0; game.bye = 0; game.knows = false; game.hummed = false; said.clear(); $('#play span').textContent = night > 1 ? `Slip out again` : 'Slip out'; menuPose(); setScreen('menu'); cam.p.set(0, 1, 0); passed = 0; lens.forget()
+  trail.clear(); weather(); robot.start(night === 1 ? .02 : random()); game.ride = game.rode = false; $('#night').textContent = night > 1 ? `Night ${night}.${PHONE ? '' : ' He is getting suspicious.'}` : 'The aquarium is closed.'; $('#sea').textContent = night > 1 ? `Tonight’s dare: fool him on ${PLACES[dare()]}.` : 'The sea is fifty metres away.'; game.eyeAt = null; game.dared = false; game.fooled = 0; game.peek = 9; game.scare = 0; game.bye = 0; game.knows = false; game.hummed = false; said.clear(); $('#play span').textContent = night > 1 ? `Slip out again` : 'Slip out'; menuPose(); setScreen('menu'); cam.p.set(0, 1, 0); passed = 0; lens.forget(); startLoop()
 }
-let last = 0
-const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; if (game.paused) return; advance(min(.05, ms / 1000)); draw(); shown++; if (!busy) lens.adapt(ms) }
-let shown = 0, busy = false; const soon = n => new Promise(done => { const look = () => shown >= n ? done() : requestAnimationFrame(look); look() })
+const loop = now => {
+  rafId = 0
+  if (hidden || contextLost || game.paused) return
+  const ms = now - last; last = now
+  rafId = requestAnimationFrame(loop)
+  advance(min(.05, ms / 1000)); draw(); shown++; for (let i = waitFrames.length - 1; i >= 0; i--) if (shown >= waitFrames[i].n) { const w = waitFrames.splice(i, 1)[0]; w.done() } if (!busy) lens.adapt(ms)
+}
+let shown = 0, busy = false; const waitFrames = [], soon = n => shown >= n ? Promise.resolve() : new Promise(done => { waitFrames.push({n, done}) })
 const ready = (async () => {
   const all = () => { const list = []; scene.traverse(o => { if (o.material) list.push(o) }); return list }, pause = () => new Promise(done => setTimeout(done, 16))
   await document.fonts.ready; reset(); if (FILM) { await guard.build(); await lens.warm(all()) }
@@ -312,7 +361,7 @@ const ready = (async () => {
     shot(0); scene.updateMatrixWorld(); const box = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), shown = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return !o.frustumCulled || !o.geometry || box.intersectsObject(o) }
     await lens.warm(all().filter(o => o.isMesh && shown(o))) }
   advance(1.5); setScreen('menu'); $('#play').disabled = false
-  if (!FILM) { requestAnimationFrame(t => { last = t; loop(t) }); await soon(26); busy = true; await guard.build(pause); await lens.warm(all(), {pause, passes: false}); busy = false } // first the control for slow devices has its look; what comes after must not confuse it
+  if (!FILM) { started = true; startLoop(); await soon(26); busy = true; await guard.build(pause); await lens.warm(all(), {pause, passes: false}); busy = false } // first the control for slow devices has its look; what comes after must not confuse it
 })()
 
 // ---- the fixed pictures

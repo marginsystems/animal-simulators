@@ -21,13 +21,15 @@ export function hdrSamples(gl, requested = 4) {
 
 export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr: most = 1.75, reach = 2.6, haze = [1, .8, .56], bloom: glow = .055, bloomFrom = [.9, 3.2], discs = null} = {}) {
   const HAZE = `vec3(${haze.map(n => Number(n).toFixed(3)).join()})`, n4 = v => Number(v).toFixed(4)
-  const renderer = new T.WebGLRenderer({canvas, powerPreference: 'high-performance', alpha: false, antialias: false})
-  samples = hdrSamples(renderer.getContext(), samples)
+  const renderer = new T.WebGLRenderer({canvas, powerPreference: 'high-performance', alpha: false, antialias: false, depth: false, stencil: false})
+  const gl = renderer.getContext()
+  samples = hdrSamples(gl, samples)
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.toneMapping = T.NoToneMapping
   renderer.info.autoReset = false
   const half = {type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, stencilBuffer: false}
+  const beamFormat = gl.getExtension('EXT_color_buffer_float') ? T.RedFormat : T.RGBAFormat
   const frame = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType)})
-  const beams = new T.WebGLRenderTarget(4, 4, half), beams2 = beams.clone(), pre = new T.WebGLRenderTarget(4, 4, half), rough = pre.clone(), bokeh = pre.clone()
+  const beams = new T.WebGLRenderTarget(4, 4, {...half, format: beamFormat}), beams2 = beams.clone(), pre = new T.WebGLRenderTarget(4, 4, half), rough = pre.clone(), bokeh = pre.clone()
   const mips = Array.from({length: 5}, () => new T.WebGLRenderTarget(4, 4, half)), ups = Array.from({length: 4}, () => new T.WebGLRenderTarget(4, 4, half))
   const near = camera.near, far = camera.far
   const common = {frame: u(frame.texture), depth: u(frame.depthTexture), pixel: u(new T.Vector2()), sharp: focus.sharp, aperture: focus.aperture, time: u(0)}
@@ -38,7 +40,7 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
   float blurOf(float d){return clamp(aperture*(d-clamp(d,sharp.x,sharp.y))/max(d,1e-3)*.0105,-.0195,.0195);}`
 
   // Where things meet, less light gets in: worked out from the depth picture, at half size.
-  const shade = new T.WebGLRenderTarget(4, 4, {...half, type: T.UnsignedByteType}), shade2 = shade.clone()
+  const shade = new T.WebGLRenderTarget(4, 4, {...half, type: T.UnsignedByteType, format: T.RedFormat}), shade2 = shade.clone()
   const mShade = pass({depth: common.depth, inv: u(new T.Matrix4()), pixel: common.pixel, scale: u(1), ratio: u(1)}, `uniform sampler2D depth;uniform mat4 inv;uniform vec2 pixel;uniform float scale,ratio;${zfn}
   vec3 spot(vec2 uv){vec4 p=inv*vec4(uv*2.-1.,texture2D(depth,uv).x*2.-1.,1.);return p.xyz/p.w;}
   void main(){vec3 p=spot(vUv);float d=-p.z;if(d>9.){gl_FragColor=vec4(1.);return;}
@@ -83,7 +85,7 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
       float k=(i<4?free+.0004:free*.01)/(1.+max(s.r,max(s.g,s.b)));c+=s*k;w+=k;open+=free;if(free>.5&&(i<4||b>.9))b=min(b,t.a/BLUR);
     }
     if(b>.9)b=texture2D(held,vUv).a/BLUR;
-    c=c/w+texture2D(beams,vUv).rgb*${HAZE};
+    c=c/w+texture2D(beams,vUv).r*${HAZE};
     gl_FragColor=vec4(c,b);
   }`)
   const mBokeh = pass({map: u(pre.texture), ratio: u(1), time: common.time}, `
@@ -125,7 +127,7 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
     vec4 e=texture2D(held,q+vec2(pixel.x,0.)),f=texture2D(held,q-vec2(pixel.x,0.)),g=texture2D(held,q+vec2(0.,pixel.y)),h=texture2D(held,q-vec2(0.,pixel.y));vec3 round=(e.rgb+f.rgb+g.rgb+h.rgb)*.25;
     vec3 sharp=opened(clamp(own.rgb+(own.rgb-round)*.22,0.,.985));
     if(speed>.01){sharp=vec3(0.);for(int i=0;i<8;i++)sharp+=opened(texture2D(held,q-p*speed*float(i)*.0065*smoothstep(.02,.3,r)).rgb);sharp/=8.;}
-    sharp+=texture2D(beams,q).rgb*${HAZE};
+    sharp+=texture2D(beams,q).r*${HAZE};
     vec4 soft=texture2D(bokeh,q);
     // A hair covers a part of a pixel, its distance covers all of it. So whether a place is blurred is asked of its neighbours too.
     vec4 near4=smoothstep(.0009,.0028,abs(vec4(e.a,f.a,g.a,h.a)/BLUR));float me=smoothstep(.0009,.0028,abs(b)),k=max(mix(me,max(me,dot(near4,vec4(.25))*1.5),.85),soft.a);
@@ -162,11 +164,16 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
   quad.frustumCulled = false; post.add(quad)
   const draw = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(post, flat) }
   // A new size empties the canvas. So it only takes it on right before it draws, or the player would see it black.
-  let W = 0, H = 0, quality = 1, stale = false, fixed = null
+  let W = 0, H = 0, quality = 1, stale = false, fixed = null, shadeClear = false, beamsClear = false
+  const clearCol = new T.Color()
+  const clearTarget = (target, colour, alpha) => {
+    const col = renderer.getClearColor(clearCol), a = renderer.getClearAlpha()
+    renderer.setRenderTarget(target); renderer.setClearColor(colour, alpha); renderer.clear(); renderer.setClearColor(col, a)
+  }
   function resize() {
     const dpr = fixed ? 1 : Math.min(devicePixelRatio || 1, most) * quality, w = fixed ? fixed[0] : Math.max(2, Math.round(innerWidth * dpr)), h = fixed ? fixed[1] : Math.max(2, Math.round(innerHeight * dpr))
     if (w === W && h === H) return
-    W = w; H = h; renderer.setSize(w, h, false); frame.setSize(w, h); steady.resize(w, h)
+    W = w; H = h; shadeClear = beamsClear = false; renderer.setSize(w, h, false); frame.setSize(w, h); steady.resize(w, h)
     const hw = w >> 1, hh = h >> 1
     for (const t of [pre, rough, bokeh, beams, beams2, shade, shade2]) t.setSize(hw, hh)
     mips.forEach((t, i) => t.setSize(Math.max(1, w >> i + 2), Math.max(1, h >> i + 2))); ups.forEach((t, i) => t.setSize(Math.max(1, w >> i + 2), Math.max(1, h >> i + 2)))
@@ -180,14 +187,26 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
     renderer.info.reset()
     common.time.value = time; common.sharp.value.set(near, far); common.aperture.value = aperture
     steady.nudge(W, H); renderer.setRenderTarget(frame); renderer.render(scene, camera)
-    mShade.uniforms.inv.value.copy(camera.projectionMatrixInverse); mShade.uniforms.scale.value = camera.projectionMatrix.elements[5] * .5; mShade.uniforms.ratio.value = H / W; if (corners) draw(mShade, shade2); mFill.uniforms.map.value = shade2.texture; mFill.uniforms.step.value.set(1 / shade.width, 1 / shade.height); draw(mFill, shade); if (!corners) { renderer.setRenderTarget(shade); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.setClearColor(0, 1) } mFill.uniforms.map.value = rough.texture
-    const b = mBeam.uniforms
-    if (sun?.shadow.map && mist > 0) {
-    b.mist.value = mist; b.shadowMap.value = sun.shadow.map.texture; b.shadowMatrix.value.copy(sun.shadow.matrix); b.eye.value.copy(camera.position); b.sunDir.value.copy(sun.position).sub(sun.target.position).normalize()
-    b.inverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
-    draw(mBeam, beams) }
+    if (corners) {
+      mShade.uniforms.inv.value.copy(camera.projectionMatrixInverse); mShade.uniforms.scale.value = camera.projectionMatrix.elements[5] * .5; mShade.uniforms.ratio.value = H / W
+      draw(mShade, shade2); mFill.uniforms.map.value = shade2.texture; mFill.uniforms.step.value.set(1 / shade.width, 1 / shade.height); draw(mFill, shade); mFill.uniforms.map.value = rough.texture
+      shadeClear = false
+    } else if (!shadeClear) {
+      clearTarget(shade, 0xffffff, 1)
+      shadeClear = true
+    }
+    const b = mBeam.uniforms, hasBeams = Boolean(sun?.shadow.map && mist > 0)
+    if (hasBeams) {
+      b.mist.value = mist; b.shadowMap.value = sun.shadow.map.texture; b.shadowMatrix.value.copy(sun.shadow.matrix); b.eye.value.copy(camera.position); b.sunDir.value.copy(sun.position).sub(sun.target.position).normalize()
+      b.inverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
+      draw(mBeam, beams)
+      beamsClear = false
+    } else if (!beamsClear) {
+      clearTarget(beams, 0, 0)
+      beamsClear = true
+    }
     steady.blend(draw, pieces); held.value = steady.texture()
-    if (sun?.shadow.map) { mSoft.uniforms.map.value = beams.texture; mSoft.uniforms.step.value.set(2 / W, 0); draw(mSoft, beams2)
+    if (hasBeams) { mSoft.uniforms.map.value = beams.texture; mSoft.uniforms.step.value.set(2 / W, 0); draw(mSoft, beams2)
     mSoft.uniforms.map.value = beams2.texture; mSoft.uniforms.step.value.set(0, 2 / H); draw(mSoft, beams) }
     draw(mPre, pre); draw(mBokeh, rough); mFill.uniforms.step.value.set(1 / rough.width, 1 / rough.height); draw(mFill, bokeh)
     if (discScene) { const auto = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(bokeh); renderer.render(discScene, camera); renderer.autoClear = auto }
@@ -213,7 +232,7 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
   // The first time something is drawn it costs far more than ever after. So each thing is drawn once
   // where nobody sees it, one per frame, before any of it is shown. `shadows` draws the shadow it throws on the way, too.
   async function rehearse(things, lights, sky, pause, {tell = () => {}, shadows = false} = {}) {
-    const eye = camera.clone(), all = lights, spot = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: frame.samples}), plain = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType})
+    const eye = camera.clone(), all = lights, spot = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: frame.samples, resolveDepthBuffer: false}), plain = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType})
     const bare = scene.background, auto = renderer.shadowMap.autoUpdate, target = renderer.getRenderTarget()
     eye.layers.set(5); for (const l of all) l.layers.enable(5)
     let start = performance.now()
@@ -230,5 +249,5 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
   const pace = createPace()
   function adapt(ms) { const q = pace(ms); if (q !== quality) { quality = q; stale = true } }
   // The size is asked for on the way to a render(), so a new one is taken on here already.
-  return {renderer, samples, focusAll() { common.sharp.value.set(0, 1e3) }, render, adapt, anew: pace.anew, warm, rehearse, forget: steady.forget, size: () => { fit(); return [W, H] }, quality: () => quality, hold(w, h) { fixed = [w, h]; stale = true; steady.forget() }, release() { fixed = null; stale = true; steady.forget() }}
+  return {renderer, samples, focusAll() { common.sharp.value.set(0, 1e3) }, render, adapt, anew: pace.anew, warm, rehearse, forget() { shadeClear = beamsClear = false; steady.forget() }, size: () => { fit(); return [W, H] }, quality: () => quality, hold(w, h) { fixed = [w, h]; stale = true; steady.forget() }, release() { fixed = null; stale = true; steady.forget() }}
 }

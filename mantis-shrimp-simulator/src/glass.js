@@ -11,7 +11,7 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
   const random = stream(), Z = z, group = new T.Group(), state = {damage: 0, hits: 0, broken: false, tape: null, pieces: [], map: null}
   // ---- the pane itself: what it mirrors, specks of algae, beads of water outside
   const uni = {...shared, tips: {value: Array.from({length: MOST}, () => new T.Vector4(0, 0, 0, 0))}, count: {value: 0}, wetness: {value: 0}, see: {value: 0}, hot: {value: new T.Vector4(0, 0, 0, 0)}, tapeAt: {value: new T.Vector4(0, 0, 0, 0)}, leaks: {value: Array.from({length: 8}, () => new T.Vector4(0, 0, -1, 0))}, pieces: {value: null}}
-  const pane = new T.Mesh(new T.PlaneGeometry(TANK.x * 2, TANK.top + .5), new T.ShaderMaterial({uniforms: uni, transparent: true, depthWrite: false, side: T.DoubleSide, premultipliedAlpha: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
+  const pane = new T.Mesh(new T.PlaneGeometry(TANK.x * 2, TANK.top + .5), new T.ShaderMaterial({uniforms: uni, transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, premultipliedAlpha: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
     vertexShader: 'varying vec3 vWorldP;varying vec2 q;void main(){vec4 w=modelMatrix*vec4(position,1.);vWorldP=w.xyz;q=vec2(w.x,w.y);gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: `
     varying vec3 vWorldP;varying vec2 q;uniform vec4 tips[${MOST}];uniform vec4 hot;uniform int count;uniform float wetness,see;uniform vec4 leaks[8];uniform sampler2D pieces;${WATER}${NOISE}
     void main(){
@@ -43,8 +43,11 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
   // ---- the cracks. Each is a wall through the thickness of the pane: a bright edge on the inner face, another on the
   // outer one, and between them a band that mirrors the lamp from one side and is dark from the other.
   const cap = coarse ? 3600 : 6000, THICK = thin < 1 ? .004 : .050, pack = Array.from({length: 5}, () => new T.InstancedBufferAttribute(new Float32Array(cap * 4), 4)), g = new T.InstancedBufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, -1, 2, 1, -1, 2, 0, 1, 2, 1, 1, 2], 3)); g.setIndex([0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6, 8, 9, 10, 9, 11, 10])
+  g.setAttribute('position', new T.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, -1, 2, 1, -1, 2, 0, 1, 2, 1, 1, 2], 3)); g.setIndex([4, 5, 6, 5, 7, 6, 0, 1, 2, 1, 3, 2, 8, 9, 10, 9, 11, 10])
   ;['ab', 'life', 'off', 'wide', 'lay'].forEach((k, i) => g.setAttribute(k, pack[i])); g.instanceCount = 0
+  const wallG = new T.InstancedBufferGeometry(), lineG = new T.InstancedBufferGeometry()
+  for (const v of [wallG, lineG]) { v.setIndex(g.index); for (const k in g.attributes) v.setAttribute(k, g.attributes[k]); v.instanceCount = 0 }
+  wallG.setDrawRange(0, 6); lineG.setDrawRange(6, 12)
   // Two passes over the same pieces: the thin edges are in focus, the wall between them never touches the depth.
   const crackLook = wall => new T.ShaderMaterial({uniforms: {...uni, clock: {value: 0}, screen}, transparent: true, depthWrite: !wall, side: T.DoubleSide, premultipliedAlpha: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
     vertexShader: `attribute vec4 ab,life,off,wide,lay;uniform float clock,time;uniform vec2 screen;uniform vec4 leaks[8];varying float vFlash;varying vec3 vWorldP,vNw;varying float vSide,vKind,vS,vRem,vOn,vSeed,vJoined;
@@ -58,9 +61,8 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
       vSide=position.y;vec3 along=vec3(n.y,-n.x,0.),across=vec3(o,${THICK.toFixed(4)});vNw=normalize(cross(along,across));vWorldP=q;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);}`,
     fragmentShader: `varying vec3 vWorldP,vNw;varying float vSide,vKind,vS,vRem,vOn,vSeed,vJoined,vFlash;uniform float see;${WATER}${NOISE}
     void main(){
-      if(vOn<.5||${wall ? 'abs(vKind-1.)>.4' : 'abs(vKind-1.)<.6'})discard;vec3 V=normalize(cameraPosition-vWorldP);float f=dot(V,vNw),grain=vn(vec3(vWorldP.xy*17.,vSeed*9.));vec3 c;float a;
-      if(abs(vKind-1.)>.5){float e=1.-abs(vSide),glint=smoothstep(.62,.95,vn(vec3(vWorldP.xy*9.+V.xy*7.,2.)));float gone=smoothstep(.22,.62,vn(vec3(vWorldP.xy*3.7+V.xy*2.5,vSeed*3.)));a=(.10+.78*glint+.40*grain)*(.12+.88*gone)*(vKind<.5?1.25:1.)*smoothstep(0.,.55,e)*(vKind>1.5?.55:1.);c=vec3(.82,.98,1.)*(.22+.55*grain+2.3*glint)*smoothstep(0.,.55,e)*(vKind>1.5?.45:1.);}
-      else{
+      if(vOn<.5)discard;vec3 V=normalize(cameraPosition-vWorldP);float f=dot(V,vNw),grain=vn(vec3(vWorldP.xy*17.,vSeed*9.));vec3 c;float a;
+      ${wall ? `
         // Mostly you look straight through it. What shows is a mirror that waves a little: the dark tank, the lamp, and the
         // lights of the tree as sharp glints, strongest where you look at it from half aside.
         vec3 N=normalize((f>0.?vNw:-vNw)+.16*(vec3(vn(vec3(vS*6.,vSeed*9.,vSide)),vn(vec3(vS*7.,vSeed*5.,3.+vSide)),grain)-.5)),R=reflect(-V,N);float aside=exp(-(abs(f)-.62)*(abs(f)-.62)/.09),lamp=smoothstep(.30,.72,R.y)*smoothstep(.25,.7,vn(vec3(vWorldP.xy*2.6,vSeed*7.)));
@@ -71,18 +73,29 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
         // just behind the tip the gap is thinner than light is long, and shows it
         float path=vRem*2300.;vec3 bow=pow(abs(sin(3.14159*path/vec3(610.,540.,455.))),vec3(2.));float thinner=exp(-vRem*5.5)*(1.-vJoined*.6);c=mix(c,bow*.95,thinner*.75);a=mix(a,.50,thinner*.6);
         c*=max(a,.12);
-      }
-      c+=vec3(1.,.96,.86)*vFlash*(abs(vKind-1.)>.5?2.6*smoothstep(0.,.5,1.-abs(vSide)):.35);a=max(a,min(.9,vFlash)*(abs(vKind-1.)>.5?1.:.3)*smoothstep(0.,.5,1.-abs(vSide)));c*=1.-.6*see;a*=1.-.5*see;gl_FragColor=vec4(dimmed(c,vWorldP)-dimmed(vec3(0.),vWorldP)*(1.-a*.0)*step(1.,0.),a);}`})
-  const walls = new T.Mesh(g, crackLook(true)), lines = new T.Mesh(g, crackLook(false)); walls.frustumCulled = false; walls.renderOrder = 5.5; group.add(walls); lines.frustumCulled = false; lines.renderOrder = 6; group.add(lines)
+        c+=vec3(1.,.96,.86)*vFlash*.35;a=max(a,min(.9,vFlash)*.3*smoothstep(0.,.5,1.-abs(vSide)));
+      ` : `
+        float e=1.-abs(vSide),glint=smoothstep(.62,.95,vn(vec3(vWorldP.xy*9.+V.xy*7.,2.)));float gone=smoothstep(.22,.62,vn(vec3(vWorldP.xy*3.7+V.xy*2.5,vSeed*3.)));a=(.10+.78*glint+.40*grain)*(.12+.88*gone)*(vKind<.5?1.25:1.)*smoothstep(0.,.55,e)*(vKind>1.5?.55:1.);c=vec3(.82,.98,1.)*(.22+.55*grain+2.3*glint)*smoothstep(0.,.55,e)*(vKind>1.5?.45:1.);
+        c+=vec3(1.,.96,.86)*vFlash*2.6*smoothstep(0.,.5,1.-abs(vSide));a=max(a,min(.9,vFlash)*smoothstep(0.,.5,1.-abs(vSide)));
+      `}
+      c*=1.-.6*see;a*=1.-.5*see;gl_FragColor=vec4(dimmed(c,vWorldP)-dimmed(vec3(0.),vWorldP)*(1.-a*.0)*step(1.,0.),a);}`})
+  const walls = new T.Mesh(wallG, crackLook(true)), lines = new T.Mesh(lineG, crackLook(false)); walls.frustumCulled = false; walls.renderOrder = 5.5; group.add(walls); lines.frustumCulled = false; lines.renderOrder = 6; group.add(lines)
   // ---- loose pieces: cut off on all sides they lean a little, so what you see through them and in them jumps at the edge
-  const pw = 640, ph = Math.round(pw * (TANK.top + .25) / (TANK.x * 2)), piecePixels = new Uint8Array(pw * ph * 4), pieceTex = new T.DataTexture(piecePixels, pw, ph); uni.pieces = {value: pieceTex}; pane.material.uniforms.pieces = uni.pieces; let looseMesh = null
+  let piecePixels = null, pieceTex = null, pixels = null, looseMesh = null
+  if (thin === 1) {
+    const pw = 640, ph = Math.round(pw * (TANK.top + .25) / (TANK.x * 2))
+    piecePixels = new Uint8Array(pw * ph * 4); pieceTex = new T.DataTexture(piecePixels, pw, ph); pixels = new Uint32Array(piecePixels.buffer)
+  } else {
+    pieceTex = new T.DataTexture(new Uint8Array(4), 1, 1); pieceTex.needsUpdate = true
+  }
+  uni.pieces = {value: pieceTex}; pane.material.uniforms.pieces = uni.pieces
   if (thin === 1) {
     looseMesh = new T.Mesh(new T.PlaneGeometry(TANK.x * 2, TANK.top + .25), soak(new T.MeshPhysicalMaterial({color: '#ffffff', roughness: 0, transmission: coarse ? 0 : 1, transparent: coarse, opacity: coarse ? .06 : 1, ior: 1.5, thickness: .55, fog: false, side: T.DoubleSide, envMapIntensity: 1.1, specularIntensity: 1, depthWrite: false}), {uniforms: {pieces: uni.pieces}, head: 'uniform sampler2D pieces;vec2 lean1=vec2(0.);',
       color: `{vec4 pc=texture2D(pieces,vec2((vWorldP.x+${TANK.x.toFixed(3)})/${(TANK.x * 2).toFixed(3)},vWorldP.y/${(TANK.top + .25).toFixed(3)}));if(pc.b<.3||pc.b>.8)discard;lean1=(pc.rg-.5)*2.;}`, normal: `normal=normalize((viewMatrix*vec4(normalize(vec3(lean1*.17,sign(cameraPosition.z-${Z.toFixed(2)}))),0.)).xyz);`}))
     looseMesh.position.set(0, (TANK.top + .25) / 2, Z + .035); looseMesh.renderOrder = 4; looseMesh.visible = false; group.add(looseMesh)
   }
   // bruises: the white crushed spot at every hit
-  const bruise = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({uniforms: uni, transparent: true, depthWrite: false, side: T.DoubleSide, vertexShader: 'varying vec2 p;varying vec3 vWorldP;varying float s;void main(){p=position.xy*2.;s=instanceMatrix[3][0]*7.3;vec4 w=instanceMatrix*vec4(position,1.);vWorldP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: `varying vec2 p;varying vec3 vWorldP;varying float s;${WATER}${NOISE}void main(){float r=length(p),a=atan(p.y,p.x),n=vn(vec3(p*7.,s)),e=smoothstep(.55+.35*vn(vec3(cos(a)*3.,sin(a)*3.,s)),.1,r);gl_FragColor=vec4(dimmed(vec3(.80,.86,.86)*(.35+.75*n*n+.35*vn(vec3(p*23.,s+4.))),vWorldP),e*(.45+.4*n));}`}), 80); bruise.count = 0; bruise.frustumCulled = false; bruise.renderOrder = 7; group.add(bruise)
+  const bruise = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({uniforms: uni, transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, vertexShader: 'varying vec2 p;varying vec3 vWorldP;varying float s;void main(){p=position.xy*2.;s=instanceMatrix[3][0]*7.3;vec4 w=instanceMatrix*vec4(position,1.);vWorldP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: `varying vec2 p;varying vec3 vWorldP;varying float s;${WATER}${NOISE}void main(){float r=length(p),a=atan(p.y,p.x),n=vn(vec3(p*7.,s)),e=smoothstep(.55+.35*vn(vec3(cos(a)*3.,sin(a)*3.,s)),.1,r);gl_FragColor=vec4(dimmed(vec3(.80,.86,.86)*(.35+.75*n*n+.35*vn(vec3(p*23.,s+4.))),vWorldP),e*(.45+.4*n));}`}), 80); bruise.count = 0; bruise.frustumCulled = false; bruise.renderOrder = 7; group.add(bruise)
   const m4 = new T.Matrix4(), X = TANK.x, HIGH = TANK.top + .25, cracks = createCracks({width: X * 2, height: HIGH, random, most: cap - 60, mini: thin < 1}), {tips} = cracks
   let drawn = 0, cutAt = Infinity, events = []
   const leaning = (t, s) => (t.tiltA ??= (random() - .5) * .026, t.tiltP ??= random() * 6, thin < 1 ? 0 : t.tiltA + .010 * sin(s * 3.7 + t.tiltP) + .006 * sin(s * 11 + t.tiltP * 3))
@@ -91,10 +104,10 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
   const taped = t => state.tape && hypot(t.x - state.tape.x, t.y - state.tape.y) < state.tape.r
   const pull = t => t.done ? 0 : Math.sqrt(.12 + t.len) * (.55 + .75 * (TANK.top - max(0, t.y)) / TANK.top) * (t.side ? .72 : 1) * (taped(t) ? .25 : 1)
   function refresh() {
-    const live = tips.filter(t => !t.done).sort((a, b) => pull(b) - pull(a)); uni.count.value = min(MOST, live.length); live.slice(0, MOST).forEach((t, i) => uni.tips.value[i].set(t.x, t.y, pull(t) * (i === 0 ? .60 : .22), t.dir)); g.instanceCount = drawn = cracks.segs.length; for (const p of pack) p.needsUpdate = true
+    const live = tips.filter(t => !t.done).sort((a, b) => pull(b) - pull(a)); uni.count.value = min(MOST, live.length); live.slice(0, MOST).forEach((t, i) => uni.tips.value[i].set(t.x, t.y, pull(t) * (i === 0 ? .60 : .22), t.dir)); wallG.instanceCount = lineG.instanceCount = g.instanceCount = drawn = cracks.segs.length; for (const p of pack) p.needsUpdate = true
     state.hot = live[0] || null; if (state.hot) uni.hot.value.set(state.hot.x, state.hot.y, 1, 0); else uni.hot.value.set(0, 0, 0, 0); uni.wetness.value = max(0, min(.42, (state.damage - .25) * .7)); return live
   }
-  const pixels = new Uint32Array(piecePixels.buffer), paint = (look, label) => { for (let c = 0; c < pixels.length; c++) pixels[c] = look[label[c]] }
+  const paint = (look, label) => { if (!pixels) return; for (let c = 0; c < pixels.length; c++) pixels[c] = look[label[c]] }
   // Which parts of the pane hang loose now. Each gets a lean of its own and keeps it.
   function sortPieces() {
     const r = cracks.regions(), old = state.pieces, list = []; for (const q of r.list) if (q !== r.main && q.area < 6) { const was = old.find(o => hypot(o.x - q.x, o.y - q.y) < .10 && abs(o.area - q.area) < q.area * .5 + .01); list.push(Object.assign(q, {lx: was?.lx ?? (random() - .5) * 2, ly: was?.ly ?? (random() - .5) * 2, hole: was?.hole || false})) }
@@ -137,7 +150,7 @@ export function createGlass({coarse = false, z = TANK.z, thin = 1} = {}) {
     if (!mini) for (const m of joints.slice(0, 2)) events.push({...m, kind: 'joint'})
     state.damage += gain * (state.tape && hypot(x - state.tape.x, y - state.tape.y) < state.tape.r ? .55 : 1); refresh(); return {kind, gain, joined, mate: r.mate, met: joints, until, end: cutAt, left: max(0, 1 - state.damage), hot: state.hot}
   }
-  function reset() { random.rewind(); drop(); cracks.clear(); state.joints = 0; events = []; cutAt = Infinity; Object.assign(state, {damage: 0, hits: 0, broken: false, tape: null, hot: null, pieces: [], map: null}); bruise.count = 0; uni.wetness.value = 0; for (const l of uni.leaks.value) l.set(0, 0, -1, 0); piecePixels.fill(0); pieceTex.needsUpdate = true; if (looseMesh) looseMesh.visible = false; refresh(); group.visible = true }
+  function reset() { random.rewind(); drop(); cracks.clear(); state.joints = 0; events = []; cutAt = Infinity; Object.assign(state, {damage: 0, hits: 0, broken: false, tape: null, hot: null, pieces: [], map: null}); bruise.count = 0; uni.wetness.value = 0; for (const l of uni.leaks.value) l.set(0, 0, -1, 0); if (piecePixels) { piecePixels.fill(0); pieceTex.needsUpdate = true } if (looseMesh) looseMesh.visible = false; refresh(); group.visible = true }
   // ---- what comes out: the piece turns over and drops, and the water follows it in a bow
   const shards = [], jets = [], glassy = thin < 1 ? null : new T.MeshPhysicalMaterial({color: coarse ? '#7fc4b4' : '#e6fffb', roughness: .02, clearcoat: 1, transmission: coarse ? 0 : 1, transparent: coarse, opacity: coarse ? .38 : 1, ior: 1.5, thickness: .2, attenuationColor: new T.Color('#5fd8c8'), attenuationDistance: 14, fog: false, envMapIntensity: coarse ? .5 : 1.8, side: T.DoubleSide}), jetG = thin < 1 ? null : new T.CylinderGeometry(1, 1, 1, 14, 30, true), jetU = {...shared}
   // Six spouts and one splinter wait unseen from the start, so that no shader has to be built in the middle of a blow.
@@ -157,5 +170,5 @@ const j = spouts[jets.length]; if (!j) return; j.material.uniforms.at.value.set(
     if (clock >= cutAt) { cutAt = Infinity; if (thin === 1) sortPieces() }
     let now = []; if (events.length) { now = events.filter(e => e.t <= clock); if (now.length) events = events.filter(e => e.t > clock); for (const e of now) { state.joints++; const l = uni.leaks.value[state.leak = ((state.leak ?? -1) + 1) % 8]; l.set(e.x, e.y, shared.time.value, random()) } } return now
   }
-  reset(); return {group, pane, lines, walls, unseen: [looseMesh, bruise, splinter, spouts[0]], loose: looseMesh, tips, cracks, state, hit, reset, update, refresh, pull, sortPieces, pieceAt, allPieces, practise}
+  reset(); return {group, pane, lines, walls, pieceTex, unseen: [looseMesh, bruise, splinter, spouts[0]], loose: looseMesh, tips, cracks, state, hit, reset, update, refresh, pull, sortPieces, pieceAt, allPieces, practise}
 }

@@ -2,8 +2,14 @@
 // In the tank everything passes a low-pass filter, the carol from the living room too. When the glass goes, the filter opens.
 import {FILM} from './film.js'
 const hz = n => 440 * 2 ** ((n - 69) / 12)
+const noises = new WeakMap()
+function noiseOf(ctx) {
+  let b = noises.get(ctx)
+  if (!b) { const len = ctx.sampleRate * 2; b = ctx.createBuffer(1, len, ctx.sampleRate); const d = b.getChannelData(0); let s = 7; for (let i = 0; i < len; i++) { s = Math.imul(s, 1664525) + 1013904223 | 0; d[i] = s / 2147483648 } noises.set(ctx, b) }
+  return b
+}
 function kit(ctx, out, t0) {
-  const len = ctx.sampleRate * 2, noise = ctx.createBuffer(1, len, ctx.sampleRate), d = noise.getChannelData(0); let s = 7; for (let i = 0; i < len; i++) { s = Math.imul(s, 1664525) + 1013904223 | 0; d[i] = s / 2147483648 }
+  const noise = noiseOf(ctx)
   const env = (g, a, v, dur, t) => { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + dur) }
   const hiss = ({f, f1 = f, d: dur, v, q = 1, type = 'bandpass', a = .002, t = 0, to = out}) => { const b = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); t += t0(); b.buffer = noise; b.loop = true; fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f, t); fl.frequency.exponentialRampToValueAtTime(f1, t + dur); env(g, a, v, dur, t); b.connect(fl).connect(g).connect(to); b.start(t, (t * 7.3) % 1.5); b.stop(t + a + dur + .05) }
   const tone = ({f, f1 = f, d: dur, v, type = 'sine', a = .002, t = 0, to = out}) => { const o = ctx.createOscillator(), g = ctx.createGain(); t += t0(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); env(g, a, v, dur, t); o.connect(g).connect(to); o.start(t); o.stop(t + a + dur + .05) }
@@ -41,29 +47,70 @@ export const cues = {
 // Deck the Halls, an old Welsh tune in nobody's hands: note, length in eighths
 const CAROL = [[79, 3], [77, 1], [76, 2], [74, 2], [72, 2], [74, 2], [76, 2], [72, 2], [74, 1], [76, 1], [77, 1], [74, 1], [76, 3], [74, 1], [72, 2], [71, 2], [72, 4]], TUNE = [...CAROL, ...CAROL, [74, 3], [76, 1], [77, 2], [74, 2], [76, 3], [77, 1], [79, 2], [74, 2], [76, 1], [78, 1], [79, 2], [81, 1], [83, 1], [84, 2], [83, 2], [81, 2], [79, 4], ...CAROL.slice(0, 8), [81, 1], [81, 1], [81, 1], [81, 1], [79, 3], [77, 1], [76, 2], [74, 2], [72, 4], [0, 8]]
 export function createAudio() {
-  let ctx = null, master, wet, low, music, k, next = 0, at = 0, timer = 0, on = false, slow = 1, wanted = true
+  let ctx = null, master, wet, low, music, k, mk, next = 0, at = 0, timer = 0, suspendTimer = 0, on = false, asleep = false, slow = 1, wanted = true, lastLow = 5200, lastMusic = 520
+  const hidden = () => typeof document !== 'undefined' && document.hidden
+  const stopTimer = () => { if (timer) { clearInterval(timer); timer = 0 } }
+  const startTimer = () => { if (!timer && ctx && on && !asleep && !hidden() && ctx.state === 'running') { next = Math.max(next, ctx.currentTime + .1); timer = setInterval(tick, 60) } }
+  const cancelSuspend = () => { if (suspendTimer) { clearTimeout(suspendTimer); suspendTimer = 0 } }
+  const resumeCtx = () => {
+    if (!ctx || !on || asleep || hidden()) return
+    cancelSuspend()
+    const p = ctx.resume?.()
+    if (p && typeof p.then === 'function') p.then(startTimer).catch(() => {})
+    else startTimer()
+  }
+  const suspendCtx = () => { stopTimer(); cancelSuspend(); ctx?.suspend?.()?.catch?.(() => {}) }
+  function tick() {
+    if (!on || asleep || !ctx || ctx.state !== 'running') { stopTimer(); return }
+    while (next < ctx.currentTime + .25) { const [n, l] = TUNE[at++ % TUNE.length]; if (n) { mk.tone({f: hz(n), d: .30 + l * .09, v: .13, type: 'triangle', t: next}); mk.tone({f: hz(n) * 2.001, d: .35, v: .05, t: next}); mk.tone({f: hz(n - 24), d: .3, v: .10, t: next, type: 'triangle'}) } next += l * .165 * slow }
+    if (r() < .05) cues.bubble(k); if (r() < .018) for (let i = 0, n = 3 + r() * 5; i < n; i++) cues.bubble(k, i * (.05 + .05 * r()))
+  }
   function boot() {
-    ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = 0; const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -12; lim.ratio.value = 7; const top = ceiling(ctx); master.connect(lim).connect(top.in); top.out.connect(ctx.destination)
-    low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 5200; low.connect(master)
+    const AC = globalThis.AudioContext || globalThis.webkitAudioContext
+    if (!AC) return false
+    ctx = new AC(); master = ctx.createGain(); master.gain.value = 0; const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -12; lim.ratio.value = 7; const top = ceiling(ctx); master.connect(lim).connect(top.in); top.out.connect(ctx.destination)
+    low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 5200; low.connect(master); lastLow = 5200
     const ir = ctx.createBuffer(2, ctx.sampleRate * 1.4, ctx.sampleRate); for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length) ** 3.2 } wet = ctx.createConvolver(); wet.buffer = ir; const send = ctx.createGain(); send.gain.value = .22; low.connect(send).connect(wet).connect(master)
     k = kit(ctx, low, () => ctx.currentTime)
-    music = ctx.createBiquadFilter(); music.type = 'lowpass'; music.frequency.value = 520; const mg = ctx.createGain(); mg.gain.value = .72; music.connect(mg).connect(master); const mk = kit(ctx, music, () => 0)
+    music = ctx.createBiquadFilter(); music.type = 'lowpass'; music.frequency.value = 520; const mg = ctx.createGain(); mg.gain.value = .72; music.connect(mg).connect(master); mk = kit(ctx, music, () => 0); lastMusic = 520
     // the pump: a hum, and water running
     const hum = ctx.createOscillator(), hg = ctx.createGain(); hum.frequency.value = 98; hg.gain.value = .0057; hum.connect(hg).connect(master); hum.start(); const hum2 = ctx.createOscillator(), h2 = ctx.createGain(); hum2.type = 'triangle'; hum2.frequency.value = 196.6; h2.gain.value = .0019; hum2.connect(h2).connect(master); hum2.start()
     next = ctx.currentTime + .4
-    timer = setInterval(() => { if (!on || ctx.state !== 'running') { next = Math.max(next, ctx.currentTime + .1); return } while (next < ctx.currentTime + .25) { const [n, l] = TUNE[at++ % TUNE.length]; if (n) { mk.tone({f: hz(n), d: .30 + l * .09, v: .13, type: 'triangle', t: next}); mk.tone({f: hz(n) * 2.001, d: .35, v: .05, t: next}); mk.tone({f: hz(n - 24), d: .3, v: .10, t: next, type: 'triangle'}) } next += l * .165 * slow } if (r() < .05) cues.bubble(k); if (r() < .018) for (let i = 0, n = 3 + r() * 5; i < n; i++) cues.bubble(k, i * (.05 + .05 * r())) }, 60)
-    document.addEventListener('visibilitychange', rest)
+    ctx.addEventListener?.('statechange', () => { if (ctx.state === 'running' && on && !asleep && !hidden()) startTimer(); else { stopTimer(); if (ctx.state === 'interrupted' && on && !asleep && !hidden()) resumeCtx() } })
+    if (typeof globalThis.document?.addEventListener === 'function') globalThis.document.addEventListener('visibilitychange', rest)
+    if (typeof globalThis.addEventListener === 'function') globalThis.addEventListener('pageshow', rest)
+    startTimer()
+    return true
   }
-  const rest = () => { if (!ctx) return; if (on && !document.hidden) ctx.resume(); else ctx.suspend() }
+  const rest = () => { if (!ctx) return; if (on && !asleep && !hidden()) resumeCtx(); else suspendCtx() }
   return {
     get on() { return on }, get wanted() { return wanted },
-    wake() { if (wanted && !on) this.set(true) },
-    set(x) { wanted = on = x; if (on && !ctx) boot(); if (on) ctx.resume(); if (ctx) master.gain.setTargetAtTime(on ? .95 : 0, ctx.currentTime, .05); return on },
+    wake() { if (wanted && !on) this.set(true); else if (on && ctx && ctx.state !== 'running') resumeCtx() },
+    set(x) {
+      wanted = on = !!x; cancelSuspend()
+      if (on) {
+        if (!ctx && !boot()) return on
+        master.gain.setTargetAtTime(.95, ctx.currentTime, .05); resumeCtx()
+      } else if (ctx) {
+        stopTimer()
+        master.gain.setTargetAtTime(0, ctx.currentTime, .05)
+        suspendTimer = setTimeout(() => { suspendTimer = 0; if (!on && ctx && ctx.state === 'running') ctx.suspend?.()?.catch?.(() => {}) }, 220)
+      }
+      return on
+    },
     toggle() { return this.set(!on) },
+    sleep(off) { asleep = !!off; if (!ctx) return; if (asleep) suspendCtx(); else if (on && !hidden()) resumeCtx() },
     tape: [], now: 0,
     play(name, a) { if (FILM) this.tape.push([this.now, name, a]); if (on && ctx?.state === 'running') cues[name](k, a) },
     // `deep` 0 to 1: how far time has slowed. `open`: the glass is gone.
-    mood(deep, open) { if (FILM && this.last !== (this.last = `${deep > .5} ${!!open}`)) this.tape.push([this.now, '', deep > .5, !!open]); if (!on || !ctx) return; const t = ctx.currentTime; low.frequency.setTargetAtTime(open ? 16000 : 5200 - 3600 * deep, t, .05); music.frequency.setTargetAtTime(open ? 6500 : deep > .5 ? 160 : 520, t, open ? .25 : .06); slow = deep > .5 ? 3 : 1 },
+    mood(deep, open) {
+      if (FILM && this.last !== (this.last = `${deep > .5} ${!!open}`)) this.tape.push([this.now, '', deep > .5, !!open])
+      slow = deep > .5 ? 3 : 1
+      if (!on || !ctx) return
+      const lowTarget = open ? 16000 : 5200 - 3600 * deep, musicTarget = open ? 6500 : deep > .5 ? 160 : 520, t = ctx.currentTime
+      if (Math.abs(lowTarget - lastLow) > 1) { lastLow = lowTarget; low.frequency.setTargetAtTime(lowTarget, t, .05) }
+      if (Math.abs(musicTarget - lastMusic) > 1) { lastMusic = musicTarget; music.frequency.setTargetAtTime(musicTarget, t, open ? .25 : .06) }
+    },
     // The same cues, pump, carol and filters, for a stretch of film.
     async track(from, seconds) {
       const rate = 44100, c = new OfflineAudioContext(2, Math.ceil((from + seconds + .1) * rate), rate), out = c.createGain(), low = c.createBiquadFilter(), mus = c.createBiquadFilter(), mg = c.createGain(), lim = c.createDynamicsCompressor(); lim.threshold.value = -12; lim.ratio.value = 7; out.gain.value = .95; const top = ceiling(c); out.connect(lim).connect(top.in); top.out.connect(c.destination); low.type = mus.type = 'lowpass'; low.frequency.value = 5200; mus.frequency.value = 520; mg.gain.value = .72; low.connect(out); mus.connect(mg).connect(out)

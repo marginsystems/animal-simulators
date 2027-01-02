@@ -10,9 +10,11 @@ export function windowSky() {
   const yaw = 2 * Math.PI * (2269.5 / 4096 - .5) - Math.atan2(-6.05, 1.95)
   const height = Math.tan((.5 - 556.5 / 2048) * Math.PI) * Math.hypot(6.05, 1.95) / 4.7
   const c = Math.cos(yaw), s = Math.sin(yaw)
+  const fallback = new T.DataTexture(new Uint8Array(4), 1, 1)
+  fallback.needsUpdate = true
   const uniforms = {
     orientation: {value: new T.Matrix3().set(c, 0, -s, 0, height, 0, s, 0, c)},
-    panorama: {value: new T.DataTexture(new Uint8Array(4), 1, 1)},
+    panorama: {value: fallback},
     photo: {value: 0},
     power: {value: 1}
   }
@@ -51,14 +53,28 @@ export function windowSky() {
   // The start never waits for this, and neither does the page's load event, which an image element would hold back.
   // Whoever calls hang() decides when: handing a picture this size to the graphics card takes a moment, which nobody
   // should feel in the middle of a round.
-  const photograph = fetch('./skies/moonlit_golf/moonlit_golf_4k.webp').then(r => r.blob()).then(b => createImageBitmap(b)).then(image => {
-    if (image.width !== 4096 || image.height !== 2048) throw new Error('Expected the full 4096 × 2048 panorama')
+  const load = () => fetch('./skies/moonlit_golf/moonlit_golf_4k.webp').then(r => r.blob()).then(b => createImageBitmap(b)).then(image => {
+    if (image.width !== 4096 || image.height !== 2048) { image.close?.(); throw new Error('Expected the full 4096 × 2048 panorama') }
     const texture = new T.Texture(image)
     texture.flipY = false // it has no effect on a bitmap, so the shader reads the picture upside down
     texture.wrapS = T.RepeatWrapping
+    texture.onUpdate = () => { texture.onUpdate = null; image.close?.() }
     texture.needsUpdate = true
     return texture
   }).catch(error => console.warn('Window panorama unavailable', error))
-  const hang = texture => { uniforms.panorama.value = texture; uniforms.photo.value = 1 }
-  return {night, photograph, hang}
+  const photograph = load()
+  const hang = texture => {
+    const prev = uniforms.panorama.value
+    uniforms.panorama.value = texture
+    uniforms.photo.value = 1
+    if (prev && prev !== fallback && prev !== texture) { prev.image?.close?.(); prev.dispose() }
+  }
+  const reload = (lost = false) => {
+    const prev = uniforms.panorama.value
+    uniforms.panorama.value = fallback
+    uniforms.photo.value = 0
+    if (prev && prev !== fallback) { prev.image?.close?.(); if (!lost) prev.dispose() }
+    return load().then(texture => { if (texture) hang(texture); return texture })
+  }
+  return {night, photograph, hang, reload}
 }

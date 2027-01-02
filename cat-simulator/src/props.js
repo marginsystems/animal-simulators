@@ -106,12 +106,12 @@ export function createProps(scene, tree, {phone = false} = {}) {
   // --- what is left: shards, glitter, puddles ---
   const S = phone ? 260 : 520, shardG = (() => { const p = [], ix = [], M = 4; for (let j = 0; j <= M; j++) for (let i = 0; i <= j; i++) { const a = i / Math.max(1, j) - .5, y = j / M; p.push(a * y * 1.1, -(a * a * y * y + (y - .5) ** 2) * .9, y - .6) } let o = 0; for (let j = 0; j < M; j++) { for (let i = 0; i <= j; i++) { const a = o + i, b = o + j + 1 + i; ix.push(a, b, b + 1); if (i < j) ix.push(a, b + 1, a + 1) } o += j + 1 } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g })()
   const shards = new T.InstancedMesh(shardG, lit(new T.MeshStandardMaterial({color: '#fff', roughness: .12, metalness: .35, side: T.DoubleSide, forceSinglePass: true, transparent: true}), {key: 'shard', vertex: 'attribute float clear;varying float vClear;//headvClear=clear;', uniforms: {scenery: look.scenery}, head: 'varying float vClear;uniform samplerCube scenery;', colour: 'if(!gl_FrontFacing)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.5,.52),.85);', gloss: 'if(gl_FrontFacing){metalnessFactor=.72;roughnessFactor=.14;}else{metalnessFactor=.92;roughnessFactor=.16;}', final: 'vec3 seen=min(textureLod(scenery,reflect(normalize(wp-cameraPosition),inverseTransformDirection(normal,viewMatrix)),1.2).rgb,vec3(7.));float y=lp.z+.6,side=abs(lp.x)/max(.05,1.1*y),edge=max(smoothstep(.45,.49,side),smoothstep(.965,.99,y));vec3 metal=gl_FrontFacing?diffuseColor.rgb*(.10+seen*1.5)+seen*.10:vec3(.80,.80,.82)*(.03+seen*seen*1.6+seen*.7+bounce(wp,inverseTransformDirection(normal,viewMatrix))*.12);outgoingLight=mix(outgoingLight*.32+metal,mix(diffuseColor.rgb,vec3(1.),.6)*(bounce(wp,vec3(0.,1.,0.))*1.3+.05),edge*.22);{float rim=pow(max(0.,1.-abs(dot(normalize(vViewPosition),normal))),2.);vec3 gleam=(reflectedLight.directSpecular+reflectedLight.indirectSpecular)*1.6+bounce(wp,normal)*(.05+.5*rim)+vec3(.35,.42,.5)*rim*.35;float lum=dot(gleam,vec3(.3,.6,.1));diffuseColor.a=mix(1.,clamp(.07+.5*rim+lum*1.1,0.,1.),vClear);outgoingLight=mix(outgoingLight,gleam/max(.25,diffuseColor.a),vClear);}'}), S), clear = new T.InstancedBufferAttribute(new Float32Array(S), 1); shardG.setAttribute('clear', clear); shards.frustumCulled = false; shards.castShadow = true; for (let i = 0; i < S; i++) { shards.setColorAt(i, c.set('#fff')); shards.setMatrixAt(i, new T.Matrix4().makeScale(0, 0, 0)) } group.add(shards)
-  const bits = []; let turnAt = 0
+  const bits = []; let turnAt = 0, warmed = false, shardsDirty = true, dropsDirty = true
   const M4 = new T.Matrix4(), Q = new T.Quaternion(), X = V(), Y = V(), Z = V(), one = V(1, 1, 1), down = V(0, -1, 0)
   function burst(p, v, size, tint, count, random, power = 1, glass = 0, gold = false) {
     for (let i = 0; i < count; i++) { const k = turnAt = (turnAt + 1) % S, u = random() * 2 - 1, a = random() * 6.283, w = Math.sqrt(1 - u * u), n = V(Math.cos(a) * w, u, Math.sin(a) * w), tiny = i > count * .55, s = size * (tiny ? .12 + random() * .2 : .5 + random() * .6)
       bits[k] = {p: V().copy(p).addScaledVector(n, size * .9), v: V().copy(v).multiplyScalar(.28).addScaledVector(n, (.5 + random() * (tiny ? 2.2 : 1.1)) * power).add(V(0, (.35 + random() * .9) * power, 0)), q: new T.Quaternion().setFromUnitVectors(V(0, 1, 0), n), w: V(random() - .5, random() - .5, random() - .5).multiplyScalar(34), s, rest: false}; if (bits[k].p.y < .004) bits[k].p.y = .004; clear.array[k] = glass; shards.setColorAt(k, c.set(tiny && gold && i % 2 ? '#ffd27a' : tint).multiplyScalar(tiny && gold && i % 2 ? 1.5 : .75 + random() * .6)) }
-    shards.instanceColor.needsUpdate = clear.needsUpdate = true
+    shards.instanceColor.needsUpdate = clear.needsUpdate = true; shardsDirty = true; if (warmed) shards.visible = true
   }
   // Milk and other wet things: drops that stretch as they fly and lie flat where they land.
   const wetGlow = 'outgoingLight+=diffuseColor.rgb*(bounce(wp,inverseTransformDirection(normal,viewMatrix))*1.2+vec3(.075,.062,.05));{vec3 wn=inverseTransformDirection(normal,viewMatrix),to=normalize(wp-cameraPosition);outgoingLight+=min(textureLod(scenery,reflect(to,wn),1.5).rgb,vec3(4.))*(.03+.42*pow(max(0.,1.-abs(dot(to,wn))),4.));}', wetHead = 'uniform samplerCube scenery;' // a thin sheet and a small drop let light through, and the room is in all of them
@@ -138,7 +138,7 @@ export function createProps(scene, tree, {phone = false} = {}) {
     for (const d of live) { const l = run.at(-1); if (l && l.p.distanceTo(d.p) > .011) lay(); run.push(d) } lay()
     ropeG.setDrawRange(0, ix); rope.visible = ix > 0; if (ix) ropeG.index.needsUpdate = ropeG.attributes.position.needsUpdate = ropeG.attributes.normal.needsUpdate = true
   }
-  function drop(p, v, r, tint, soft = 1, chain = false) { const k = wetAt = (wetAt + 1) % D; const d = wet[k] = {p: p.clone(), v: v.clone(), r, flat: 0, soft, k}; if (chain) { d.n = stream.length; d.t = 0; stream.push(d); rope.material.color.set(tint) }; drops.setColorAt(k, c.set(tint)); drops.instanceColor.needsUpdate = true; return d }
+  function drop(p, v, r, tint, soft = 1, chain = false) { const k = wetAt = (wetAt + 1) % D; const d = wet[k] = {p: p.clone(), v: v.clone(), r, flat: 0, soft, k}; if (chain) { d.n = stream.length; d.t = 0; stream.push(d); rope.material.color.set(tint) }; drops.setColorAt(k, c.set(tint)); drops.instanceColor.needsUpdate = true; dropsDirty = true; if (warmed) drops.visible = true; return d }
   // Where it lands it stands up as a thin crown with fingers, and tears. Sheet and drops follow the same throw: a drop shows where the sheet gives way.
   const ROUND = phone ? 44 : 88, ROWS = 8, FROM = .016, LATE = .045, tear = {value: 0}, splash = {p: V(), turn: 0, age: 9}, sheetG = new T.BufferGeometry(), sp = new Float32Array(ROUND * ROWS * 3), sn = new Float32Array(ROUND * ROWS * 3), sq = new Float32Array(ROUND * ROWS * 3), si = []
   for (let j = 0; j < ROWS; j++) for (let i = 0; i < ROUND; i++) { const a = i / ROUND * 6.28319, o = j * ROUND, n = (i + 1) % ROUND; sq.set([Math.cos(a), Math.sin(a), j / (ROWS - 1)], (o + i) * 3); if (j < ROWS - 1) si.push(o + i, o + ROUND + i, o + n, o + n, o + ROUND + i, o + ROUND + n) }
@@ -225,7 +225,7 @@ export function createProps(scene, tree, {phone = false} = {}) {
     }
   }
   function stepDrops(dt) {
-    for (const d of wet) stepDrop(d, dt)
+    for (const d of wet) if (d && d.flat < 1) { stepDrop(d, dt); dropsDirty = true }
     // A burst of spray can recycle a visual slot on mobile before the milk
     // that occupied it has landed. Finish that flight exactly once.
     for (const d of stream) if (d.amount && wet[d.k] !== d) stepDrop(d, dt)
@@ -249,7 +249,7 @@ export function createProps(scene, tree, {phone = false} = {}) {
       drop(milk.rim, v, r * .34, it.spill, .2)
     }
   }
-  function stepBits(dt) { for (let i = 0; i < S; i++) { const b = bits[i]; if (!b || b.rest) continue; b.v.y -= 9.81 * dt; b.p.addScaledVector(b.v, dt); const w = b.w.length(); if (w > .01) b.q.premultiply(Q.setFromAxisAngle(X.copy(b.w).divideScalar(w), w * dt)); let g = .003; const t = PERCHES.table; if (b.p.x > t.x0 && b.p.x < t.x1 && b.p.z > t.z0 && b.p.z < t.z1 && b.p.y > t.y - .06) g = t.y + .003; if (b.p.y < g) { b.p.y = g; if (b.v.y < 0) b.v.y *= -.3; b.v.x *= .72; b.v.z *= .72; b.w.multiplyScalar(.6); if (Math.abs(b.v.y) < .12) { b.rest = true; Y.set(0, 1, 0).applyQuaternion(b.q); b.q.premultiply(Q.setFromUnitVectors(Y, Z.set((i % 7 - 3) * .05, Y.y < 0 ? -1 : 1, (i % 5 - 2) * .06).normalize())) } } } }
+  function stepBits(dt) { let moved = false; for (let i = 0; i < S; i++) { const b = bits[i]; if (!b || b.rest) continue; moved = true; b.v.y -= 9.81 * dt; b.p.addScaledVector(b.v, dt); const w = b.w.length(); if (w > .01) b.q.premultiply(Q.setFromAxisAngle(X.copy(b.w).divideScalar(w), w * dt)); let g = .003; const t = PERCHES.table; if (b.p.x > t.x0 && b.p.x < t.x1 && b.p.z > t.z0 && b.p.z < t.z1 && b.p.y > t.y - .06) g = t.y + .003; if (b.p.y < g) { b.p.y = g; if (b.v.y < 0) b.v.y *= -.3; b.v.x *= .72; b.v.z *= .72; b.w.multiplyScalar(.6); if (Math.abs(b.v.y) < .12) { b.rest = true; Y.set(0, 1, 0).applyQuaternion(b.q); b.q.premultiply(Q.setFromUnitVectors(Y, Z.set((i % 7 - 3) * .05, Y.y < 0 ? -1 : 1, (i % 5 - 2) * .06).normalize())) } } } if (moved) shardsDirty = true }
   function poolMesh(tabletop) {
     const bounds = tabletop ? new T.Vector4((table.x1 + table.x0) / 2, (table.z1 + table.z0) / 2,
       (table.x1 - table.x0) / 2, (table.z1 - table.z0) / 2) : new T.Vector4(RUG.x, RUG.z, RUG.w, RUG.d)
@@ -374,8 +374,18 @@ export function createProps(scene, tree, {phone = false} = {}) {
     baubles.forEach((it, i) => { const s = it.broken ? 0 : it.r; M4.compose(it.body.p, it.body.q, X.set(s, s, s)); ball.setMatrixAt(i, M4); if (it.capLoose) M4.compose(Y.copy(it.body.p).addScaledVector(Z.set(0, 1, 0).applyQuaternion(it.body.q), -1.08 * it.r), it.body.q, X.set(it.r, it.r, it.r)); cap.setMatrixAt(i, M4) }); ball.instanceMatrix.needsUpdate = cap.instanceMatrix.needsUpdate = true
     for (const it of list) { it.object.position.copy(it.body.p); it.object.quaternion.copy(it.body.q) }
     milk.draw()
-    for (let i = 0; i < S; i++) { const b = bits[i]; if (b) shards.setMatrixAt(i, M4.compose(b.p, b.q, X.set(b.s, b.s, b.s))) } shards.instanceMatrix.needsUpdate = true
-    pourOut(); rise(); for (let i = 0; i < D; i++) { const d = wet[i]; if (!d) continue; if (d.roped && !d.flat || d.hide > 0) { drops.setMatrixAt(i, M4.makeScale(0, 0, 0)); continue } const f = d.flat, s = d.v.length(), k = 1 + Math.min(1.6, s * .55) * (d.soft ?? 1) * (1 - Math.min(1, f * 4)); if (f > 0) Q.setFromAxisAngle(Y.set(0, 1, 0), Math.atan2(-d.v.z, d.v.x)); else Q.setFromUnitVectors(Z.set(0, 1, 0), s < .01 ? Y.set(0, 1, 0) : Y.copy(d.v).divideScalar(s)); const wide = Math.min(d.r, .0052) * (1 + f * 1.4), along = 1 + f * Math.min(.9, Math.hypot(d.v.x, d.v.z) * .55); drops.setMatrixAt(i, M4.compose(d.p, Q, f > 0 ? X.set(wide * along, d.r * Math.max(.12, 1 - f), wide) : X.set(d.r / Math.sqrt(k), d.r * k, d.r / Math.sqrt(k)))) } drops.instanceMatrix.needsUpdate = true
+    if (warmed) shards.visible = bits.length > 0
+    if (shardsDirty) {
+      for (let i = 0; i < S; i++) { const b = bits[i]; if (b) shards.setMatrixAt(i, M4.compose(b.p, b.q, X.set(b.s, b.s, b.s))) }
+      shards.instanceMatrix.needsUpdate = true; shardsDirty = false
+    }
+    if (stream.length > 0) { pourOut(); dropsDirty = true } else if (rope.visible) { ropeG.setDrawRange(0, 0); rope.visible = false }
+    rise()
+    if (warmed) drops.visible = wet.length > 0
+    if (dropsDirty) {
+      for (let i = 0; i < D; i++) { const d = wet[i]; if (!d) continue; if (d.roped && !d.flat || d.hide > 0) { drops.setMatrixAt(i, M4.makeScale(0, 0, 0)); continue } const f = d.flat, s = d.v.length(), k = 1 + Math.min(1.6, s * .55) * (d.soft ?? 1) * (1 - Math.min(1, f * 4)); if (f > 0) Q.setFromAxisAngle(Y.set(0, 1, 0), Math.atan2(-d.v.z, d.v.x)); else Q.setFromUnitVectors(Z.set(0, 1, 0), s < .01 ? Y.set(0, 1, 0) : Y.copy(d.v).divideScalar(s)); const wide = Math.min(d.r, .0052) * (1 + f * 1.4), along = 1 + f * Math.min(.9, Math.hypot(d.v.x, d.v.z) * .55); drops.setMatrixAt(i, M4.compose(d.p, Q, f > 0 ? X.set(wide * along, d.r * Math.max(.12, 1 - f), wide) : X.set(d.r / Math.sqrt(k), d.r * k, d.r / Math.sqrt(k)))) }
+      drops.instanceMatrix.needsUpdate = true; dropsDirty = false
+    }
     for (const o of allPools) o.m.scale.set(o.size, 1, o.size)
   }
   function reset() {
@@ -390,10 +400,14 @@ export function createProps(scene, tree, {phone = false} = {}) {
     const z = new T.Matrix4().makeScale(0, 0, 0)
     for (let i = 0; i < D; i++) drops.setMatrixAt(i, z)
     for (let i = 0; i < S; i++) shards.setMatrixAt(i, z)
+    drops.instanceMatrix.needsUpdate = shards.instanceMatrix.needsUpdate = true
+    shardsDirty = dropsDirty = false
+    ropeG.setDrawRange(0, 0); rope.visible = false
+    if (warmed) { shards.visible = false; drops.visible = false }
     for (const o of allPools) { o.m.visible = false; o.size = o.goal = 0 }
     step(1e-3, () => .5, {land() {}})
     draw()
   }
   reset()
-  return {group, list, cookies, baubles, all, star, look, step, draw, reset, free, smash, burst, spill, pools, tablePools, bits, ball, cap}
+  return {group, list, cookies, baubles, all, star, look, step, draw, reset, free, smash, burst, spill, pools, tablePools, bits, ball, cap, shards, drops, warmed() { warmed = true; shards.visible = bits.length > 0; drops.visible = wet.length > 0 }, dirtyShards() { shardsDirty = true }}
 }

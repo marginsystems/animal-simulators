@@ -236,7 +236,7 @@ export function fur(count, fill, random, {face = false, seg = detail.hair, cast 
   if (soft || least !== .12 || whiskers) {
     look = m.look.clone()
     // A whisker adds what it covers to the alpha of the picture. By that the lens knows it, and keeps it sharp in front of what is not.
-    if (soft) Object.assign(look, {alphaToCoverage: false, transparent: true, defines: {SOFT_WHISKER: 1}, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneFactor})
+    if (soft) Object.assign(look, {alphaToCoverage: false, transparent: true, forceSinglePass: true, defines: {SOFT_WHISKER: 1}, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneFactor})
     Object.assign(look.uniforms, field, {screen, breeze, turn, least: {value: least}})
   }
   const o = new T.Mesh(g, look); o.customDepthMaterial = m.cast; o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false

@@ -87,8 +87,10 @@ export function createCracks({width, height, random, most = 5200, mini = false})
     const w = grow(web, pace); r.met.push(...w.met); for (const t of w.touched) r.touched.add(t); return {...r, from, mate, me}
   }
   // ---- what is cut off. The pane is laid out in small squares, cracks are walls, and what cannot be reached is a piece.
-  const W = 640, H = Math.round(W * height / width), S = width / W, label = new Int16Array(W * H), stack = new Int32Array(W * H)
+  const W = 640, H = Math.round(W * height / width), S = width / W
+  let label = null, stack = null
   function regions() {
+    if (!label) { label = new Int16Array(W * H); stack = new Int32Array(W * H) }
     label.fill(-1); const wall = (x, y) => { const i = Math.floor((x + X) / S), j = Math.floor(y / S); if (i >= 0 && j >= 0 && i < W && j < H) label[j * W + i] = -2 }
     for (const s of segs) { const n = Math.ceil(s.len / S * 2) + 1; for (let k = 0; k <= n; k++) { const u = k / n; wall(s.x0 + (s.x1 - s.x0) * u, s.y0 + (s.y1 - s.y0) * u) } }
     const list = []

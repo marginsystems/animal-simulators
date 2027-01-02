@@ -45,16 +45,42 @@ function room(ctx, out) {
   for (const [i, [m, v]] of [[38, .030], [45, .022], [53, .014]].entries()) { const o = ctx.createOscillator(), a = gain(ctx, g, v), w = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = mid(m); w.frequency.value = .05 + i * .023; w.connect(gain(ctx, a.gain, v * .8)); o.connect(a); o.start(); w.start() } return g
 }
 export function createAudio(film = false) {
-  let ctx = null, master = null, hall = null, wet = null, muted = false, level = 0
+  let ctx = null, master = null, hall = null, wet = null, muted = false, level = 0, asleep = false, suspendTimer = 0
   try { muted = localStorage.getItem('octopus-muted') === '1' } catch {}
   const echo = c => { const v = c.createConvolver(), n = c.sampleRate * 1.7 | 0, b = c.createBuffer(2, n, c.sampleRate); let s = 9176; for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); for (let i = 0; i < n; i++) { s = (s * 16807) % 2147483647; d[i] = (s / 1073741823 - 1) * Math.pow(1 - i / n, 3.2) * .5 } } v.buffer = b; return v }
+  const clearSuspend = () => { if (suspendTimer) { clearTimeout(suspendTimer); suspendTimer = 0 } }
+  const resumeSafe = () => { if (ctx && !muted && !asleep && !globalThis.document?.hidden) ctx.resume?.().catch?.(() => {}) }
+  const suspendSafe = () => { if (ctx && ctx.state !== 'closed') ctx.suspend?.().catch?.(() => {}) }
+  const boot = () => {
+    if (ctx) return true
+    const AC = globalThis.AudioContext || globalThis.webkitAudioContext
+    if (!AC) return false
+    ctx = new AC(); master = gain(ctx, ctx.destination, muted ? 0 : .9); const squash = ctx.createDynamicsCompressor(); squash.connect(master); wet = ctx.createGain(); wet.connect(squash); const v = echo(ctx); wet.connect(v); v.connect(gain(ctx, squash, .35)); hall = room(ctx, squash)
+    if (level > 0) hall.gain.setTargetAtTime(level, ctx.currentTime, .5)
+    ctx.addEventListener?.('statechange', () => { if (ctx?.state === 'interrupted') resumeSafe() })
+    return true
+  }
+  const onRecover = () => { if (ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted')) resumeSafe() }
+  if (typeof globalThis.document?.addEventListener === 'function') globalThis.document.addEventListener('visibilitychange', onRecover)
+  if (typeof globalThis.addEventListener === 'function') globalThis.addEventListener('pageshow', onRecover)
   return {
-    get muted() { return muted }, mute(on = !muted) { muted = on; try { localStorage.setItem('octopus-muted', on ? '1' : '0') } catch {} if (master) master.gain.setTargetAtTime(on ? 0 : .9, ctx.currentTime, .03); return muted },
-    wake() { if (!ctx) { ctx = new AudioContext(); master = gain(ctx, ctx.destination, muted ? 0 : .9); const squash = ctx.createDynamicsCompressor(); squash.connect(master); wet = ctx.createGain(); wet.connect(squash); const v = echo(ctx); wet.connect(v); v.connect(gain(ctx, squash, .35)); hall = room(ctx, squash) } ctx.resume() },
+    get muted() { return muted },
+    mute(on = !muted) {
+      muted = !!on; try { localStorage.setItem('octopus-muted', muted ? '1' : '0') } catch {}
+      clearSuspend()
+      if (muted) {
+        if (master) master.gain.setTargetAtTime(0, ctx.currentTime, .03)
+        if (ctx) suspendTimer = setTimeout(() => { suspendTimer = 0; if (muted && ctx?.state === 'running') suspendSafe() }, 220)
+      } else if (boot()) {
+        master.gain.setTargetAtTime(.9, ctx.currentTime, .03); resumeSafe()
+      }
+      return muted
+    },
+    wake() { if (muted) return; clearSuspend(); if (boot()) resumeSafe() },
     tape: [], now: 0,
     play(name, loud = 1, pan = 0) { if (film) this.tape.push([this.now, name, loud, pan]); if (ctx?.state !== 'running' || muted) return; let out = wet; if (pan) { out = ctx.createStereoPanner(); out.pan.value = pan; out.connect(wet) } cues[name](ctx, out, ctx.currentTime + .005, loud) },
-    air(v) { if (film) this.tape.push([this.now, '', v]); if (hall && Math.abs(v - level) > .01) { level = v; hall.gain.setTargetAtTime(v, ctx.currentTime, .5) } },
-    sleep(on) { if (ctx) on ? ctx.suspend() : ctx.resume() },
+    air(v) { if (film) this.tape.push([this.now, '', v]); if (Math.abs(v - level) > .01) { level = v; if (hall) hall.gain.setTargetAtTime(v, ctx.currentTime, .5) } },
+    sleep(on) { asleep = !!on; clearSuspend(); if (asleep) suspendSafe(); else resumeSafe() },
     // A stretch of film gets the same cues through the same room.
     async track(from, seconds) {
       const rate = 44100, c = new OfflineAudioContext(2, Math.ceil((from + seconds + .1) * rate), rate), top = gain(c, c.destination, .9), squash = c.createDynamicsCompressor(), wet = c.createGain(), v = echo(c), hall = room(c, squash); squash.connect(top); wet.connect(squash); wet.connect(v); v.connect(gain(c, squash, .35)); hall.gain.setValueAtTime(1, 0)

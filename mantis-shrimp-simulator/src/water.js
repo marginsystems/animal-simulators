@@ -59,7 +59,8 @@ export function soak(material, {vhead = '', vmain = '', head = '', color = '', r
 }
 
 export function createCaustics(renderer, size = 256) {
-  const target = new T.WebGLRenderTarget(size, size, {type: T.HalfFloatType, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true, depthBuffer: false})
+  const format = renderer.getContext().getExtension('EXT_color_buffer_float') ? T.RedFormat : T.RGBAFormat
+  const target = new T.WebGLRenderTarget(size, size, {type: T.HalfFloatType, format, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true, depthBuffer: false})
   const material = new T.ShaderMaterial({uniforms: {time: shared.time}, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `
   varying vec2 vUv;uniform float time;
   void main(){ // light folding over itself under a rippled surface, after a well-known loop by joltz0r; it repeats seamlessly

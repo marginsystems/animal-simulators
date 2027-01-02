@@ -16,7 +16,7 @@ const tailStep = 35.5 / 11
 export function undercoat(renderer) {
   const size=1024, n=size*size, random=dice(982)
   const color=new Uint8ClampedArray(n*4), normal=new Uint8ClampedArray(n*4)
-  const rough=new Uint8ClampedArray(n*4), height=new Float32Array(n)
+  const rough=new Uint8ClampedArray(n*2), height=new Float32Array(n)
   for(let x=0;x<size;x++){
     let grain=.5
     for(let y=-64;y<size;y++){
@@ -25,8 +25,8 @@ export function undercoat(renderer) {
       const i=y*size+x, k=i*4, t=random()
       height[i]=grain*1.6+t*.18
       color[k]=color[k+1]=color[k+2]=186+grain*83+t*18
-      rough[k+1]=156+grain*88+t*28
-      normal[k+3]=color[k+3]=rough[k+3]=255
+      rough[i*2+1]=156+grain*88+t*28
+      normal[k+3]=color[k+3]=255
     }
   }
   for(let i=0;i<n;i++){
@@ -35,8 +35,8 @@ export function undercoat(renderer) {
     const a=127/Math.sqrt(1+dx*dx+dy*dy)
     normal[i*4]=128+dx*a;normal[i*4+1]=128+dy*a;normal[i*4+2]=128+a
   }
-  function map(data,srgb=false){
-    const t=new T.DataTexture(new Uint8Array(data.buffer),size,size)
+  function map(data,srgb=false,format=T.RGBAFormat){
+    const t=new T.DataTexture(new Uint8Array(data.buffer),size,size,format)
     t.colorSpace=srgb ? T.SRGBColorSpace : T.NoColorSpace
     t.wrapS=t.wrapT=T.RepeatWrapping
     t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter
@@ -44,7 +44,7 @@ export function undercoat(renderer) {
     t.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy())
     return t
   }
-  return {map:map(color,true),normalMap:map(normal),roughnessMap:map(rough)}
+  return {map:map(color,true),normalMap:map(normal),roughnessMap:map(rough,false,T.RGFormat)}
 }
 
 function trunk(x,y,z){

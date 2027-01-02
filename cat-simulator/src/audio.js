@@ -61,16 +61,39 @@ function room(c) {
 const flat = []; for (const [n, d] of TUNE) { flat.push(n); for (let i = 1; i < d; i++) flat.push(-1) }
 function bar(c, wet, music, t, beat) { const i = beat % 64, w = flat[i % flat.length], b = Math.floor(beat / 64) % 4; if (i % 2 === 0) pluck(c, music, t, BASS[(i / 2 | 0) % 16] + (i % 4 ? 12 : 0), .16); if (w > 0 && i < flat.length && b !== 3) celesta(c, music, t, w - (b === 1 ? 12 : 0), .11); if (R() < .02) hiss(c, wet, {f0: 1500 + R() * 2600, d: .02, v: .10 * R(), q: 3, t}) }
 export function createAudio(muted = false) {
-  let ctx = null, master, wet, music, on = !muted, timer, next = 0, beat = 0, tense = 0, quiet = false
+  let ctx = null, master, wet, music, on = !muted, timer = 0, suspendTimer = 0, next = 0, beat = 0, tense = 0, quiet = false
   const tape = [], log = (what, ...a) => { if (FILM) tape.push([api.now, what, a]) }
+  const hidden = () => typeof document !== 'undefined' && document.hidden
+  const stopTimer = () => { if (timer) { clearInterval(timer); timer = 0 } }
+  const startTimer = () => { if (!timer && ctx && on && !hidden() && ctx.state === 'running') { next = Math.max(next, ctx.currentTime + .1); timer = setInterval(score, 60) } }
+  const cancelSuspend = () => { if (suspendTimer) { clearTimeout(suspendTimer); suspendTimer = 0 } }
+  const resumeCtx = () => {
+    if (!ctx || !on || hidden()) return
+    cancelSuspend()
+    const p = ctx.resume?.()
+    if (p && typeof p.then === 'function') p.then(startTimer).catch(() => {})
+    else startTimer()
+  }
+  const suspendCtx = () => { stopTimer(); cancelSuspend(); ctx?.suspend?.()?.catch?.(() => {}) }
   const boot = () => {
     ctx = new (window.AudioContext || window.webkitAudioContext)(); ({master, wet, music} = room(ctx))
-    next = ctx.currentTime + .2; clearInterval(timer); timer = setInterval(score, 60); document.addEventListener('visibilitychange', () => document.hidden ? ctx.suspend() : on && ctx.resume())
+    next = ctx.currentTime + .2
+    ctx.addEventListener?.('statechange', () => { if (ctx.state === 'running' && on && !hidden()) startTimer(); else { stopTimer(); if (ctx.state === 'interrupted' && on && !hidden()) resumeCtx() } })
+    document.addEventListener('visibilitychange', () => { if (document.hidden) suspendCtx(); else if (on) resumeCtx() })
+    window.addEventListener?.('pageshow', () => { if (on && !hidden()) resumeCtx() })
+    startTimer()
   }
-  function score() { if (!on || ctx.state !== 'running') { next = ctx.currentTime + .1; return } while (next < ctx.currentTime + .25) { bar(ctx, wet, music, next, beat++); next += BEAT * (1 - tense * .28) } }
+  function score() { if (!on || !ctx || ctx.state !== 'running') { stopTimer(); return } while (next < ctx.currentTime + .25) { bar(ctx, wet, music, next, beat++); next += BEAT * (1 - tense * .28) } }
   const api = {
-    now: 0, get on() { return on }, wake() { if (!on) return; if (!ctx) boot(); ctx.resume() },
-    toggle() { on = !on; if (on && !ctx) boot(); if (ctx) { master.gain.setTargetAtTime(on ? .85 : 0, ctx.currentTime, .05); if (on) ctx.resume() } return on },
+    now: 0, get on() { return on },
+    wake() { if (!on) return; if (!ctx) boot(); resumeCtx() },
+    toggle() {
+      on = !on; cancelSuspend()
+      if (on) { if (!ctx) boot(); master.gain.setTargetAtTime(.85, ctx.currentTime, .05); resumeCtx() }
+      else if (ctx) { stopTimer(); master.gain.setTargetAtTime(0, ctx.currentTime, .05); suspendTimer = setTimeout(() => { suspendTimer = 0; if (!on && ctx) ctx.suspend?.()?.catch?.(() => {}) }, 220) }
+      return on
+    },
+    sleep(off) { if (!ctx) return; if (off) suspendCtx(); else if (on && !hidden()) resumeCtx() },
     set tense(v) { tense = v; log('!tense', v) }, hush(v) { quiet = !!v; log('!hush', v); if (ctx) music.gain.setTargetAtTime(v ? .05 : .42, ctx.currentTime, .3) },
     play(name, ...a) { api.later(0, name, ...a) },
     later(wait, name, ...a) { log(name, wait, ...a); if (on && ctx?.state === 'running') cues[name](ctx, wet, ctx.currentTime + wait, ...a) },

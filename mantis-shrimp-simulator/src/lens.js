@@ -14,15 +14,26 @@ const passes = []
 const pass = (uniforms, fragmentShader) => passes[passes.push(new T.ShaderMaterial({uniforms, vertexShader: full, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false})) - 1]
 const u = value => ({value})
 
+// The HDR colour buffer and its depth buffer must support the same count.
+// MAX_SAMPLES alone can advertise modes that only work with RGBA8.
+export function hdrSamples(gl, requested = 4) {
+  const counts = format => gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) ?? []
+  const colour = counts(gl.RGBA16F), depth = counts(gl.DEPTH_COMPONENT24)
+  return Math.max(0, ...Array.from(colour).filter(n => n > 1 && n <= requested && depth.includes(n)))
+}
+
 export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr: most = 1.75, reach = 2.6, haze = [1, .8, .56], bloom: glow = .055, bloomFrom = [.9, 3.2]} = {}) {
   const HAZE = `vec3(${haze.map(n => Number(n).toFixed(3)).join()})`, n4 = v => Number(v).toFixed(4)
-  const renderer = new T.WebGLRenderer({canvas, powerPreference: 'high-performance', alpha: false, antialias: false})
+  const renderer = new T.WebGLRenderer({canvas, powerPreference: 'high-performance', alpha: false, antialias: false, depth: false, stencil: false})
+  const gl = renderer.getContext()
+  samples = hdrSamples(gl, samples)
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.toneMapping = T.NoToneMapping
   renderer.transmissionResolutionScale = .6 // what glass and water bend is drawn a second time, and that picture may be coarser
   renderer.info.autoReset = false
   const half = {type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, stencilBuffer: false}
+  const beamFormat = gl.getExtension('EXT_color_buffer_float') ? T.RedFormat : T.RGBAFormat
   const frame = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType)})
-  const beams = new T.WebGLRenderTarget(4, 4, half), beams2 = beams.clone(), pre = new T.WebGLRenderTarget(4, 4, half), rough = pre.clone(), bokeh = pre.clone()
+  const beams = new T.WebGLRenderTarget(4, 4, {...half, format: beamFormat}), beams2 = beams.clone(), pre = new T.WebGLRenderTarget(4, 4, half), rough = pre.clone(), bokeh = pre.clone()
   const mips = Array.from({length: 5}, () => new T.WebGLRenderTarget(4, 4, half)), ups = Array.from({length: 4}, () => new T.WebGLRenderTarget(4, 4, half))
   const near = camera.near, far = camera.far
   const common = {frame: u(frame.texture), depth: u(frame.depthTexture), pixel: u(new T.Vector2()), sharp: u(new T.Vector2(.1, .1)), aperture: u(1), time: u(0)}
@@ -59,7 +70,7 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
     // Weigh down fireflies while shrinking, and keep the nearest blur.
     vec3 c=vec3(0.);float w=0.,b=1.;
     for(int i=0;i<4;i++){vec2 o=vec2(float(i&1)-.5,float(i>>1)-.5)*pixel;vec4 t=texture2D(held,vUv+o);vec3 s=min(opened(t.rgb),vec3(40.));float k=1./(1.+max(s.r,max(s.g,s.b)));c+=s*k;w+=k;b=min(b,t.a/BLUR);}
-    c=c/w+texture2D(beams,vUv).rgb*${HAZE};
+    c=c/w+texture2D(beams,vUv).r*${HAZE};
     gl_FragColor=vec4(c,b);
   }`)
   const mBokeh = pass({map: u(pre.texture), ratio: u(1), time: common.time}, `
@@ -101,7 +112,7 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
     vec3 round=(texture2D(held,q+vec2(pixel.x,0.)).rgb+texture2D(held,q-vec2(pixel.x,0.)).rgb+texture2D(held,q+vec2(0.,pixel.y)).rgb+texture2D(held,q-vec2(0.,pixel.y)).rgb)*.25;
     vec3 sharp=opened(clamp(own.rgb+(own.rgb-round)*.22,0.,.985));
     if(speed>.01){sharp=vec3(0.);for(int i=0;i<8;i++)sharp+=opened(texture2D(held,q-p*speed*float(i)*.0065*smoothstep(.02,.3,r)).rgb);sharp/=8.;}
-    sharp+=texture2D(beams,q).rgb*${HAZE};
+    sharp+=texture2D(beams,q).r*${HAZE};
     vec4 soft=texture2D(bokeh,q);
     float k=max(smoothstep(.0009,.0028,abs(b)),soft.a);
     vec3 c=mix(sharp,soft.rgb,k)+texture2D(bloom,q).rgb*glow;
@@ -115,11 +126,12 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
   quad.frustumCulled = false; post.add(quad)
   const draw = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(post, flat) }
   // A new size empties the canvas. So it only takes it on right before it draws, or the player would see it black.
-  let W = 0, H = 0, quality = 1, stale = false, fixed = null
+  let W = 0, H = 0, quality = 1, stale = false, fixed = null, beamsClear = false
+  const savedColor = new T.Color()
   function resize() {
     const dpr = fixed ? 1 : Math.min(devicePixelRatio || 1, most) * quality, w = fixed ? fixed[0] : Math.max(2, Math.round(innerWidth * dpr)), h = fixed ? fixed[1] : Math.max(2, Math.round(innerHeight * dpr))
     if (w === W && h === H) return
-    W = w; H = h; renderer.setSize(w, h, false); frame.setSize(w, h); steady.resize(w, h)
+    W = w; H = h; beamsClear = false; renderer.setSize(w, h, false); frame.setSize(w, h); steady.resize(w, h)
     const hw = w >> 1, hh = h >> 1
     for (const t of [pre, rough, bokeh, beams, beams2]) t.setSize(hw, hh)
     mips.forEach((t, i) => t.setSize(Math.max(1, w >> i + 2), Math.max(1, h >> i + 2))); ups.forEach((t, i) => t.setSize(Math.max(1, w >> i + 2), Math.max(1, h >> i + 2)))
@@ -133,13 +145,20 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
     renderer.info.reset()
     common.time.value = time; common.sharp.value.set(near, far); common.aperture.value = aperture
     steady.nudge(W, H); renderer.setRenderTarget(frame); renderer.render(scene, camera)
-    const b = mBeam.uniforms
-    if (sun?.shadow.map) {
-    b.mist.value = mist; b.caustic.value = shafts; b.shadowMap.value = sun.shadow.map.texture; b.shadowMatrix.value.copy(sun.shadow.matrix); b.eye.value.copy(camera.position); b.sunDir.value.copy(sun.position).sub(sun.target.position).normalize()
-    b.inverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
-    draw(mBeam, beams) }
+    const b = mBeam.uniforms, wantBeams = !!(sun?.shadow.map && mist > 0)
+    if (wantBeams) {
+      beamsClear = false
+      b.mist.value = mist; b.caustic.value = shafts; b.shadowMap.value = sun.shadow.map.texture; b.shadowMatrix.value.copy(sun.shadow.matrix); b.eye.value.copy(camera.position); b.sunDir.value.copy(sun.position).sub(sun.target.position).normalize()
+      b.inverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
+      draw(mBeam, beams)
+    } else if (!beamsClear) {
+      beamsClear = true
+      renderer.getClearColor(savedColor); const a = renderer.getClearAlpha()
+      renderer.setRenderTarget(beams); renderer.setClearColor(0, 0); renderer.clearColor()
+      renderer.setClearColor(savedColor, a)
+    }
     steady.blend(draw, animal); held.value = steady.texture()
-    if (sun?.shadow.map) { mSoft.uniforms.map.value = beams.texture; mSoft.uniforms.step.value.set(2 / W, 0); draw(mSoft, beams2)
+    if (wantBeams) { mSoft.uniforms.map.value = beams.texture; mSoft.uniforms.step.value.set(2 / W, 0); draw(mSoft, beams2)
     mSoft.uniforms.map.value = beams2.texture; mSoft.uniforms.step.value.set(0, 2 / H); draw(mSoft, beams) }
     draw(mPre, pre); draw(mBokeh, rough); mFill.uniforms.step.value.set(1 / rough.width, 1 / rough.height); draw(mFill, bokeh)
     let from = pre
@@ -164,7 +183,7 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
   // The first time something is drawn it costs far more than ever after. So each thing is drawn once
   // where nobody sees it, one per frame, before any of it is shown. `shadows` draws the shadow it throws on the way, too.
   async function rehearse(things, lights, sky, pause, {tell = () => {}, shadows = false} = {}) {
-    const eye = camera.clone(), all = lights, spot = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: frame.samples}), plain = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType})
+    const eye = camera.clone(), all = lights, spot = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: frame.samples, resolveDepthBuffer: false}), plain = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType})
     const bare = scene.background, auto = renderer.shadowMap.autoUpdate, target = renderer.getRenderTarget()
     eye.layers.set(5); for (const l of all) l.layers.enable(5)
     let start = performance.now()
@@ -180,6 +199,7 @@ export function createLens(canvas, scene, camera, {sun = null, samples = 4, dpr:
   // Hold the frame rate by moving resolution in small steps.
   const pace = createPace()
   function adapt(ms) { const q = pace(ms); if (q !== quality) { quality = q; stale = true } }
+  const forget = () => { beamsClear = false; steady.forget() }
   // The size is asked for on the way to a render(), so a new one is taken on here already.
-  return {renderer, render, adapt, anew: pace.anew, warm, rehearse, forget: steady.forget, size: () => { fit(); return [W, H] }, quality: () => quality, hold(w, h) { fixed = [w, h]; stale = true; steady.forget() }}
+  return {renderer, render, adapt, anew: pace.anew, warm, rehearse, forget, size: () => { fit(); return [W, H] }, quality: () => quality, hold(w, h) { fixed = [w, h]; stale = true; forget() }}
 }

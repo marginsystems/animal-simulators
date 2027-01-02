@@ -65,5 +65,6 @@ export async function createTank({coarse = false} = {}) {
   for (const y of [-.2, TANK.top + .35]) for (const [w, d, x, z2] of [[TANK.x * 2 + .34, .16, 0, TANK.z + .1], [TANK.x * 2 + .34, .16, 0, -TANK.z - .1], [.16, TANK.z * 2 + .3, TANK.x + .1, 0], [.16, TANK.z * 2 + .3, -TANK.x - .1, 0]]) { const m = new T.Mesh(new T.BoxGeometry(w, .30, d), dark); m.position.set(x, y, z2); frame.add(m) }
   const seam = new T.MeshLambertMaterial({color: '#0c1012'}); for (const s of [-1, 1]) for (const e of [-1, 1]) { const m = new T.Mesh(new T.CylinderGeometry(.05, .05, TANK.top + .6, 8), seam); m.position.set(s * TANK.x, TANK.top / 2, e * TANK.z); frame.add(m) }
   soak(dark); soak(seam); group.add(frame)
+  group.updateMatrixWorld(true); group.traverse(o => { o.matrixAutoUpdate = false })
   return {group, sand, rocks, top, back, frame, weeds}
 }

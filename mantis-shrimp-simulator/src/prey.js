@@ -48,7 +48,12 @@ export function slug(scale = 1) {
   g.scale.setScalar(scale); g.traverse(m => { m.castShadow = true }); g.userData.eyes = eyes; return g
 }
 const Q1 = new T.Vector3()
-export function glare(g, at, t, mood = 1) { for (const {st, ball, s} of g.userData.eyes) { st.rotation.x = -.2 + .08 * sin(t * 2 + s); g.updateWorldMatrix(true, true); Q1.copy(at); st.worldToLocal(Q1).sub(ball.position); ball.rotation.set(Math.max(-1, Math.min(1, -Math.atan2(Q1.y, hypot(Q1.x, Q1.z)))), Math.max(-1.4, Math.min(1.4, Math.atan2(Q1.x, Q1.z))), 0) } }
+export function glare(g, at, t, mood = 1) {
+  const eyes = g.userData.eyes; if (!eyes?.length) return
+  for (const {st, s} of eyes) st.rotation.x = -.2 + .08 * sin(t * 2 + s)
+  g.updateWorldMatrix(true, true)
+  for (const {st, ball} of eyes) { Q1.copy(at); st.worldToLocal(Q1).sub(ball.position); ball.rotation.set(Math.max(-1, Math.min(1, -Math.atan2(Q1.y, hypot(Q1.x, Q1.z)))), Math.max(-1.4, Math.min(1.4, Math.atan2(Q1.x, Q1.z))), 0) }
+}
 
 // ---- a small shore crab, also from plates and bones; claws go up when you come close
 const CRAB = `int id=int(vPaint.x+.5);vec3 k=mix(vec3(.55,.10,.03),vec3(.72,.24,.05),fbm(vLocal*20.));float bump=vn(vLocal*55.)*.004;if(id==1){k=mix(k,vec3(.25,.06,.04),smoothstep(.5,.65,fbm(vLocal*31.)));k=mix(k,vec3(.8,.5,.3),smoothstep(.62,.72,vn(vLocal*70.))*.6);}if(id==3)k=mix(k,vec3(.88,.74,.58),smoothstep(.45,.9,vPaint.z));if(id==4){k=vec3(.01);bump=0.;}if(id==5)k=mix(k,vec3(.02,.01,.01),smoothstep(.6,.95,vPaint.z));diffuseColor.rgb=k;`
@@ -92,7 +97,7 @@ export async function createPrey({coarse = false} = {}) {
   function update(dt, fxDt, me, t) {
     for (const it of list) {
       if (it.broken && fxDt) { it.mesh.age += fxDt; it.age += fxDt; const g = max(0, (it.age - 9) / 2); it.mesh.gone = min(1, g); if (g >= 1) it.mesh.visible = false }
-      if (it.owner) { if (it.broken) { it.owner.visible = true; it.owner.scale.setScalar(1.15 * min(1, .3 + it.age * 3)); const k = max(0, it.age - 1.5); it.owner.position.z = .10 - .0 * k; v.copy(it.holder.position).sub(me.pos).setY(0); if (k > 0) { const away = Math.atan2(v.x, v.z) - it.holder.rotation.y; it.owner.rotation.y += Math.atan2(sin(away - it.owner.rotation.y), cos(away - it.owner.rotation.y)) * (1 - exp(-dt * 1.2)); it.owner.translateZ(dt * .10); it.owner.scale.z = 1.08 + .12 * sin(it.age * 5) } } glare(it.owner, me.eye, t) }
+      if (it.owner) { if (it.broken) { it.owner.visible = true; it.owner.scale.setScalar(1.15 * min(1, .3 + it.age * 3)); const k = max(0, it.age - 1.5); it.owner.position.z = .10 - .0 * k; v.copy(it.holder.position).sub(me.pos).setY(0); if (k > 0) { const away = Math.atan2(v.x, v.z) - it.holder.rotation.y; it.owner.rotation.y += Math.atan2(sin(away - it.owner.rotation.y), cos(away - it.owner.rotation.y)) * (1 - exp(-dt * 1.2)); it.owner.translateZ(dt * .10); it.owner.scale.z = 1.08 + .12 * sin(it.age * 5) } } if (it.owner.visible) glare(it.owner, me.eye, t) }
       if (it.walker) {
         const w = it.walker, d = hypot(me.pos.x - it.holder.position.x, me.pos.z - it.holder.position.z); let sp = 0
         if (it.kind === 'crab') { w.st.threat += ((d < 1.35 && !it.fled ? 1 : 0) - w.st.threat) * (1 - exp(-dt * 5)); if (it.fled > 0) { it.fled = max(0, it.fled - dt); sp = 1.3 } else if (d < .75) sp = .5; else if ((it.wait -= dt) < 0) { it.wait = 1.5 + random() * 3; it.dir = random() < .5 ? -1 : 1; it.stroll = random() * .9 } else if (it.stroll > 0) { it.stroll -= dt; sp = .22 } }

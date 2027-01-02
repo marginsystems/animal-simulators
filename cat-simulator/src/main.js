@@ -79,7 +79,7 @@ const PEEK = V(.365, .478, -.475) // the menu: behind the coffee table, chin jus
 const HEAD = V(0, 27.8, 3.3)
 
 // --- the game and what it says ---
-const say = (sel, text) => { const e = $(sel); if (e.textContent !== text) e.textContent = text }
+const saidEl = new Map(), say = (sel, text) => { let e = saidEl.get(sel); if (!e) saidEl.set(sel, e = $(sel)); if (e.textContent !== text) e.textContent = text }
 const verdict = (a, b) => { const v = $('#verdict'); v.innerHTML = a ? `${a}<em>${b}</em>` : ''; v.classList.toggle('on', !!a) }
 let dog = null, factAt = Math.floor(Math.random() * 10), shownScore = 0, best = Number(store.get('cat-best')) || 0, coat = store.get('cat-coat') || 'orange', watched = V(), view = {mode: 'menu', t: 0}, mugNo = 1 + Math.floor(Math.random() * 8999), said = {}
 const project = V(), pop = (p, text) => { // a price where the thing fell, clear of the thumbs and of the last price
@@ -102,17 +102,20 @@ const game = createGame({tree, props, on: {
 }})
 const pet = createPet()
 const setScreen = name => {
+  const was = game.screen
   pet.reset()
   $('#world').classList.remove('pet')
   game.screen = name
   document.body.dataset.screen = name
   for (const [id, on] of [['#hud', 'play'], ['#over', 'over'], ['#rest', 'pause']]) $(id).inert = name !== on
   $('#menu').inert = name !== 'menu' && name !== 'loading'
+  if (name === 'pause') { pauseDirty = true; startLoop() }
+  else if (was === 'pause') { pauseDirty = false; startLoop() }
 }
 function begin() { if ($('#play').disabled) return; player?.reset(); cameraView = 0; chasing = false; props.baubles.forEach(b => { b.r = b.r0 ?? b.r }); view.dawn = 1; view.mode = 'play'; document.body.classList.remove('act'); dressSet(); audio.wake(); audio.tense = 0; audio.hush(false); game.reset(); mug.show(false); view.mode = 'play'; develop(); setScreen('play'); verdict(''); $('#fall').classList.remove('on'); $('#paid').textContent = ''; shownScore = 0; said = {}; PEER.on = false; ride.clear(); lens.forget(); if (!coarse && !FILM) lock() }
 function menu() { document.body.classList.remove('act'); game.reset(); { act.t = 0; act.n = 0; act.wash = null; act.paw.set(0, 0, 0); act.lean = act.bend = act.show = 0; act.eyes = null; act.shut = undefined; lay(); for (const id of ['milk', 'cookies', 'remote', 'laptop', 'globe']) item(id).body.p.y = -2; for (const it of props.cookies) it.body.p.y = -2 } mug.show(false); view.mode = 'menu'; setScreen('menu'); verdict('') }
 function showMug() {
-  const innocent = game.ending?.innocent, bill = game.bill; if (document.pointerLockElement) document.exitPointerLock(); view.mode = 'mug'; view.t = 0; view.said = false; setScreen('over'); for (const b of props.bits) if (b && Math.hypot(b.p.x - SPOT.x, b.p.z - SPOT.z - .06) < .24) b.s = 0; // no shard sticks out from under its feet
+  const innocent = game.ending?.innocent, bill = game.bill; if (document.pointerLockElement) document.exitPointerLock(); view.mode = 'mug'; view.t = 0; view.said = false; setScreen('over'); let trimmed = false; for (const b of props.bits) if (b && Math.hypot(b.p.x - SPOT.x, b.p.z - SPOT.z - .06) < .24) { b.s = 0; trimmed = true } if (trimmed) props.dirtyShards() // no shard sticks out from under its feet
   verdict(''); $('#fall').classList.remove('on')
   mugNo = 1000 + Math.floor(random() * 8999); if (dog) dog.root.visible = !!innocent; mug.write({bill, total: game.total, innocent, coat: COATS[cat.coat].name, number: mugNo, treeDown: game.treeDown}); mug.show(true); audio.play('flash'); view.flash = 1; lens.forget()
   say('#charge', innocent ? 'The dog was blamed' : 'Guilty. Obviously.'); const total = game.total || 0, record = total > best; if (record) { best = total; store.set('cat-best', String(best)) }
@@ -544,20 +547,20 @@ let envTarget = null
 // Which way the tree lies for the eyes. In the picture they were given it is at -.60, -1.00.
 function aimWet(x, z) { cat.E.wetTurn.value.setFromMatrix4(M.makeRotationY(Math.atan2(-.6, -1) - Math.atan2(x, z))) }
 function survey() {
-  const was = {root: root.visible, paws: paws.visible, mode: view.mode, dawn: view.dawn}, hide = [root, paws, mug.group, self, cat.shade]; view.mode = 'play'; view.dawn = 1; tree.power.value = 1; dressSet(); tree.shine(); setLights(); hide.forEach(o => { o.visible = false }); props.ball.visible = false; room.mirror.mirrorOn.value = 0; lens.focusAll(); tree.group.updateMatrixWorld(true)
+  const was = {root: root.visible, paws: paws.visible, player: player?.cat.visible, mode: view.mode, dawn: view.dawn}, hide = [root, paws, mug.group, self, cat.shade, ...(player ? [player.cat] : [])]; view.mode = 'play'; view.dawn = 1; tree.power.value = 1; dressSet(); tree.shine(); setLights(); hide.forEach(o => { o.visible = false }); props.ball.visible = false; room.mirror.mirrorOn.value = 0; lens.focusAll(); tree.group.updateMatrixWorld(true)
   const pm = new T.PMREMGenerator(renderer); const env = pm.fromScene(scene, .02, .05, 14, {size: 128, position: V(.3, .8, .3)}); envTarget?.dispose(); envTarget = env; scene.environment = env.texture; scene.environmentIntensity = .55; pm.dispose()
   // No picture may be looked at while it is being taken, so each of the two is taken with the other one in the baubles.
   room.shine.scenery.value = props.look.scenery.value = wetCube.texture; cubeCam.position.set(-.75, .95, -.85); cubeCam.update(renderer, scene); // The eyes get the tree right in front of them, lamps a little large: that is what the picture is about.
-  room.shine.scenery.value = props.look.scenery.value = cube.texture; tree.big.value = 2.6; wetCam.position.set(-.55, .62, -.45); wetCam.update(renderer, scene); tree.big.value = 1
+  cat.E.wet.value = room.shine.scenery.value = props.look.scenery.value = cube.texture; tree.big.value = 2.6; wetCam.position.set(-.55, .62, -.45); wetCam.update(renderer, scene); tree.big.value = 1
   aimWet(-.42, 1)
-  props.look.scenery.value = cube.texture; cat.E.wet.value = room.shine.scenery.value = wetCube.texture; props.ball.visible = true; view.mode = was.mode; view.dawn = was.dawn; root.visible = was.root; paws.visible = was.paws
+  props.look.scenery.value = cube.texture; cat.E.wet.value = room.shine.scenery.value = wetCube.texture; props.ball.visible = true; view.mode = was.mode; view.dawn = was.dawn; root.visible = was.root; paws.visible = was.paws; if (player) player.cat.visible = was.player
 }
 // The photograph of the night outside is .6 MB, and the start does not wait for it. Until it is there the night is plain
 // blue. It is hung when nobody plays, because the eyes, the baubles and the floor have to look at the room again then.
 let photograph = null; room.photograph.then(t => { photograph = t || null })
 function develop() { if (!photograph) return; room.hang(photograph); photograph = null; survey(); moonFor = '' }
 // What the baubles mirror: the cat itself, sitting, from the front. One picture, taken again whenever it changes its coat.
-const FRAME = V(.28, .42, .312), selfie = new T.WebGLRenderTarget(phone ? 192 : 384, phone ? 288 : 576, {type: T.HalfFloatType, samples: lens.samples, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), selfieCam = new T.PerspectiveCamera(); let sat = ''
+const FRAME = V(.28, .42, .312), selfie = new T.WebGLRenderTarget(phone ? 192 : 384, phone ? 288 : 576, {type: T.HalfFloatType, samples: lens.samples, resolveDepthBuffer: false, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), selfieCam = new T.PerspectiveCamera(); let sat = ''
 function sit() {
   if (sat === coat || !cat.body) return; cat.lick(0); sat = coat; const f = cat.face, was = {gaze: f.gaze.clone(), pupil: f.pupil, open: cat.lids.open.value, wink: cat.lids.wink.value, squint: cat.lids.squint.value, strip: mug.strip.visible}, others = scene.children.filter(o => o !== root && !o.isLight && o.visible), eyes = HEAD.y * .01 + .004, far = 1.1, low = .10, n = .3, k = n / far, up = FRAME.y - FRAME.z
   others.forEach(o => { o.visible = false }); root.visible = cat.body.visible = cat.head.visible = true; mug.strip.visible = false; pose({x: 0, y: 0, z: 0}, 0, 0, 0, 0); cat.body.rotation.x = 0; cat.body.position.set(0, 0, 0); cat.body.scale.set(1, 1, 1); cat.lids.neck.value = 0; f.gaze.set(0, 0, 1); cat.E.gaze.value.copy(f.gaze); cat.E.pupil.value = .85; cat.lids.open.value = 1; cat.lids.wink.value = cat.lids.squint.value = 0
@@ -571,7 +574,7 @@ function sit() {
   paws.visible = false; others.forEach(o => { o.visible = true }); mug.strip.visible = was.strip; f.gaze.copy(was.gaze); cat.E.gaze.value.copy(was.gaze); cat.E.pupil.value = was.pupil; cat.lids.open.value = was.open; cat.lids.wink.value = was.wink; cat.lids.squint.value = was.squint; moonFor = ''; props.look.selfie.value = selfie.texture; props.look.catFrame.value.copy(FRAME)
 }
 // The waxed floor shows the room upside down: a second full-resolution view from below.
-const mirrorTarget = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: lens.samples, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), under = new T.PerspectiveCamera()
+const mirrorTarget = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: lens.samples, resolveDepthBuffer: false, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), under = new T.PerspectiveCamera()
 function mirror() {
   // Keep one reflection texel per screen pixel. The finish of the boards
   // controls the spread of highlights, independently of the display size.
@@ -630,37 +633,46 @@ function showPlayer(dt) {
   if (chasing !== on) lens.forget()
   chasing = on
 }
+const ui = {
+  hint: $('#hint'), action: $('#action'), target: $('#target'), hud: $('#hud'), sleep: $('#sleep'),
+  meterI: $('#meter i'), dot: $('#dot'), fall: $('#fall'), swing: $('#swing'), swingI: $('#swing i'),
+  arrow: $('#arrow'), arrowIcon: $('#arrow').firstElementChild, lidA: $('#lidA'), lidB: $('#lidB'), flash: $('#flash'),
+  meter: '', dotL: '', dotT: '', dotO: '', swingT: '', arrowT: '', arrowR: '', lid: '', flashO: ''
+}
 function hint(html, item) {
-  const h = $('#hint')
+  const h = ui.hint
   h.classList.toggle('on', !!(html || item))
   if (!html && !item) return
-  const action = $('#action'), target = $('#target')
+  const action = ui.action, target = ui.target
   if (html && action.innerHTML !== html) action.innerHTML = html
   action.hidden = !html
   target.hidden = !item
   if (item) say('#target', item.name + (item.counted || item.cookie ? '' : '  ·  ' + money(item.price)))
 }
 function hud(dt) {
-  const g = game, up = g.phase === 'awake', film = g.watchTree > 0 || g.cut > 0 || !!g.ending || view.mode === 'stare'; if (film && view.mode !== 'stare') said.tree = g.real; $('#hud').classList.toggle('film', film); if (g.screen !== 'play') return; shownScore = g.score - shownScore < 1 ? g.score : shownScore + (g.score - shownScore) * Math.min(1, dt * 7); say('#points', money(shownScore)); say('#time', String(Math.ceil(up ? Math.max(0, g.alarm) : g.left)))
-  $('#sleep').classList.toggle('up', up); say('#sleepText', up ? 'They are coming!' : g.alert > 0 ? 'Noise: “What was that?”' : g.noise > 70 ? 'Noise: somebody turned over' : g.noise > 35 ? 'Noise: the snoring stopped' : 'Noise: all asleep'); $('#meter i').style.transform = `scaleX(${(up ? g.alarm / ALARM : g.noise / 100).toFixed(3)})`
+  const g = game, up = g.phase === 'awake', film = g.watchTree > 0 || g.cut > 0 || !!g.ending || view.mode === 'stare'; if (film && view.mode !== 'stare') said.tree = g.real; ui.hud.classList.toggle('film', film); if (g.screen !== 'play') return; shownScore = g.score - shownScore < 1 ? g.score : shownScore + (g.score - shownScore) * Math.min(1, dt * 7); say('#points', money(shownScore)); say('#time', String(Math.ceil(up ? Math.max(0, g.alarm) : g.left)))
+  ui.sleep.classList.toggle('up', up); say('#sleepText', up ? 'They are coming!' : g.alert > 0 ? 'Noise: “What was that?”' : g.noise > 70 ? 'Noise: somebody turned over' : g.noise > 35 ? 'Noise: the snoring stopped' : 'Noise: all asleep')
+  const mt = `scaleX(${(up ? g.alarm / ALARM : g.noise / 100).toFixed(3)})`; if (ui.meter !== mt) { ui.meter = mt; ui.meterI.style.transform = mt }
   const t = !g.paw.hold && !g.paw.swing && !g.launch && g.mode !== 'air' && !up ? g.choose() : null
   // Project the point selectable from the cat’s eye into the orbit view.
-  const dot = $('#dot')
+  const dot = ui.dot
   if (chasing) {
     const where = t?.body.p ?? g.paw.target?.body.p ?? g.launch?.to ?? g.air?.to ?? g.goal?.at
     if (where) project.copy(where)
     else g.facing(project).multiplyScalar(1.1).add(g.eye)
     project.project(camera)
-    dot.style.left = clamp(50+50*project.x,3,97)+'%'
-    dot.style.top = clamp(50-50*project.y,5,95)+'%'
+    const dl = clamp(50+50*project.x,3,97)+'%', dt2 = clamp(50-50*project.y,5,95)+'%'
+    if (ui.dotL !== dl) { ui.dotL = dl; dot.style.left = dl }
+    if (ui.dotT !== dt2) { ui.dotT = dt2; dot.style.top = dt2 }
   } else {
-    dot.style.left = dot.style.top = ''
+    if (ui.dotL !== '') { ui.dotL = ''; dot.style.left = '' }
+    if (ui.dotT !== '') { ui.dotT = ''; dot.style.top = '' }
   }
-  $('#dot').classList.toggle('on', !!t)
-  $('#dot').style.opacity = g.watch || g.ending ? 0 : 1
-  if (g.watch && !(g.watchTree > 0)) { const it = g.watch, r = g.fell || {height: Math.max(0, it.body.rest - it.body.p.y), air: it.body.fallT, speed: Math.max(0, -it.body.v.y)}; say('#fH', r.height.toFixed(2) + ' m'); say('#fT', r.air.toFixed(2) + ' s'); say('#fV', r.speed.toFixed(1) + ' m/s') } else if (!(g.treeDown && g.real - (said.tree ??= g.real) < 2.4)) { if ($('#fall').classList.contains('on') && !(g.watchTree > 0)) { $('#fall').classList.remove('on'); if (!up) audio.hush(false) } }
-  { const s = $('#swing'), on = g.mode === 'tree' && !tree.state.gone && !g.ending && !g.watch && (g.slaps > 0 || tree.state.angle > .03); s.classList.toggle('on', on); if (on) { const k = tree.state.angle / .3, away = g.swing > .04; $('#swing i').style.transform = `scaleX(${Math.max(.02, view.peak = Math.max(k, (view.peak || 0) - dt * .12)).toFixed(3)})`; s.classList.toggle('now', away); say('#swing span', away ? 'Now!' : 'Wait') } }
-  const b = $('#arrow'), show = up && !g.ending && !g.inBasket && !film && !$('#fall').classList.contains('on'); b.classList.toggle('on', show); if (show) { const a = Math.atan2(-(BASKET.x - g.p.x), -(BASKET.z - g.p.z)) - g.yaw, R = Math.min(innerWidth, innerHeight) * .3; b.style.transform = `translate(${(-Math.sin(a) * R).toFixed(0)}px,${(-Math.cos(a) * R).toFixed(0)}px)`; b.firstElementChild.style.transform = `rotate(${(-a).toFixed(2)}rad)` }
+  dot.classList.toggle('on', !!t)
+  const dotO = g.watch || g.ending ? '0' : '1'; if (ui.dotO !== dotO) { ui.dotO = dotO; dot.style.opacity = dotO }
+  if (g.watch && !(g.watchTree > 0)) { const it = g.watch, r = g.fell || {height: Math.max(0, it.body.rest - it.body.p.y), air: it.body.fallT, speed: Math.max(0, -it.body.v.y)}; say('#fH', r.height.toFixed(2) + ' m'); say('#fT', r.air.toFixed(2) + ' s'); say('#fV', r.speed.toFixed(1) + ' m/s') } else if (!(g.treeDown && g.real - (said.tree ??= g.real) < 2.4)) { if (ui.fall.classList.contains('on') && !(g.watchTree > 0)) { ui.fall.classList.remove('on'); if (!up) audio.hush(false) } }
+  { const s = ui.swing, on = g.mode === 'tree' && !tree.state.gone && !g.ending && !g.watch && (g.slaps > 0 || tree.state.angle > .03); s.classList.toggle('on', on); if (on) { const k = tree.state.angle / .3, away = g.swing > .04, st = `scaleX(${Math.max(.02, view.peak = Math.max(k, (view.peak || 0) - dt * .12)).toFixed(3)})`; if (ui.swingT !== st) { ui.swingT = st; ui.swingI.style.transform = st } s.classList.toggle('now', away); say('#swing span', away ? 'Now!' : 'Wait') } }
+  const b = ui.arrow, show = up && !g.ending && !g.inBasket && !film && !ui.fall.classList.contains('on'); b.classList.toggle('on', show); if (show) { const a = Math.atan2(-(BASKET.x - g.p.x), -(BASKET.z - g.p.z)) - g.yaw, R = Math.min(innerWidth, innerHeight) * .3, at = `translate(${(-Math.sin(a) * R).toFixed(0)}px,${(-Math.cos(a) * R).toFixed(0)}px)`, ar = `rotate(${(-a).toFixed(2)}rad)`; if (ui.arrowT !== at) { ui.arrowT = at; b.style.transform = at } if (ui.arrowR !== ar) { ui.arrowR = ar; ui.arrowIcon.style.transform = ar } }
   const paw = coarse ? 'Hold <b>Paw</b>' : '<b>Hold click</b>', leap = coarse ? '<b>Jump</b>' : '<b>Space</b>'
   const held = g.paw.hold && g.paw.target
   if (g.ending || g.watch || film || g.wakeIn > 0 || up && !g.inBasket && g.alarm < ALARM - 3) hint('')
@@ -689,7 +701,11 @@ function hud(dt) {
   if (g.jumped) { g.jumped = false; said.jumps = (said.jumps || 0) + 1 }
   const e = g.ending, shut = e ? e.innocent ? ss(1.4, 3.4, e.t) * .9 : 0 : up && g.inBasket && g.still > .3 ? .42 : 0; view.shut = damp(view.shut || 0, shut, 6, dt)
 }
-function glass(dt) { const s = view.mode === 'play' ? view.shut || 0 : 0; $('#lidA').style.transform = `translateY(${(-104 + 86 * s).toFixed(1)}%)`; $('#lidB').style.transform = `translateY(${(104 - 86 * s).toFixed(1)}%)`; $('#flash').style.opacity = (view.flash || 0).toFixed(3) }
+function glass(dt) {
+  const s = view.mode === 'play' ? view.shut || 0 : 0, lid = (86 * s).toFixed(1), flash = (view.flash || 0).toFixed(3)
+  if (ui.lid !== lid) { ui.lid = lid; ui.lidA.style.transform = `translateY(${(-104 + Number(lid)).toFixed(1)}%)`; ui.lidB.style.transform = `translateY(${(104 - Number(lid)).toFixed(1)}%)` }
+  if (ui.flashO !== flash) { ui.flashO = flash; ui.flash.style.opacity = flash }
+}
 
 let spare = 0, frameDt = 0
 const advance = seconds => { spare += seconds; while (spare > STEP * .5) { if (game.screen !== 'pause') { view.play?.(); game.simulate(STEP); if (player && view.mode === 'play' && game.mode !== 'tree') player.update(game,game.motionDt); view.t += STEP; if (view.mode === 'mug' && view.t >= 1.25 && !view.said) { view.said = true; audio.play('meow', .7) } live(STEP); follow(STEP); audio.now += STEP } spare -= STEP; frameDt += STEP } }
@@ -717,7 +733,26 @@ addEventListener('keydown', e => {
   else if ((e.code === 'Enter' || e.code === 'Space') && (game.screen === 'menu' || game.screen === 'over') && !document.activeElement?.matches('button')) { e.preventDefault(); begin() }
 })
 addEventListener('keyup', e => { keys.delete(e.code); if (isPlay()) { if (e.code === 'KeyE' || e.code === 'KeyF') game.press('paw', false); else if (e.code !== 'Space') steer() } })
-addEventListener('blur', () => { if (!FILM) stop() }); document.addEventListener('visibilitychange', () => { if (document.hidden && !FILM) stop() })
+addEventListener('blur', () => { if (!FILM) stop() })
+document.addEventListener('visibilitychange', () => {
+  hidden = document.hidden
+  if (hidden) { stopLoop(); if (!FILM) stop() }
+  else { pauseDirty = true; startLoop() }
+})
+addEventListener('pagehide', () => { hidden = true; stopLoop(); if (!FILM) stop(); audio.sleep(true) })
+addEventListener('pageshow', () => { hidden = document.hidden; if (!hidden) { pauseDirty = true; startLoop(); if (game.screen !== 'pause') audio.sleep(false) } })
+addEventListener('resize', () => { if (game.screen === 'pause') { pauseDirty = true; startLoop() } })
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault(); contextLost = true; stopLoop(); if (!FILM && isPlay()) stop(); audio.sleep(true)
+})
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  contextLost = false; lens.forget(); sat = ''; moonFor = ''; photograph = null; envTarget = null
+  const reloading = room.reload(true)
+  if (!view.alone) survey()
+  reloading.then(t => { if (t && !contextLost && !view.alone) { survey(); moonFor = ''; if (game.screen === 'pause') { pauseDirty = true; startLoop() } } })
+  pauseDirty = true; if (!FILM && !hidden) startLoop()
+  if (!hidden && game.screen !== 'pause') audio.sleep(false)
+})
 document.addEventListener('pointerlockchange', () => { view.locked = !!document.pointerLockElement; if (!view.locked && view.hadLock && isPlay()) stop(); view.hadLock = view.locked })
 let drag = null
 function petAt(e) {
@@ -763,14 +798,31 @@ $('#save').onclick = async () => {
 $('#shut').onclick = () => { $('#photo').hidden = true }
 
 // --- opening ---
-let last = 0
+let last = 0, rafId = 0, started = false, hidden = document.hidden, contextLost = false, pauseDirty = false
 let frames = 0, busy = false
-const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; advance(Math.min(.05, ms / 1000)); draw(); frames++; if (!busy) lens.adapt(ms); if (!busy && view.mode === 'menu') develop() }
+const stopLoop = () => { if (rafId) { cancelAnimationFrame(rafId); rafId = 0 } }
+const startLoop = () => {
+  if (FILM || !started || rafId || hidden || contextLost) return
+  if (game.screen === 'pause' && !pauseDirty) return
+  last = performance.now()
+  rafId = requestAnimationFrame(loop)
+}
+const loop = now => {
+  rafId = 0
+  if (hidden || contextLost) return
+  const ms = now - last; last = now
+  if (game.screen === 'pause') {
+    if (pauseDirty) { pauseDirty = false; draw() }
+    return
+  }
+  rafId = requestAnimationFrame(loop)
+  advance(Math.min(.05, ms / 1000)); draw(); frames++; for (let i = waitFrames.length - 1; i >= 0; i--) { const w = waitFrames[i]; progress.at('awake', frames / w.n); if (frames >= w.n) { waitFrames.splice(i, 1); w.r() } } if (!busy) lens.adapt(ms); if (!busy && view.mode === 'menu') develop()
+}
 const progress = createProgress(n => { say('#percent', `${n}%`); $('#wait').style.setProperty('--done', n / 100); $('#wait').setAttribute('aria-valuenow', n) })
-const soon = n => new Promise(r => { const look = () => { progress.at('awake', frames / n); frames >= n ? r() : requestAnimationFrame(look) }; look() })
+const waitFrames = [], soon = n => frames >= n ? Promise.resolve() : new Promise(r => { progress.at('awake', frames / n); waitFrames.push({n, r}) })
 // The cat needs less than a second to grow and few shaders, so it is there first, alone in the dark. Behind it the room
 // is made ready, and then the lamps on the tree come up.
-const start = () => { if (!FILM && !last) { last = performance.now(); requestAnimationFrame(loop) } }
+const start = () => { if (!FILM && !started) { started = true; startLoop() } }
 const ready = (async () => {
   const mark = n => { (window.marks ??= []).push([n, Math.round(performance.now())]) }, later = [room.group, tree.group, tree.foot, props.group, festive.group, mug.group, paws, prints]
   await pause(); await cat.make(); root.add(cat.body, cat.head); cat.fur = []; root.traverse(o => { if (o.userData.dye) cat.fur.push(o) }); { const c = cat.curl; c.position.set(BASKET.x, 0, BASKET.z); c.rotation.y = Math.atan2(CURL.x, CURL.z); c.scale.setScalar(.01); c.visible = false; scene.add(c); cat.fur.push(...c.userData.fur) } cat.head.add(mug.strip); paws.add(...cat.paws, ...cat.hind); moving = pieces(cat); self.add(cat.vibrissae); cat.vibrissae.material.uniforms.fade.value = .62; cat.vibrissae.material.depthWrite = false; scene.add(cat.shade); cat.shade.visible = false; paws.traverse(o => { if (o.isMesh) o.castShadow = false }); wear(COATS[coat] ? coat : 'orange'); game.reset(); mark('cat'); progress.at('cat')
@@ -780,11 +832,14 @@ const ready = (async () => {
   if (!FILM) cat.resetIdle(Date.now() % 1e9)
   menu(); later.forEach(o => { o.visible = false }); view.dawn = 0; await lens.warm(root, part => progress.at('cat shaders', part)); view.alone = true; mark('cat shaders'); start(); await pause()
   if (!FILM) await soon(26); busy = true // first the control for slow devices has its look, and the building that follows must not confuse it
-  await Promise.all(['700 40px Barlow', '500 40px Barlow', '800 40px Fraunces'].map(f => document.fonts.load(f))); mug.chart()
-  await Promise.all([biscuitsReady().then(() => progress.at('player', .2)),makePlayer().then(() => progress.at('player', .5))])
+  await Promise.all([
+    Promise.all(['700 40px Barlow', '500 40px Barlow', '800 40px Fraunces'].map(f => document.fonts.load(f))).then(() => mug.chart()),
+    biscuitsReady().then(() => progress.at('player', .2)),
+    makePlayer().then(() => progress.at('player', .5))
+  ])
   if (player) await lens.warm(player.cat, part => progress.at('player', .5 + part / 2), FILM ? null : pause)
   if (FILM) await room.photograph
-  for (const [i, o] of later.entries()) await lens.warm(o, part => progress.at('room shaders', (i + part) / later.length), FILM ? null : pause); mark('room shaders'); later.forEach(o => { o.visible = true }); mug.show(false); if (photograph) { room.hang(photograph); photograph = null } survey(); moonFor = ''; view.alone = false; ledge.removeFromParent(); ledge.geometry.dispose(); ledge.material.dispose(); mark('room'); progress.at('room'); { dog = await createDog({phone, tick: pause}); progress.at('dog', .7); dog.root.rotation.y = -.10; dog.root.visible = false; mug.group.add(dog.root); dog.root.visible = true; await lens.warm(dog.root, part => progress.at('dog', .7 + .3 * part)); dog.root.visible = false; dog.root.traverse(o => o.userData.thin?.(phone ? .45 : .6)) } mark('ready'); progress.at('dog'); busy = false; lens.anew(); $('#play').disabled = false; if (FILM) view.dawn = 1
+  for (const [i, o] of later.entries()) await lens.warm(o, part => progress.at('room shaders', (i + part) / later.length), FILM ? null : pause); props.warmed(); mark('room shaders'); later.forEach(o => { o.visible = true }); mug.show(false); if (photograph) { room.hang(photograph); photograph = null } survey(); moonFor = ''; view.alone = false; ledge.removeFromParent(); ledge.geometry.dispose(); ledge.material.dispose(); mark('room'); progress.at('room'); { dog = await createDog({phone, tick: pause}); progress.at('dog', .7); dog.root.rotation.y = -.10; dog.root.visible = false; mug.group.add(dog.root); dog.root.visible = true; await lens.warm(dog.root, part => progress.at('dog', .7 + .3 * part)); dog.root.visible = false; dog.root.traverse(o => o.userData.thin?.(phone ? .45 : .6)) } mark('ready'); progress.at('dog'); busy = false; lens.anew(); $('#play').disabled = false; if (FILM) view.dawn = 1
 })()
 
 // --- the canonical shots ---

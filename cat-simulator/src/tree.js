@@ -40,7 +40,8 @@ export function createTree(scene, place, {phone = false} = {}) {
   const taken = []; for (const b of boughs.slice().sort((p, q) => (p.a * 7.13 % 1) - (q.a * 7.13 % 1))) { if (b.y > HIGH - .22) continue; const t = .8 + .16 * r(), h = b.p(t); if (taken.every(o => o.distanceTo(h) > .19)) { taken.push(h); hooks.push({at: h, a: b.a, y: h.y}) } }
   // How much lamp light reaches a point, and from where.
   const near = (p, out) => { let sum = 0; out.set(0, 0, 0); for (const b of bulbs) { const dx = b.x - p.x, dy = b.y - p.y, dz = b.z - p.z, q = dx * dx + dy * dy + dz * dz; if (q > .09) continue; const w = .0011 / (q + .0013); sum += w; out.x += dx * w; out.y += dy * w; out.z += dz * w } out.normalize(); return sum }
-  const tilt = {value: new T.Matrix4()}, kick = {value: new T.Vector4(0, -9, 0, 0)}, power = {value: 1}, big = {value: 1}, before = {value: new T.Matrix4()}, flicker = {value: 0}, trail = []
+  const tilt = {value: new T.Matrix4()}, kick = {value: new T.Vector4(0, -9, 0, 0)}, power = {value: 1}, big = {value: 1}, before = {value: new T.Matrix4()}, flicker = {value: 0}, trail = Array.from({length: 4}, () => new T.Matrix4())
+  let trailHead = 0, trailCount = 0
   // One twig: needles all round a stem, pointing forward. Every fir twig is an instance of it.
   const N = phone ? 22 : 64, broad = phone ? .047 : .027, pos = [], nor = [], idx = [], stem = [], edge = []
   for (let i = 0; i < N; i++) { const t = .03 + .95 * i / N, ang = i * 2.399, flat = .62, L = .2 * (1 - .45 * t * t) * (.85 + r() * .3), d = V(Math.cos(ang), Math.sin(ang) * flat, .75 + t * .5).normalize(), s = V().crossVectors(d, V(-Math.sin(ang), Math.cos(ang), 0)).normalize(), w = V().crossVectors(d, V(0, 0, 1)).normalize(), b = V(0, 0, t), o = pos.length / 3
@@ -110,6 +111,11 @@ export function createTree(scene, place, {phone = false} = {}) {
   const world = new T.Matrix4()
   function step(dt, on = {}) {
     if (resting) { kick.value.w *= Math.exp(-dt * 6); return }
+    if (!gone && lean.x === 0 && lean.z === 0 && rate.x === 0 && rate.z === 0) {
+      if (kick.value.w > 0) kick.value.w *= Math.exp(-dt * 5.5)
+      flicker.value = 0
+      return
+    }
     const t = Math.hypot(lean.x, lean.z)
     if (!gone) { const damp = .2; const soft = 1 - .88 * (t / LIMIT) ** 4; rate.x += (-OMEGA2 * soft * lean.x - damp * rate.x) * dt; rate.z += (-OMEGA2 * soft * lean.z - damp * rate.z) * dt; if (t > LIMIT) { gone = true; on.goes?.() } }
     else { // a rod that tips over, 3g/2L sin, from the point where the foot gives up holding it
@@ -123,12 +129,15 @@ export function createTree(scene, place, {phone = false} = {}) {
     flicker.value = gone ? Math.min(1, flicker.value + dt * 3) : 0
     kick.value.w *= Math.exp(-dt * 5.5); pose()
     // Where the tree was a moment ago: a lamp that moves fast is drawn as the streak in between.
-    trail.push(group.matrixWorld.clone()); if (trail.length > 4) trail.shift(); before.value.copy(gone ? trail[0] : group.matrixWorld)
+    trail[trailHead].copy(group.matrixWorld)
+    trailHead = (trailHead + 1) & 3
+    if (trailCount < 4) trailCount++
+    before.value.copy(gone ? trail[trailCount < 4 ? 0 : trailHead] : group.matrixWorld)
   }
   function pose() { const t = Math.hypot(lean.x, lean.z); if (t > 1e-6) rot.setFromAxisAngle(axis.set(lean.z / t, 0, -lean.x / t), t); else rot.identity(); group.quaternion.copy(rot); group.updateMatrixWorld(true); world.copy(group.matrixWorld) }
   // The lamps as three soft lights that lean with it.
   function shine() { const P = power.value, list = [[.55, 2.1], [1.05, 1.9], [1.6, 1.2]]; list.forEach(([y, w], i) => { const v = field.glow.value[i], p = axis.set(0, y, 0).applyMatrix4(group.matrixWorld); v.set(p.x, Math.max(.12, p.y), p.z, w * P) }) }
-  pose(); shine()
+  pose(); before.value.copy(group.matrixWorld); shine()
   return {
     sprig: g, group, lots, big, needles, trunk, lamps, wire, foot, bulbs, hooks, boughs, power, kick, state, step, shine, twigs,
     toWorld: (p, out) => out.copy(p).applyMatrix4(group.matrixWorld),
@@ -136,7 +145,7 @@ export function createTree(scene, place, {phone = false} = {}) {
     push(x, z, y) { if (resting) return; const k = clamp(y / 2, .15, 1); rate.x += x * k; rate.z += z * k },
     shake(p, s) { const l = group.worldToLocal(axis.copy(p)); kick.value.set(l.x, l.y, l.z, Math.min(.16, kick.value.w * .5 + s)) },
     set(x, z, vx = 0, vz = 0) { lean.set(x, 0, z); rate.set(vx, 0, vz); gone = Math.hypot(x, z) > LIMIT; resting = false; pose(); before.value.copy(group.matrixWorld) },
-    reset() { lean.set(0, 0, 0); rate.set(0, 0, 0); gone = resting = false; power.value = 1; kick.value.w = 0; trail.length = 0; pose(); before.value.copy(group.matrixWorld); shine() },
+    reset() { lean.set(0, 0, 0); rate.set(0, 0, 0); gone = resting = false; power.value = 1; kick.value.w = 0; trailHead = trailCount = 0; pose(); before.value.copy(group.matrixWorld); shine() },
     spread
   }
 }

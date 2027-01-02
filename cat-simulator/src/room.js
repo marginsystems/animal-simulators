@@ -82,7 +82,7 @@ export function createRoom(scene, {phone = false} = {}) {
     g.computeVertexNormals(); const m = new T.Mesh(g, cloth); m.position.set(wm + s * .92, 1.24, z0 + .1); m.castShadow = m.receiveShadow = true; group.add(m)
   }
   add(at(new T.CylinderGeometry(.012, .012, 2.4, 12), wm, 2.35, z0 + .1, 0, 0, Math.PI / 2), BRASS, .3, 1); for (const s of [-1, 1]) add(at(new T.SphereGeometry(.03, 16, 12), wm + s * 1.2, 2.35, z0 + .1), BRASS, .3, 1)
-  const {night, photograph, hang} = windowSky()
+  const {night, photograph, hang, reload} = windowSky()
   group.add(night)
   // Snow, only outside: drops of light that fall and wander.
   const flakes = phone ? 260 : 620, sg = new T.InstancedBufferGeometry(), quad = new T.PlaneGeometry(1, 1); sg.index = quad.index; sg.setAttribute('position', quad.attributes.position)
@@ -150,7 +150,7 @@ export function createRoom(scene, {phone = false} = {}) {
     vec2 q=vec2(abs(p.x),p.y);d=sm(d,cap(q,vec2(.195,1.31),vec2(.375,1.10),.078,.062),.05);d=sm(d,cap(q,vec2(.375,1.10),vec2(.19,.985),.064,.046),.04);d=sm(d,length((q-vec2(.165,.972))*vec2(1.,1.25))-.062,.03);
     d=min(d,cap(p,vec2(.05,1.0),vec2(.10,.60),.013,.018));d=min(d,cap(p,vec2(.05,1.0),vec2(.02,.68),.012,.017));
     d=min(d,cap(q,vec2(.10,.36),vec2(.11,.09),.050,.038));return min(d,cap(q,vec2(.105,.052),vec2(.195,.048),.056,.052));}`
-  const guest = {here: {value: 0}, time: field.time}, figure = new T.Mesh(new T.PlaneGeometry(1.2, 2).translate(0, 1, 0), new T.ShaderMaterial({transparent: true, side: T.DoubleSide, uniforms: guest, vertexShader: 'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 q;uniform float here,time;${PERSON}void main(){float d=person(q);gl_FragColor=vec4(mix(vec3(.02,.013,.01),vec3(1.9,1.15,.55),smoothstep(-.022,.0,d)*.8),smoothstep(.006,-.004,d)*step(.02,here));}`}))
+  const guest = {here: {value: 0}, time: field.time}, figure = new T.Mesh(new T.PlaneGeometry(1.2, 2).translate(0, 1, 0), new T.ShaderMaterial({transparent: true, side: T.DoubleSide, forceSinglePass: true, uniforms: guest, vertexShader: 'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 q;uniform float here,time;${PERSON}void main(){float d=person(q);gl_FragColor=vec4(mix(vec3(.02,.013,.01),vec3(1.9,1.15,.55),smoothstep(-.022,.0,d)*.8),smoothstep(.006,-.004,d)*step(.02,here));}`}))
   figure.position.set(DOOR.x + .02, 0, z1 + .1); figure.visible = false; group.add(figure)
   const beam = new T.Mesh(new T.PlaneGeometry(3.6, 3.4).rotateX(-Math.PI / 2).translate(0, 0, -1.7), new T.ShaderMaterial({transparent: true, depthWrite: false, ...GLOW, polygonOffset: true, polygonOffsetFactor: -4, uniforms: guest, vertexShader: 'varying vec2 q;void main(){q=vec2(position.x,-position.z);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 q;uniform float here,time;${PERSON}${noiseGLSL}
     // The lamp hangs in the hall, high behind the head: each place on the floor looks back at it through the doorway.
@@ -159,5 +159,7 @@ export function createRoom(scene, {phone = false} = {}) {
   // The hallway beyond the door, dark until somebody gets up.
   const hall = new T.Mesh(new T.PlaneGeometry(9, 5), new T.MeshBasicMaterial({color: 0})); hall.position.set(DOOR.x, 1.6, z1 + 1.1); hall.rotation.y = Math.PI; group.add(hall)
   scene.add(group)
-  return {group, floor, rug, mirror, night, photograph, hang, roof, hall, leaf, guest, figure, beam, shine}
+  group.updateMatrixWorld(true)
+  group.traverse(o => { if (o !== group && o !== leaf && o.parent !== leaf) o.matrixAutoUpdate = false })
+  return {group, floor, rug, mirror, night, photograph, hang, reload, roof, hall, leaf, guest, figure, beam, shine}
 }

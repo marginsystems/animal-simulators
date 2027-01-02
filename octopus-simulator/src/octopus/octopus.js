@@ -36,16 +36,39 @@ export function createOctopus({phone = false} = {}) {
   const M = new T.Matrix4(), X = new T.Vector3(), Y = new T.Vector3(), Z = new T.Vector3(), O = new T.Vector3(), W = new T.Vector3(0, 1, 0), look = [new T.Vector3(), new T.Vector3()]
   root.traverse(o => o.layers.enable(PART))
 
+  const suckerPlan = places.map(p => {
+    const {S, armRows, M: wide} = flesh
+    let lo = 0, hi = armRows - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; S[m] <= p.s ? lo = m : hi = m }
+    const a = lo, t = (p.s - S[a]) / (S[a + 1] - S[a]), cf = (p.side * .33 + 1) * wide / 2, c0 = Math.min(wide - 1, cf | 0), cu = cf - c0
+    return {a, t, t0: 1 - t, holdOff: Math.round(p.s * 23), cOff: c0 * 3, cu, cu0: 1 - cu, tilt0: p.side * .50 * .45, rOff: p.r * .10, sizeScale: p.r * (.62 + .38 * smooth(p.s, .06, .26)) * smooth(p.s, .10, .19) / thick(p.s)}
+  })
   function suckers() {
-    const {line, S, armRows, radius, pos, nor, M: wide, under} = flesh
-    for (let k = 0; k < ARMS; k++) for (let i = 0; i < places.length; i++) {
-      const p = places[i]; let a = 0; { let lo = 0, hi = armRows - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; S[m] <= p.s ? lo = m : hi = m } a = lo } const t = (p.s - S[a]) / (S[a + 1] - S[a]), L = (k * armRows + a) * 12, L2 = L + 12, r = radius[k * armRows + a] * (1 - t) + radius[k * armRows + a + 1] * t, w = p.side * .50, j = k * places.length + i
-      const f = c => line[L + c] * (1 - t) + line[L2 + c] * t, h = sim.hold[k * 24 + Math.round(p.s * 23)]; press[j] += (h - press[j]) * .3
-      Z.set(f(3), f(4), f(5)); Y.set(f(6), f(7), f(8)); X.set(f(9), f(10), f(11)); const tilt = w * .45 * (1 - .7 * press[j])
-      // Every sucker sits on the skin as it is now, not where the skin ought to be.
-      const cf = (p.side * .33 + 1) * wide / 2, c0 = Math.min(wide - 1, cf | 0), cu = cf - c0, a0 = under(k, a) + c0 * 3, a1 = under(k, a + 1) + c0 * 3, g = (m, q) => (m[a0 + q] * (1 - cu) + m[a0 + 3 + q] * cu) * (1 - t) + (m[a1 + q] * (1 - cu) + m[a1 + 3 + q] * cu) * t
-      Y.set(g(nor, 0), g(nor, 1), g(nor, 2)).normalize(); O.set(g(pos, 0), g(pos, 1), g(pos, 2)).addScaledVector(Y, p.r * .10)
-      Y.addScaledVector(X, tilt).normalize(); X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y); let size = p.r * (.62 + .38 * smooth(p.s, .06, .26)) * smooth(p.s, .10, .19) * (r / thick(p.s)) * (1 + .22 * press[j]); if (sim.hole) { const {c, axis} = sim.hole, x = O.x - c[0], y = O.y - c[1], z = O.z - c[2], d = x * axis[0] + y * axis[1] + z * axis[2], q = Math.hypot(x - axis[0] * d, y - axis[1] * d, z - axis[2] * d); if (q < .16) size *= d > 0 ? smooth(d, .035, .075) + (q > .05 && d > .012 ? smooth(q, .05, .1) : 0) : smooth(-d, .10, .16) } const deep = size * .78 * (1 - .35 * press[j]); M.makeBasis(X.multiplyScalar(size), Y.multiplyScalar(deep), Z.multiplyScalar(size)); M.setPosition(O); M.toArray(cups.instanceMatrix.array, j * 16)
+    const {line, armRows, radius, pos, nor, under} = flesh, arr = cups.instanceMatrix.array, hole = sim.hole, nPlaces = suckerPlan.length
+    for (let k = 0; k < ARMS; k++) {
+      const kRow = k * armRows, kHold = k * 24, kBase = k * nPlaces
+      for (let i = 0; i < nPlaces; i++) {
+        const s = suckerPlan[i], a = s.a, t = s.t, t0 = s.t0, row = kRow + a, L = row * 12, L2 = L + 12, j = kBase + i
+        const r = radius[row] * t0 + radius[row + 1] * t, h = sim.hold[kHold + s.holdOff]; press[j] += (h - press[j]) * .3
+        const pj = press[j], tilt = s.tilt0 * (1 - .7 * pj), cu = s.cu, cu0 = s.cu0
+        Z.set(line[L + 3] * t0 + line[L2 + 3] * t, line[L + 4] * t0 + line[L2 + 4] * t, line[L + 5] * t0 + line[L2 + 5] * t)
+        X.set(line[L + 9] * t0 + line[L2 + 9] * t, line[L + 10] * t0 + line[L2 + 10] * t, line[L + 11] * t0 + line[L2 + 11] * t)
+        // Every sucker sits on the skin as it is now, not where the skin ought to be.
+        const a0 = under(k, a) + s.cOff, a1 = under(k, a + 1) + s.cOff
+        Y.set(
+          (nor[a0] * cu0 + nor[a0 + 3] * cu) * t0 + (nor[a1] * cu0 + nor[a1 + 3] * cu) * t,
+          (nor[a0 + 1] * cu0 + nor[a0 + 4] * cu) * t0 + (nor[a1 + 1] * cu0 + nor[a1 + 4] * cu) * t,
+          (nor[a0 + 2] * cu0 + nor[a0 + 5] * cu) * t0 + (nor[a1 + 2] * cu0 + nor[a1 + 5] * cu) * t
+        ).normalize()
+        O.set(
+          (pos[a0] * cu0 + pos[a0 + 3] * cu) * t0 + (pos[a1] * cu0 + pos[a1 + 3] * cu) * t,
+          (pos[a0 + 1] * cu0 + pos[a0 + 4] * cu) * t0 + (pos[a1 + 1] * cu0 + pos[a1 + 4] * cu) * t,
+          (pos[a0 + 2] * cu0 + pos[a0 + 5] * cu) * t0 + (pos[a1 + 2] * cu0 + pos[a1 + 5] * cu) * t
+        ).addScaledVector(Y, s.rOff)
+        Y.addScaledVector(X, tilt).normalize(); X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y)
+        let size = r * s.sizeScale * (1 + .22 * pj)
+        if (hole) { const {c, axis} = hole, x = O.x - c[0], y = O.y - c[1], z = O.z - c[2], d = x * axis[0] + y * axis[1] + z * axis[2], q = Math.hypot(x - axis[0] * d, y - axis[1] * d, z - axis[2] * d); if (q < .16) size *= d > 0 ? smooth(d, .035, .075) + (q > .05 && d > .012 ? smooth(q, .05, .1) : 0) : smooth(-d, .10, .16) }
+        const deep = size * .78 * (1 - .35 * pj); M.makeBasis(X.multiplyScalar(size), Y.multiplyScalar(deep), Z.multiplyScalar(size)); M.setPosition(O); M.toArray(arr, j * 16)
+      }
     }
     cups.instanceMatrix.needsUpdate = true
   }

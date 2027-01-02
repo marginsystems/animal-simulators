@@ -58,6 +58,7 @@ export function beanAt(x, y, z) {
 
 // One shared, seeded skin for all four feet. Larger patches of pigment and
 // finer grain come from different scales. Relief and gloss follow that grain.
+let sharedPadMaps = null
 export function padMaps(geometry) {
   const p = geometry.attributes.position, uv = new Float32Array(p.count * 2)
   for (let i = 0; i < p.count; i++) {
@@ -65,9 +66,10 @@ export function padMaps(geometry) {
     uv[2 * i + 1] = .5 + p.getZ(i) / 3.6
   }
   geometry.setAttribute('uv', new T.BufferAttribute(uv, 2))
+  if (sharedPadMaps) return {map: sharedPadMaps.map, normalMap: sharedPadMaps.normalMap, roughnessMap: sharedPadMaps.roughnessMap}
   const size = 1024, pixels = size * size, random = dice(134)
   const color = new Uint8Array(pixels * 4), normal = new Uint8Array(pixels * 4)
-  const rough = new Uint8Array(pixels * 4), relief = new Float32Array(pixels)
+  const rough = new Uint8Array(pixels * 2), relief = new Float32Array(pixels)
   for (let i = 0; i < pixels; i++) {
     const u = i % size / size, v = Math.floor(i / size) / size
     const patch = noise3(u * 12, v * 12, 3)
@@ -78,8 +80,7 @@ export function padMaps(geometry) {
     color[j + 1] = base - 20 * (1 - patch)
     color[j + 2] = base - 14 * (1 - patch)
     color[j + 3] = 255
-    rough[j + 1] = 112 + 54 * grain + 22 * patch
-    rough[j + 3] = 255
+    rough[i * 2 + 1] = 112 + 54 * grain + 22 * patch
   }
   for (let i = 0; i < pixels; i++) {
     const dx = relief[Math.max(i - 1, 0)] - relief[Math.min(i + 1, pixels - 1)]
@@ -90,8 +91,8 @@ export function padMaps(geometry) {
     normal[4 * i + 2] = 128 + k
     normal[4 * i + 3] = 255
   }
-  const texture = (bytes, space = T.NoColorSpace) => {
-    const t = new T.DataTexture(bytes, size, size)
+  const texture = (bytes, space = T.NoColorSpace, format = T.RGBAFormat) => {
+    const t = new T.DataTexture(bytes, size, size, format)
     t.colorSpace = space
     t.generateMipmaps = true
     t.minFilter = T.LinearMipmapLinearFilter
@@ -100,7 +101,8 @@ export function padMaps(geometry) {
     t.needsUpdate = true
     return t
   }
-  return {map: texture(color, T.SRGBColorSpace), normalMap: texture(normal), roughnessMap: texture(rough)}
+  sharedPadMaps = {map: texture(color, T.SRGBColorSpace), normalMap: texture(normal), roughnessMap: texture(rough, T.NoColorSpace, T.RGFormat)}
+  return {map: sharedPadMaps.map, normalMap: sharedPadMaps.normalMap, roughnessMap: sharedPadMaps.roughnessMap}
 }
 
 // A compressed, curved sheath of keratin. Its spine rises out of the fur

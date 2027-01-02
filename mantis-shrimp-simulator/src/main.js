@@ -44,18 +44,32 @@ let blow = null, end = null, target = null
 // ---- words
 // One thing to read at a time. In slow motion only the numbers, after it only the joke, then a hint if there is one,
 // and a fact when nobody is busy.
-const words = {joke: 0, hint: null, hintT: 0, fact: null, factT: 0, idle: 0, told: {}}, show = (q, on) => $(q).classList.toggle('on', on)
-const joke = (a, b = '', s = 1.9) => { $('#toast').innerHTML = a + (b ? `<small>${b}</small>` : ''); words.joke = s; show('#panel', false) }
+const hudEl = {toast: $('#toast'), hint: $('#hint'), note: $('#note'), noteKids: $('#note').children, panel: $('#panel'), slow: $('#slow'), tick: $('#tick'), spring: $('#spring'), springSvg: $('#spring svg'), springH2: $('#spring h2'), springB: $('#spring b'), time: $('#time'), count: $('#count'), vision: $('#vision'), reach: $('#reach'), aim: $('#aim'), menuTitle: $('#menu h1')}
+const hudMem = {joking: false, hinting: false, hintHtml: '', telling: false, fact0: '', panelOn: false, tickOn: false, tickText: '', slowText: '', springOn: false, springH2: '', springPct: -1, springC: -1, time: '', count: '', vision: false, lefty: false, reachOn: false, reachW: '', reachT: '', aimOn: false, aimT: '', aimC: '', aimFar: false, aimWay: '', aimHot: false, aimFull: false}
+let panelOn = false
+const blowUi = {on: false, slow: '', tick: ''}
+const words = {joke: 0, hint: null, hintT: 0, fact: null, factT: 0, factShown: null, idle: 0, told: {}, joking: false, hinting: false, telling: false}, show = (q, on) => $(q).classList.toggle('on', on)
+const joke = (a, b = '', s = 1.9) => { hudEl.toast.innerHTML = a + (b ? `<small>${b}</small>` : ''); words.joke = s; panelOn = false }
 const hint = (h, s = 5) => { words.hint = h; words.hintT = s }
 const fact = f => { words.fact = f; words.factT = 6 }
-function quiet() { Object.assign(words, {joke: 0, hint: null, fact: null, idle: 0, told: {}}); ['#toast', '#hint', '#note', '#panel', '#spring', '#tick', '#vision'].forEach(q => show(q, false)) }
+function syncWords() {
+  const j = !!words.joking, h = !!words.hinting, t = !!words.telling
+  if (hudMem.joking !== j) { hudMem.joking = j; hudEl.toast.classList.toggle('on', j) }
+  if (h && words.hint && hudMem.hintHtml !== words.hint) { hudMem.hintHtml = words.hint; hudEl.hint.innerHTML = words.hint }
+  if (hudMem.hinting !== h) { hudMem.hinting = h; hudEl.hint.classList.toggle('on', h) }
+  if (t && words.factShown && hudMem.fact0 !== words.factShown[0]) { hudMem.fact0 = words.factShown[0]; words.factShown.forEach((s, i) => { hudEl.noteKids[i].textContent = s }) }
+  if (hudMem.telling !== t) { hudMem.telling = t; hudEl.note.classList.toggle('on', t) }
+}
+function quiet() { Object.assign(words, {joke: 0, hint: null, fact: null, factShown: null, idle: 0, told: {}, joking: false, hinting: false, telling: false}); panelOn = false; blowUi.on = false; syncWords(); ['#panel', '#spring', '#tick', '#vision'].forEach(q => show(q, false)); hudMem.panelOn = hudMem.springOn = hudMem.tickOn = hudMem.vision = false }
 function speak(dt) {
   const busy = !!blow || p.holding || !!end || game.screen !== 'play'; if (words.joke > 0) words.joke -= dt; const joking = words.joke > 0 && !end && !p.holding && p.see < .4
   const aside = words.hint?.startsWith('Now') && (abs(turnTo(p.yaw, 0)) > 1.1 || target?.it); // only while the cat is in view and nothing else is in the ring
   if (words.hint && !busy && !joking && !aside && (words.hintT -= dt) <= 0) words.hint = null
-  const hinting = !!words.hint && !aside && !blow && !end && !joking && p.see < .5; if (hinting && $('#hint').innerHTML !== words.hint) $('#hint').innerHTML = words.hint
-  words.idle = busy || joking || hinting || p.see > .3 ? 0 : words.idle + dt; const telling = !!words.fact && words.idle > .25; if (telling) { const n = $('#note').children; if (n[0].textContent !== words.fact[0]) words.fact.forEach((t, i) => { n[i].textContent = t }); if ((words.factT -= dt) <= 0) words.fact = null }
-  show('#toast', joking); show('#hint', hinting); show('#note', telling)
+  const hinting = !!words.hint && !aside && !blow && !end && !joking && p.see < .5
+  words.idle = busy || joking || hinting || p.see > .3 ? 0 : words.idle + dt; const telling = !!words.fact && words.idle > .25
+  words.factShown = telling ? words.fact : null
+  if (telling && (words.factT -= dt) <= 0) words.fact = null
+  words.joking = joking; words.hinting = hinting; words.telling = telling
 }
 // Nobody is hurt here, and nobody says the same thing twice in a round.
 const LINES = {
@@ -67,7 +81,20 @@ const LINES = {
 const line = kind => { const [head, ...l] = LINES[kind], n = words.told[kind] = (words.told[kind] ?? -1) + 1; joke(head, l[n] || '') }
 const key = (a, b) => coarse ? `<b>${b}</b>` : `<b>${a}</b>`
 
-function setScreen(name) { game.screen = name; document.body.dataset.screen = name; $('#hud').inert = name !== 'play'; $('#menu').inert = name !== 'menu'; $('#over').inert = name !== 'over'; $('#paused').inert = name !== 'pause' }
+let spare = 0, last = 0, rafId = 0, started = false, hidden = document.hidden, contextLost = false, pauseDirty = false
+let tapeAt = 0
+const stopLoop = () => { if (rafId) { cancelAnimationFrame(rafId); rafId = 0 } }
+const startLoop = () => {
+  if (FILM || !started || rafId || hidden || contextLost) return
+  if (game.screen === 'pause' && !pauseDirty) return
+  last = performance.now()
+  rafId = requestAnimationFrame(loop)
+}
+function setScreen(name) {
+  const was = game.screen; game.screen = name; document.body.dataset.screen = name; $('#hud').inert = name !== 'play'; $('#menu').inert = name !== 'menu'; $('#over').inert = name !== 'over'; $('#paused').inert = name !== 'pause'
+  if (name === 'pause') { pauseDirty = true; startLoop() }
+  else if (was === 'pause') { pauseDirty = false; startLoop() }
+}
 function stage(name) { // which of the three sets is lit
   if (game.set === name) return; game.set = name; const wet = name === 'tank', out = name === 'outside', bowl = name === 'bowl'
   tank.group.visible = prey.group.visible = !bowl; glass.group.visible = wet; fx.group.visible = wet; room.group.visible = !out; fin.outside.visible = out; fin.bowl.visible = bowl; hand.group.visible = false; cat.group.visible = true
@@ -91,24 +118,24 @@ const pause = () => { if (game.screen === 'play' && !end) { setScreen('pause'); 
 
 // ---- the strike
 const RUN = .015, ring = () => max(.5, .955 ** glass.state.joints) // a crack in glass runs 1,500 metres in a second, that is .015 decimetres in a millionth
-const fwd = V(), tmp = V(), tmp2 = V()
+const fwd = V(), tmp = V(), tmp2 = V(), glassTarget = {glass: true, pos: V(), hard: 1}, preyTarget = {it: null, pos: V(), hard: 1}
 function findTarget() {
-  if (p.at > .5) { const x = clamp(p.aimX, -TANK.x + .12, TANK.x - .12), y = clamp(p.aimY, .08, TANK.top - .2); return {glass: true, pos: V(x, y, TANK.z - .02), hard: 1} }
+  if (p.at > .5) { const x = clamp(p.aimX, -TANK.x + .12, TANK.x - .12), y = clamp(p.aimY, .08, TANK.top - .2); glassTarget.pos.set(x, y, TANK.z - .02); return glassTarget }
   let best = null, score = 9; fwd.set(sin(p.yaw), 0, cos(p.yaw)); const hx = p.x + fwd.x * .45, hz = p.z + fwd.z * .45
   for (const it of prey.list) { if (it.broken || it.fled > 0) continue; const dx = it.pos.x - hx, dz = it.pos.z - hz, d = hypot(dx, dz), c = (dx * fwd.x + dz * fwd.z) / (d || 1); if (d > .95 + it.r || c < .15 && d > .35) continue; const s = d + (1 - c) * .6; if (s < score) { score = s; best = it } }
-  if (best) { tmp.set(p.x, 0, p.z).sub(best.pos).setY(0).normalize(); return {it: best, pos: best.pos.clone().addScaledVector(tmp, best.r * .62), hard: best.hard} }
+  if (best) { tmp.set(p.x, 0, p.z).sub(best.pos).setY(0).normalize(); preyTarget.it = best; preyTarget.pos.copy(best.pos).addScaledVector(tmp, best.r * .62); preyTarget.hard = best.hard; return preyTarget }
   return null
 }
 function cock() { if (game.screen !== 'play' || end || blow || p.cool > 0 || p.holding) return; p.holding = true; p.arm = (p.arm + 1) % 2; audio.play('cock') }
 function release(go = true) {
   if (!p.holding) return; p.holding = false; if (!go || end) return
-  const power = clamp(p.cock), t = findTarget(), nums = strike(power, game.fed, t ? t.hard : .4), face = t && !t.glass ? Math.atan2(t.pos.x - p.x, t.pos.z - p.z) : p.at > .5 ? p.turn : p.yaw
+  const power = clamp(p.cock), found = findTarget(), t = found ? {...found, pos: found.pos.clone()} : null, nums = strike(power, game.fed, t ? t.hard : .4), face = t && !t.glass ? Math.atan2(t.pos.x - p.x, t.pos.z - p.z) : p.at > .5 ? p.turn : p.yaw
   if (t && !t.glass) p.turn = face
   const contact = t ? t.pos.clone() : V(p.x + sin(face) * .95, p.y + .30, p.z + cos(face) * .95), k = game.punches < 2 ? 1 : game.punches < 5 ? .74 : .52, dir = V(sin(face), 0, cos(face)); const roomy = q => { const x = contact.x - dir.z * q * 1.1, z = contact.z + dir.x * q * 1.1; return abs(x) < TANK.x - .15 && abs(z) < TANK.z - .1 && !tank.rocks.some(r => hypot(r.x - x, r.z - z) < r.r + .15) && !prey.list.some(i => i.walker && !i.broken && hypot(i.holder.position.x - (x + contact.x) / 2, i.holder.position.z - (z + contact.z) / 2) < .55) }, s = roomy(-1) || !roomy(1) ? -1 : 1; p.arm = s < 0 ? 1 : 0; me.arms[1 - p.arm].cock = 0; game.punches++; words.hint = null; document.body.classList.add('striking')
   // where would the heel land if nothing moved? The body lunges by the difference.
   const a = me.arms[p.arm], keep = [a.cock, a.swing]; setBody(); a.cock = 0; a.swing = 1; me.st.wind = me.st.kick = 0; me.pose(1e-5); const lunge = contact.clone().sub(me.heel(p.arm, tmp)); lunge.clampLength(0, .95); [a.cock, a.swing] = keep
-  blow = {t: 0, k, t0: .46 * k + .10, t1: .44 * k, t2: t && !t.glass ? (t.it.owner ? 1.75 : 1.1) * max(k, .75) : .72 * max(k, .62), power, target: t, contact, dir, nums, side: s, lunge, landed: false, shut: false, done: false, start: p.cock, out: !!t?.glass && glass.state.hits % 2 === 0}; if (blow.out) { cut = true; if (abs(contact.x) > .3) blow.side = -Math.sign(contact.x) }  audio.play('latch'); audio.play('swing'); $('#aim').classList.remove('on')
-  $('#n-speed').textContent = Math.round(nums.kmh); $('#panel').classList.remove('all'); $('#n-g').textContent = (Math.round(nums.g / 10) * 10).toLocaleString('en') + ' g'; for (const q of ['force', 'second', 'gap']) $('#n-' + q).textContent = '–'; $('#panel').classList.add('on')
+  blow = {t: 0, k, t0: .46 * k + .10, t1: .44 * k, t2: t && !t.glass ? (t.it.owner ? 1.75 : 1.1) * max(k, .75) : .72 * max(k, .62), power, target: t, contact, dir, nums, side: s, lunge, landed: false, shut: false, done: false, start: p.cock, out: !!t?.glass && glass.state.hits % 2 === 0}; if (blow.out) { cut = true; if (abs(contact.x) > .3) blow.side = -Math.sign(contact.x) }  audio.play('latch'); audio.play('swing'); hudEl.aim.classList.remove('on'); hudMem.aimOn = false
+  $('#n-speed').textContent = Math.round(nums.kmh); hudEl.panel.classList.remove('all'); $('#n-g').textContent = (Math.round(nums.g / 10) * 10).toLocaleString('en') + ' g'; for (const q of ['force', 'second', 'gap']) $('#n-' + q).textContent = '–'; panelOn = true; hudEl.panel.classList.add('on'); hudMem.panelOn = true
 }
 function land() { // the club arrives
   const b = blow, {target: t, contact: c, nums: n, power} = b; b.landed = true; $('#n-force').textContent = t ? Math.round(n.force).toLocaleString('en') + ' N' : 'water'
@@ -138,11 +165,12 @@ function runBlow(dt) { // dt is film time. Gives back how fast the world outside
   if (!b.landed && t >= t0) land()
   const early = b.tc && t < t0 + b.tc, share = b.tc ? min(.6, b.us * 1e-6 / n.gap) : 0, g = !b.tc ? clamp((t - t0) / t1) : early ? max(0, t - t0) / b.tc * share : clamp(share + (1 - share) * (t - t0 - b.tc) / (b.t1 - b.tc)); if (early && b.landed) game.glassT = b.g0 + b.us * (t - t0) / b.tc
   if (b.landed) { fx.cav.visible = !b.shut; const grow = g < .62 ? sin(g / .62 * PI / 2) ** .7 : cos((g - .62) / .38 * PI / 2) ** .7; fx.bu.size.value = max(.001, n.radius * 10 * 4.6 * grow); fx.bu.wild.value = b.power * 3 + g * 1.7; fx.bu.dirn.value.copy(b.dir); fx.cav.position.copy(b.contact).addScaledVector(b.dir, -.02); fx.bu.heat.value = smooth(.93, 1, g); if (!b.shut && g >= 1) shut() }
-  const real = t < t0 ? n.flight / (t0 - .10) : t < t0 + b.t1 ? !b.tc ? n.gap / t1 : early ? b.us * 1e-6 / b.tc : n.gap * (1 - share) / (b.t1 - b.tc) : 0, h = clamp((t - t0 - b.t1) / t2); if (real) $('#slow').textContent = `Slowed ${(Math.round(1 / real / 50) * 50).toLocaleString('en')} times`
-  $('#tick').classList.toggle('on', real > 0); if (real) $('#tick').textContent = t < t0 ? `${(f * n.flight * 1e3).toFixed(2)} ms` : `+ ${Math.round(g * n.gap * 1e6)} µs`
+  const real = t < t0 ? n.flight / (t0 - .10) : t < t0 + b.t1 ? !b.tc ? n.gap / t1 : early ? b.us * 1e-6 / b.tc : n.gap * (1 - share) / (b.t1 - b.tc) : 0, h = clamp((t - t0 - b.t1) / t2)
+  blowUi.on = real > 0
+  if (real) { blowUi.slow = `Slowed ${(Math.round(1 / real / 50) * 50).toLocaleString('en')} times`; blowUi.tick = t < t0 ? `${(f * n.flight * 1e3).toFixed(2)} ms` : `+ ${Math.round(g * n.gap * 1e6)} µs` }
   fx.st.flash *= exp(-dt * (b.shut ? 26 : 16)); if (b.shut) { fx.st.ring += dt * 2.2; fx.st.ringOn *= exp(-dt * 4.5); fx.cav.visible = false }
   if (h > .28 && b.say) { b.say(); b.say = null } if (h > 0) { a.swing = 1 - smooth(.35, 1, h); a.cock = .4 * (1 - h) }
-  if (h >= 1) { a.swing = a.cock = 0; p.cool = .10; const was = b; blow = null; me.st.jolt = me.st.kick = 0; if (was.out) cut = true; document.body.classList.remove('striking'); game.panelT = 1.4; fx.cav.visible = false; $('#tick').classList.remove('on'); after(was) ; return 1 }
+  if (h >= 1) { a.swing = a.cock = 0; p.cool = .10; const was = b; blow = null; me.st.jolt = me.st.kick = 0; if (was.out) cut = true; document.body.classList.remove('striking'); game.panelT = 1.4; fx.cav.visible = false; blowUi.on = false; after(was) ; return 1 }
   return t < t0 + b.t1 ? .004 : mix(.35, 1, smooth(.35, .8, h))
 }
 function after(b) {
@@ -157,7 +185,7 @@ function after(b) {
 // ---- out
 // The pieces for the last wave are worked out a little at a time while the glass gives way.
 function work(e, bites) { e.job ??= glass.allPieces(); while (bites-- > 0 && !e.worked) { const r = e.job.next(); if (r.done) { e.worked = true; fin.breakInto(r.value) } } }
-function finish(at) { end = {t: 0, stage: 0, at: at.clone(), time: game.clock}; release(false); audio.play('run'); $('#left').style.width = '0%'; $('#percent').textContent = '0%'; quiet(); show('#aim', false) }
+function finish(at) { end = {t: 0, stage: 0, at: at.clone(), time: game.clock}; release(false); audio.play('run'); $('#left').style.width = '0%'; $('#percent').textContent = '0%'; quiet(); show('#aim', false); hudMem.aimOn = false }
 const BOWL = .30
 function runEnd(dt) {
   const e = end; e.t += dt
@@ -183,7 +211,7 @@ function simulate(dt) {
   if (game.bot && play && !end) bot(dt)
   if (blow) warp = runBlow(dt); if (end) runEnd(dt)
   const w = dt * warp; game.film += blow && blow.landed ? dt * max(warp, .22) : dt * max(warp, .22); if (play && !end) game.clock += w
-  speak(dt); if (!blow && game.panelT > 0 && (game.panelT -= dt) <= 0) $('#panel').classList.remove('on');
+  speak(dt); if (!blow && game.panelT > 0 && (game.panelT -= dt) <= 0) panelOn = false
   if (play && !blow && !end) walk(w)
   if (blow) { const f = clamp(blow.t / blow.t0), back = 1 - smooth(.3, 1, clamp((blow.t - blow.t0 - blow.t1) / blow.t2)); p.push.copy(blow.lunge).multiplyScalar(f ** 1.8 * (blow.landed ? back : 1)) } else p.push.multiplyScalar(exp(-dt * 12))
   p.see += ((p.seeing && play ? 1 : 0) - p.see) * near(dt, 9); shared.polar.value = p.see
@@ -206,7 +234,7 @@ let air = 0; function chestAir(dt) { const ch = prey.list.find(i => i.kind === '
 const way = {x: 0, y: 0}
 function walk(dt) {
   way.x = (held.right ? 1 : 0) - (held.left ? 1 : 0) + stick.x; way.y = (held.up ? 1 : 0) - (held.down ? 1 : 0) + stick.y; const l = hypot(way.x, way.y); if (l > 1) { way.x /= l; way.y /= l }
-  p.cool = max(0, p.cool - dt); if (p.holding && p.cock < 1 && p.cock + dt / .55 >= 1) { audio.play('latch'); $('#aim').classList.add('full') } if (!p.holding) $('#aim').classList.remove('full'); p.cock = p.holding ? min(1, p.cock + dt / .55) : 0; me.st.wind += (.55 * p.cock - (me.st.wind || 0)) * near(dt, 12); me.arms.forEach((a, i) => { a.cock += ((p.holding && i === p.arm ? .25 + .75 * p.cock : 0) - a.cock) * near(dt, 22) })
+  p.cool = max(0, p.cool - dt); if (p.holding && p.cock < 1 && p.cock + dt / .55 >= 1) audio.play('latch'); p.cock = p.holding ? min(1, p.cock + dt / .55) : 0; me.st.wind += (.55 * p.cock - (me.st.wind || 0)) * near(dt, 12); me.arms.forEach((a, i) => { a.cock += ((p.holding && i === p.arm ? .25 + .75 * p.cock : 0) - a.cock) * near(dt, 22) })
   const slow = p.holding ? .35 : 1, stand = TANK.z - .93
   if (p.at < .5) {
     p.turn += turnTo(p.turn, p.yaw) * near(dt, 9); const s = sin(p.yaw), c = cos(p.yaw), sp = 2.05 * slow, vx = (way.y * s - way.x * c) * sp, vz = (way.y * c + way.x * s) * sp; p.vx += (vx - p.vx) * near(dt, 9); p.vz += (vz - p.vz) * near(dt, 9)
@@ -237,9 +265,14 @@ const eye = V(0, 1, -2), aimAt = V(), want = V(), wantAt = V(); let fov = 38, cu
 function aside(right, up, f) { const far = tmp.copy(wantAt).sub(want).length(), high = 2 * far * Math.tan(f * PI / 360), side = tmp2.crossVectors(tmp.normalize(), camera.up).normalize().multiplyScalar(-right * high * camera.aspect); side.y -= up * -high; want.add(side); wantAt.add(side) }
 // On an upright screen the animal stands on the title, whatever the size of the screen: far enough away to fit in above it,
 // and moved up or down until its feet are just over the letters.
-let titleAt = .5, titleOld = 0
+let titleAt = .5, titleDirty = true
+function measureTitle() {
+  titleDirty = false
+  const r = hudEl.menuTitle?.getBoundingClientRect()
+  if (r?.height && innerHeight) titleAt = clamp(r.top / innerHeight, .3, .7)
+}
 function aboveTitle(sway) {
-  if (!(titleOld-- > 0)) { titleOld = 20; const r = $('#menu h1').getBoundingClientRect(); if (r.height && innerHeight) titleAt = clamp(r.top / innerHeight, .3, .7) }
+  if (titleDirty) measureTitle()
   // `size`: how much of the lens it needs, across and up. The camera keeps its place, there is rock behind it.
   const size = max(.86 / camera.aspect, .60 / (titleAt - .13)) / 1.85, tan = Math.tan(26 * PI / 180) * size
   want.set(.12 + sway, .40, -1.60); cat.st.y = 1.16 /* it ducks, or its eyes would be outside */; const near = Math.hypot(.52 - want.x, -.12 - want.z), tilt = Math.atan2(p.y - want.y, near) - Math.atan((1 - 2 * (titleAt + .025)) * tan)
@@ -282,22 +315,88 @@ function follow(pos, at) {
 // ---- one picture
 let drawn = 0
 function draw() {
-  const dt = clamp(game.time - drawn, 0, .1); drawn = game.time; const [W, H] = lens.size(); screen.value.set(W, H); cameraFor(dt || 1 / 60); caustics()
+  const dt = clamp(game.time - drawn, 0, .1); drawn = game.time; const [W, H] = lens.size(); screen.value.set(W, H); cameraFor(dt || 1 / 60); if (game.set !== 'bowl') caustics()
   const set = game.set; let near0, far0, ap = 1.25
   if (set === 'outside') { me.head.getWorldPosition(tmp); const d = camera.position.distanceTo(tmp); near0 = max(.3, d - .5); far0 = max(8.5 * (d > 3), d + .8); ap = 1.1 } else if (set === 'bowl') { me.head.getWorldPosition(tmp); const d = camera.position.distanceTo(tmp); near0 = d - .7; far0 = d + .8; ap = 1.6 }
   else if (blow) { const d = camera.position.distanceTo(blow.contact); near0 = d - .30; far0 = d + (blow.out ? .75 : .28); ap = 1.6 } else { me.head.getWorldPosition(tmp); if (game.portrait === 3) tmp.copy(aimAt); const d = camera.position.distanceTo(tmp); near0 = max(.2, d - (game.screen === 'menu' ? .95 : .55)); far0 = p.at > .5 && game.screen === 'play' ? camera.position.distanceTo(tmp2.set(p.aimX, p.aimY, TANK.z)) + .25 : d + .75; ap = game.screen === 'menu' ? 1.55 : 1.25 }
-  if (game.screen === 'play') hud()
+  syncWords(); if (game.screen === 'play') hud()
   let fade = 0; if (end) { if (end.stage === 1) fade = max(1 - smooth(0, .06, end.t), smooth(1.66, 1.72, end.t)); if (end.stage === 2) fade = 1 - smooth(.25, 1.1, end.t) }
   lens.render({time: shared.time.value, near: near0, far: far0, aperture: ap, animal: me, mist: set === 'tank' ? (blow?.out ? .34 : .62) - .4 * p.see : 0, shafts: shared.caustic.value, grey: .55 * p.see, exposure: (set === 'tank' ? 1.22 : 1.1) * (1 - .35 * p.see), speed: 0, fade})
 }
 // The arm as a working drawing: the saddle bends, a small latch holds it.
-const springArt = c => { const d = 16 * c, hue = `rgb(${120 + 135 * c | 0},${150 + 40 * c | 0},${130 - 90 * c | 0})`, f = 6 * c; return `<path d="M14 40C22 18 62 12 104 20l10 ${3 + d * .3}Q${124} ${20 + d} 140 24q14 3 14 14c0 12-14 15-30 15-40 2-92 12-110-13z" fill="#2f7d5d" stroke="#bfe9d2" stroke-width="1.5"/><path d="M100 20Q121 ${17 + d * 1.5} 141 25" fill="none" stroke="${hue}" stroke-width="6" stroke-linecap="round"/><circle cx="149" cy="46" r="10" fill="#c65a2c" stroke="#ffd9b0" stroke-width="1.5"/><path d="M149 50 L${40 + f} ${80 - f} l4 9 L156 58z" fill="#3b8a68" stroke="#bfe9d2" stroke-width="1.5"/><circle cx="${38 + f}" cy="${83 - f}" r="13" fill="#e8642c" stroke="#ffe3c4" stroke-width="1.5"/><path d="M${133 - 3 * c} 50l12 ${-7 - 3 * c} 2 9z" fill="${c >= 1 ? '#ffd98a' : '#dfe8e2'}"/>` }
+const SVG_NS = 'http://www.w3.org/2000/svg', svgEl = (tag, attrs) => { const e = document.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e }
+const springParts = {
+  body: svgEl('path', {fill: '#2f7d5d', stroke: '#bfe9d2', 'stroke-width': '1.5'}),
+  saddle: svgEl('path', {fill: 'none', 'stroke-width': '6', 'stroke-linecap': 'round'}),
+  joint: svgEl('circle', {cx: '149', cy: '46', r: '10', fill: '#c65a2c', stroke: '#ffd9b0', 'stroke-width': '1.5'}),
+  arm: svgEl('path', {fill: '#3b8a68', stroke: '#bfe9d2', 'stroke-width': '1.5'}),
+  club: svgEl('circle', {r: '13', fill: '#e8642c', stroke: '#ffe3c4', 'stroke-width': '1.5'}),
+  latch: svgEl('path', {})
+}
+hudEl.springSvg.append(springParts.body, springParts.saddle, springParts.joint, springParts.arm, springParts.club, springParts.latch)
+function drawSpring(c) {
+  const q = Math.round(c * 200) / 200
+  if (hudMem.springC === q) return
+  hudMem.springC = q
+  const d = 16 * q, hue = `rgb(${120 + 135 * q | 0},${150 + 40 * q | 0},${130 - 90 * q | 0})`, f = 6 * q
+  springParts.body.setAttribute('d', `M14 40C22 18 62 12 104 20l10 ${3 + d * .3}Q124 ${20 + d} 140 24q14 3 14 14c0 12-14 15-30 15-40 2-92 12-110-13z`)
+  springParts.saddle.setAttribute('d', `M100 20Q121 ${17 + d * 1.5} 141 25`)
+  springParts.saddle.setAttribute('stroke', hue)
+  springParts.arm.setAttribute('d', `M149 50 L${40 + f} ${80 - f} l4 9 L156 58z`)
+  springParts.club.setAttribute('cx', String(38 + f))
+  springParts.club.setAttribute('cy', String(83 - f))
+  springParts.latch.setAttribute('d', `M${133 - 3 * q} 50l12 ${-7 - 3 * q} 2 9z`)
+  springParts.latch.setAttribute('fill', q >= 1 ? '#ffd98a' : '#dfe8e2')
+}
 function hud() {
-  { const on = p.holding && !blow; $('#spring').classList.toggle('on', on); if (on) { $('#panel').classList.remove('on'); $('#spring svg').innerHTML = springArt(p.cock); $('#spring h2').textContent = p.cock >= 1 ? 'Latched. Let go!' : 'Bending the spring'; $('#spring b').textContent = Math.round(p.cock * 100) + '%' } }
-  $('#time').textContent = (end ? end.time : game.clock).toFixed(1); const n = `${game.punches} ${game.punches === 1 ? 'punch' : 'punches'}`; if ($('#count').textContent !== n) $('#count').textContent = n
-  $('#vision').classList.toggle('on', p.see > .5); document.body.classList.toggle('lefty', p.at > .5 && p.side < 0); if (p.see > .4) $('#panel').classList.remove('on') 
-  const reach = $('#reach'), mate = !blow && !end && target?.glass ? glass.cracks.partner(target.pos.x, target.pos.y) : null; reach.classList.toggle('on', !!mate); if (mate) { tmp.set(target.pos.x, target.pos.y, TANK.z).project(camera); tmp2.set(mate.x, mate.y, TANK.z).project(camera); const x = (tmp.x * .5 + .5) * innerWidth, y = (.5 - tmp.y * .5) * innerHeight, dx = (tmp2.x - tmp.x) * .5 * innerWidth, dy = (tmp.y - tmp2.y) * .5 * innerHeight, l = hypot(dx, dy); reach.style.width = max(0, l - 30) + 'px'; reach.style.transform = `translate(${x}px,${y}px) rotate(${Math.atan2(dy, dx)}rad) translateX(22px)` }
-  const a = $('#aim'), on = !blow && !end && target; a.classList.toggle('on', !!on); if (on) { tmp.copy(target.glass ? target.pos : target.it.pos); if (target.glass) tmp.z = TANK.z; tmp.project(camera); a.style.transform = `translate(${(tmp.x * .5 + .5) * innerWidth}px,${(.5 - tmp.y * .5) * innerHeight}px)`; a.style.setProperty('--c', p.cock.toFixed(2)); const h = glass.state.hot, far = !!(target.glass && h && p.see > .5 && hypot(h.x - target.pos.x, h.y - target.pos.y) > .8); a.classList.toggle('far', far); if (far) { tmp2.set(h.x, h.y, TANK.z).project(camera); a.style.setProperty('--way', Math.atan2(-(tmp2.y - tmp.y) * innerHeight, (tmp2.x - tmp.x) * innerWidth).toFixed(2) + 'rad') } a.classList.toggle('hot', !!(target.glass && h && p.see > .5 && hypot(h.x - target.pos.x, h.y - target.pos.y) < .5)) }
+  const springOn = p.holding && !blow
+  if (hudMem.springOn !== springOn) { hudMem.springOn = springOn; hudEl.spring.classList.toggle('on', springOn) }
+  if (springOn) {
+    panelOn = false; drawSpring(p.cock)
+    const h2 = p.cock >= 1 ? 'Latched. Let go!' : 'Bending the spring', pct = Math.round(p.cock * 100)
+    if (hudMem.springH2 !== h2) { hudMem.springH2 = h2; hudEl.springH2.textContent = h2 }
+    if (hudMem.springPct !== pct) { hudMem.springPct = pct; hudEl.springB.textContent = pct + '%' }
+  }
+  if (p.see > .4) panelOn = false
+  if (hudMem.panelOn !== panelOn) { hudMem.panelOn = panelOn; hudEl.panel.classList.toggle('on', panelOn) }
+  if (hudMem.tickOn !== blowUi.on) { hudMem.tickOn = blowUi.on; hudEl.tick.classList.toggle('on', blowUi.on) }
+  if (blowUi.on) {
+    if (hudMem.slowText !== blowUi.slow) { hudMem.slowText = blowUi.slow; hudEl.slow.textContent = blowUi.slow }
+    if (hudMem.tickText !== blowUi.tick) { hudMem.tickText = blowUi.tick; hudEl.tick.textContent = blowUi.tick }
+  }
+  const tStr = (end ? end.time : game.clock).toFixed(1)
+  if (hudMem.time !== tStr) { hudMem.time = tStr; hudEl.time.textContent = tStr }
+  const n = `${game.punches} ${game.punches === 1 ? 'punch' : 'punches'}`
+  if (hudMem.count !== n) { hudMem.count = n; hudEl.count.textContent = n }
+  const vis = p.see > .5, lefty = p.at > .5 && p.side < 0
+  if (hudMem.vision !== vis) { hudMem.vision = vis; hudEl.vision.classList.toggle('on', vis) }
+  if (hudMem.lefty !== lefty) { hudMem.lefty = lefty; document.body.classList.toggle('lefty', lefty) }
+  const mate = !blow && !end && target?.glass ? glass.cracks.partner(target.pos.x, target.pos.y) : null, reachOn = !!mate
+  if (hudMem.reachOn !== reachOn) { hudMem.reachOn = reachOn; hudEl.reach.classList.toggle('on', reachOn) }
+  if (mate) {
+    tmp.set(target.pos.x, target.pos.y, TANK.z).project(camera); tmp2.set(mate.x, mate.y, TANK.z).project(camera)
+    const x = (tmp.x * .5 + .5) * innerWidth, y = (.5 - tmp.y * .5) * innerHeight, dx = (tmp2.x - tmp.x) * .5 * innerWidth, dy = (tmp.y - tmp2.y) * .5 * innerHeight, l = hypot(dx, dy)
+    const rw = max(0, l - 30) + 'px', rt = `translate(${x}px,${y}px) rotate(${Math.atan2(dy, dx)}rad) translateX(22px)`
+    if (hudMem.reachW !== rw) { hudMem.reachW = rw; hudEl.reach.style.width = rw }
+    if (hudMem.reachT !== rt) { hudMem.reachT = rt; hudEl.reach.style.transform = rt }
+  }
+  const a = hudEl.aim, on = !!(!blow && !end && target), full = !!(p.holding && p.cock >= 1)
+  if (hudMem.aimFull !== full) { hudMem.aimFull = full; a.classList.toggle('full', full) }
+  if (hudMem.aimOn !== on) { hudMem.aimOn = on; a.classList.toggle('on', on) }
+  if (on) {
+    tmp.copy(target.glass ? target.pos : target.it.pos); if (target.glass) tmp.z = TANK.z; tmp.project(camera)
+    const at = `translate(${(tmp.x * .5 + .5) * innerWidth}px,${(.5 - tmp.y * .5) * innerHeight}px)`, ac = p.cock.toFixed(2)
+    if (hudMem.aimT !== at) { hudMem.aimT = at; a.style.transform = at }
+    if (hudMem.aimC !== ac) { hudMem.aimC = ac; a.style.setProperty('--c', ac) }
+    const h = glass.state.hot, far = !!(target.glass && h && p.see > .5 && hypot(h.x - target.pos.x, h.y - target.pos.y) > .8), hot = !!(target.glass && h && p.see > .5 && hypot(h.x - target.pos.x, h.y - target.pos.y) < .5)
+    if (hudMem.aimFar !== far) { hudMem.aimFar = far; a.classList.toggle('far', far) }
+    if (far) {
+      tmp2.set(h.x, h.y, TANK.z).project(camera)
+      const way = Math.atan2(-(tmp2.y - tmp.y) * innerHeight, (tmp2.x - tmp.x) * innerWidth).toFixed(2) + 'rad'
+      if (hudMem.aimWay !== way) { hudMem.aimWay = way; a.style.setProperty('--way', way) }
+    }
+    if (hudMem.aimHot !== hot) { hudMem.aimHot = hot; a.classList.toggle('hot', hot) }
+  }
 }
 
 // ---- a player that nobody has to teach
@@ -322,7 +421,27 @@ addEventListener('pointermove', e => { if (document.pointerLockElement) look(e.m
 addEventListener('pointerup', e => { if (drag?.id === e.pointerId) drag = null; if (e.pointerType === 'mouse' && !coarse) press(e.button === 2 ? 'see' : 'punch', false) }); addEventListener('contextmenu', e => e.preventDefault())
 for (const [id, name] of [['#punch', 'punch'], ['#eyes', 'see']]) { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); wake(); b.setPointerCapture(e.pointerId); b.classList.add('down'); press(name) }); b.addEventListener('lostpointercapture', () => { b.classList.remove('down'); press(name, false) }) }
 { const pad = $('#pad'), nub = pad.firstElementChild, steer = e => { const r = pad.getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / 42, y = -(e.clientY - r.top - r.height / 2) / 42; const l = hypot(x, y); if (l > 1) { x /= l; y /= l } stick.x = x; stick.y = y; nub.style.transform = `translate(${x * 34}px,${-y * 34}px)` }; pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); steer(e) }); pad.addEventListener('pointermove', e => { if (pad.hasPointerCapture(e.pointerId)) steer(e) }); pad.addEventListener('lostpointercapture', () => { stick.x = stick.y = 0; nub.style.transform = '' }) }
-const away = () => { for (const k in held) held[k] = false; p.seeing = false; pause() }; addEventListener('blur', away); document.addEventListener('visibilitychange', () => { if (document.hidden) away() }); document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && !coarse && !FILM && game.screen === 'play' && !end) pause() })
+const away = () => { for (const k in held) held[k] = false; p.seeing = false; pause() }; addEventListener('blur', away)
+document.addEventListener('visibilitychange', () => {
+  hidden = document.hidden
+  if (hidden) { stopLoop(); away() }
+  else { pauseDirty = true; startLoop() }
+})
+addEventListener('pagehide', () => { hidden = true; stopLoop(); away(); audio.sleep(true) })
+addEventListener('pageshow', () => { hidden = document.hidden; if (!hidden) { pauseDirty = true; startLoop(); audio.sleep(false) } })
+addEventListener('resize', () => { titleDirty = true; if (started && game.screen === 'pause' && !hidden && !contextLost && !FILM) { pauseDirty = true; startLoop() } })
+lens.renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault(); contextLost = true; stopLoop(); away(); audio.sleep(true)
+})
+lens.renderer.domElement.addEventListener('webglcontextrestored', () => {
+  contextLost = false; lens.forget()
+  scene.environment = createSky(lens.renderer)
+  if (game.set !== 'bowl') caustics()
+  if (glass?.pieceTex) glass.pieceTex.needsUpdate = true
+  pauseDirty = true; if (!FILM && !hidden) startLoop()
+  if (!hidden) audio.sleep(false)
+})
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && !coarse && !FILM && game.screen === 'play' && !end) pause() })
 // The arcade's frame opens no new tabs. It hands the address to the page around it.
 $('#maker').onclick = e => { if (window.OWA?.open?.($('#maker').href)) e.preventDefault() }
 $('#play').onclick = () => { wake(); audio.play('click'); begin() }; $('#again').onclick = $('#again2').onclick = begin; $('#resume').onclick = resume; $('#stop').onclick = pause; $('#sound').onclick = () => sound(audio.toggle())
@@ -337,31 +456,44 @@ $('#share').onclick = async () => {
   $('#o-best').textContent = `${text} ${HOME}`; $('#o-best').classList.add('pick')
 }
 
-let spare = 0, last = 0
-let tapeAt = 0
 const advance = seconds => { if (game.screen === 'pause') return; tapeAt += seconds; audio.now = tapeAt; spare += seconds; while (spare > STEP * .5) { simulate(STEP); spare -= STEP } }
-const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; advance(min(.05, ms / 1000)); draw(); frames++; if (!busy) lens.adapt(ms) }, soon = n => new Promise(r => { const look = () => frames >= n ? r() : requestAnimationFrame(look); look() }); let frames = 0, busy = false
+function loop(now) {
+  rafId = 0
+  if (hidden || contextLost) return
+  const ms = now - last; last = now
+  if (game.screen === 'pause') {
+    if (pauseDirty) { pauseDirty = false; draw() }
+    return
+  }
+  rafId = requestAnimationFrame(loop)
+  advance(min(.05, ms / 1000)); draw(); frames++; for (let i = waitFrames.length - 1; i >= 0; i--) if (frames >= waitFrames[i].n) { const w = waitFrames.splice(i, 1)[0]; w.r() } if (!busy) lens.adapt(ms)
+}
+let frames = 0, busy = false; const waitFrames = [], soon = n => frames >= n ? Promise.resolve() : new Promise(r => { waitFrames.push({n, r}) })
 // Whatever comes later is drawn once while the menu is up, off screen and one thing per frame, so that nothing
 // stutters when it first appears: the bubble first, it is needed soonest.
 let late = []
 const arrive = () => { late.forEach(h => { h.visible = true }); late = [] }
 async function rehearse() {
-  const list = [fx.cav, glass.lines, glass.walls, ...glass.unseen]; { const met = new Set(); for (const i of prey.list) i.owner?.traverse(o => { if (o.isMesh && !met.has(o.material)) { met.add(o.material); list.push(o) } }) } for (const g of [...late, hand.group, fin.outside, fin.bowl]) g.traverse(o => { if (o.isMesh) list.push(o) })
-  const pause = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); if (!FILM) await soon(26); busy = true // first the control for slow devices has its look, and what follows must not confuse it
-  for (const o of list) { if (game.screen !== 'menu') await new Promise(r => setTimeout(r, 120)); await lens.rehearse([o], [sun, sky, fill, warm], null, pause) }
+  const list = [fx.cav, glass.lines, glass.walls, ...glass.unseen.filter(Boolean)]; { const met = new Set(); for (const i of prey.list) i.owner?.traverse(o => { if (o.isMesh && !met.has(o.material)) { met.add(o.material); list.push(o) } }) } for (const g of [...late, hand.group, fin.outside, fin.bowl]) g.traverse(o => { if (o.isMesh) list.push(o) })
+  const pacePause = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, game.screen === 'menu' ? 30 : 120)))
+  if (!FILM) await soon(26); busy = true // first the control for slow devices has its look, and what follows must not confuse it
+  await lens.rehearse(list, [sun, sky, fill, warm], null, pacePause)
   arrive(); lens.anew(); busy = false
-  for (const g = glass.practise(); ;) { const t = performance.now(); let r; do r = g.next(); while (!r.done && performance.now() - t < 7); if (r.done) break; await pause() }
+  for (const g = glass.practise(); ;) { const t = performance.now(); let r; do r = g.next(); while (!r.done && performance.now() - t < 7); if (r.done) break; await pacePause() }
 }
 const ready = (async () => {
   if (!FILM) await new Promise(r => requestAnimationFrame(() => setTimeout(r))) // let the words come up first
-  scene.environment = createSky(lens.renderer); scene.environmentIntensity = .42; await document.fonts.load('800 90px Fraunces').catch(() => {})
-  tank = await createTank({coarse}); room = createRoom(); me = createShrimp({coarse}); glass = createGlass({coarse}); cat = createCat({coarse}); fx = createFx({coarse}); fin = createFinale({coarse}); shield = createGlass({coarse, z: MZ, thin: .32}); shield.pane.visible = false; hand = createHand({coarse}); prey = await createPrey({coarse})
+  const fontsReady = document.fonts.load('800 90px Fraunces').catch(() => {})
+  scene.environment = createSky(lens.renderer); scene.environmentIntensity = .42
+  tank = await createTank({coarse}); room = createRoom(); me = createShrimp({coarse}); glass = createGlass({coarse}); cat = createCat({coarse}); fx = createFx({coarse})
+  await fontsReady
+  fin = createFinale({coarse}); shield = createGlass({coarse, z: MZ, thin: .32}); shield.pane.visible = false; hand = createHand({coarse}); prey = await createPrey({coarse})
   scene.add(tank.group, room.group, me.group, glass.group, shield.group, cat.group, fx.group, prey.group)
   audio.wanted && store.get('mantis-sound') === '0' && audio.set(false); menu(); for (let i = 0; i < 40; i++) simulate(1 / 60)
-  const wait = prey.list.filter(i => !['snail', 'crab'].includes(i.kind)).map(i => i.holder); if (!FILM) wait.forEach(h => h.removeFromParent()); await lens.warm(scene); scene.add(fin.outside, fin.bowl, hand.group); if (!FILM) { late = wait; for (const h of wait) { h.visible = false; prey.group.add(h) } } await document.fonts.ready
+  const wait = prey.list.filter(i => !['snail', 'crab'].includes(i.kind)).map(i => i.holder); if (!FILM) wait.forEach(h => h.removeFromParent()); await lens.warm(scene); scene.add(fin.outside, fin.bowl, hand.group); if (!FILM) { late = wait; for (const h of wait) { h.visible = false; prey.group.add(h) } } await document.fonts.ready; titleDirty = true
 if (FILM) for (const _ of glass.practise()) {}
 if (FILM && location.search.includes('warm')) await rehearse() // to measure what is left to build in mid-game
-$('#play').disabled = false; $('#play span').textContent = 'Break out'; if (!FILM) requestAnimationFrame(t => { last = t; loop(t); requestAnimationFrame(() => performance.mark('picture')); rehearse() })
+$('#play').disabled = false; $('#play span').textContent = 'Break out'; if (!FILM) { started = true; startLoop(); requestAnimationFrame(() => performance.mark('picture')); rehearse() }
 })()
 
 // ---- for the camera crew
