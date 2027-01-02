@@ -39,7 +39,7 @@ Aim at a cookie and tap to bat it. For a harder swat, hold until the toes press 
 
 The [third-person rig and local motion model](motion/README.md) use movement from three real cats. The [asset credits](public/motion-credits.txt) ship with the build. The portraits, furniture and sounds are built in code. Open the game with `?muted=1` to start silently, including after a reload.
 
-The five cookies have separate bodies. Their contact points follow the well and rim in `src/plate.js`. The chocolate and crumb meshes in `src/biscuits.js` share three original 1024 × 1024 material maps. Run `uv run blender/biscuits.py` to regenerate them.
+The five cookies have separate bodies. Their contact points follow the well and rim in `src/plate.js`. The chocolate and crumb meshes in `src/biscuits.js` share three original 1024 × 1024 material maps. Run `uv run blender/biscuits.py` to regenerate them, then `uv run blender/biscuits_phone.py` for the half-size copies that phones load.
 
 - **The portrait cat** is a few dozen smooth shapes melted into each other (`sdf.js`, `cat.js`), turned into a mesh, with over 370,000 strands of fur on desktop (`fur.js`), 96,000 of them on the body it sleeps in. A coat is a function of where you are on the cat (`coats.js`).
   Asleep in its basket it has a body of its own, curled round its head (`curl.js`).

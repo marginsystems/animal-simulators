@@ -55,7 +55,7 @@ Object.assign(moon.shadow.camera, {left: -3.2, right: 3.2, top: 2.9, bottom: -2.
 fire.castShadow = true; fire.shadow.mapSize.setScalar(phone ? 512 : 1024); fire.shadow.bias = -.002; fire.shadow.normalBias = .006; fire.shadow.radius = 4.5; fire.shadow.camera.near = .06
 scene.add(moon, moon.target, fire, fire.target, fill, fill.target)
 
-if (phone) Object.assign(detail, {round: .5, hair: 2})
+if (phone) Object.assign(detail, {round: .5, hair: 2, tiles: 'phone/'})
 const room = createRoom(scene, {phone}), tree = createTree(scene, {x: -1.15, z: -1.45}, {phone}), props = createProps(scene, tree, {phone}), perch = createPerch(tree, scene, {phone})
 const festive = createFestive(scene, tree, {phone})
 const spots = new Float32Array(tree.bulbs.length * 4); tree.bulbs.forEach((b, i) => spots.set([b.x, b.y, b.z, tree.lots[i]], i * 4))

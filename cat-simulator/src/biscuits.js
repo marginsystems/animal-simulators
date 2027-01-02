@@ -2,7 +2,7 @@
 // chocolate share a pivot and stay inside it, including the highest chips.
 import * as T from 'three'
 import {cookieReceiver, lit, plain} from './light.js'
-import {dice, join, noise3, paint, ss} from './util.js'
+import {detail, dice, join, noise3, paint, ss} from './util.js'
 
 const flour = lit(new T.MeshStandardMaterial({vertexColors: true, color: 0xd39553, roughness: .8}), cookieReceiver)
 const chips = plain({}, cookieReceiver)
@@ -18,7 +18,7 @@ async function loadMaps() {
   if (typeof Image === 'undefined') return
   const loader = new T.TextureLoader()
   async function tile(name, space = T.NoColorSpace) {
-    const t = await loader.loadAsync('./biscuits/' + name + '.webp')
+    const t = await loader.loadAsync('./biscuits/' + detail.tiles + name + '.webp')
     t.wrapS = t.wrapT = T.RepeatWrapping
     t.anisotropy = 16
     t.colorSpace = space

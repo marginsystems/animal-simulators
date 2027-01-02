@@ -28,7 +28,7 @@ export function paint(g, colour, rough = .6, metal = 0) {
 export const at = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => g.applyMatrix4(new T.Matrix4().compose(V(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), V(1, 1, 1)))
 export const join = list => mergeGeometries(list)
 // How finely round things are cut. A phone gets half the corners and hair with one joint less. Set before anything is built.
-export const detail = {round: 1, hair: 3}
+export const detail = {round: 1, hair: 3, tiles: ''}
 export const cut = (n, least) => Math.max(least, Math.round(n * detail.round))
 export const lathe = (points, seg = 40) => new T.LatheGeometry(points.map(([r, y]) => new T.Vector2(r, y)), cut(seg, Math.min(seg, 8)))
 // A box with soft edges. Light catches on them, and nothing in a room has a perfectly sharp one.
