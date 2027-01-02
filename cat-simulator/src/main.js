@@ -33,6 +33,7 @@ import {pose as fold} from './curl.js'
 import {COATS} from './coats.js'
 import {createGame, ROUND, ALARM} from './game.js'
 import {createDog} from './dog.js'
+import {createProgress} from './progress.js'
 import {createFestive} from './festive.js'
 import {FACTS} from './facts.js'
 import {createMug, money, SPOT} from './mug.js'
@@ -765,24 +766,25 @@ $('#shut').onclick = () => { $('#photo').hidden = true }
 let last = 0
 let frames = 0, busy = false
 const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; advance(Math.min(.05, ms / 1000)); draw(); frames++; if (!busy) lens.adapt(ms); if (!busy && view.mode === 'menu') develop() }
-const soon = n => new Promise(r => { const look = () => frames >= n ? r() : requestAnimationFrame(look); look() })
+const progress = createProgress(n => { say('#percent', `${n}%`); $('#wait').style.setProperty('--done', n / 100); $('#wait').setAttribute('aria-valuenow', n) })
+const soon = n => new Promise(r => { const look = () => { progress.at('awake', frames / n); frames >= n ? r() : requestAnimationFrame(look) }; look() })
 // The cat needs less than a second to grow and few shaders, so it is there first, alone in the dark. Behind it the room
 // is made ready, and then the lamps on the tree come up.
 const start = () => { if (!FILM && !last) { last = performance.now(); requestAnimationFrame(loop) } }
 const ready = (async () => {
   const mark = n => { (window.marks ??= []).push([n, Math.round(performance.now())]) }, later = [room.group, tree.group, tree.foot, props.group, festive.group, mug.group, paws, prints]
-  await pause(); await cat.make(); root.add(cat.body, cat.head); cat.fur = []; root.traverse(o => { if (o.userData.dye) cat.fur.push(o) }); { const c = cat.curl; c.position.set(BASKET.x, 0, BASKET.z); c.rotation.y = Math.atan2(CURL.x, CURL.z); c.scale.setScalar(.01); c.visible = false; scene.add(c); cat.fur.push(...c.userData.fur) } cat.head.add(mug.strip); paws.add(...cat.paws, ...cat.hind); moving = pieces(cat); self.add(cat.vibrissae); cat.vibrissae.material.uniforms.fade.value = .62; cat.vibrissae.material.depthWrite = false; scene.add(cat.shade); cat.shade.visible = false; paws.traverse(o => { if (o.isMesh) o.castShadow = false }); wear(COATS[coat] ? coat : 'orange'); game.reset(); mark('cat')
+  await pause(); await cat.make(); root.add(cat.body, cat.head); cat.fur = []; root.traverse(o => { if (o.userData.dye) cat.fur.push(o) }); { const c = cat.curl; c.position.set(BASKET.x, 0, BASKET.z); c.rotation.y = Math.atan2(CURL.x, CURL.z); c.scale.setScalar(.01); c.visible = false; scene.add(c); cat.fur.push(...c.userData.fur) } cat.head.add(mug.strip); paws.add(...cat.paws, ...cat.hind); moving = pieces(cat); self.add(cat.vibrissae); cat.vibrissae.material.uniforms.fade.value = .62; cat.vibrissae.material.depthWrite = false; scene.add(cat.shade); cat.shade.visible = false; paws.traverse(o => { if (o.isMesh) o.castShadow = false }); wear(COATS[coat] ? coat : 'orange'); game.reset(); mark('cat'); progress.at('cat')
   const dim = new T.Scene(), pm = new T.PMREMGenerator(renderer); dim.background = new T.Color(.03, .035, .05); envTarget = pm.fromScene(dim, 0, .1, 10, {size: 128}); scene.environment = envTarget.texture; scene.environmentIntensity = .55; pm.dispose(); wetCam.update(renderer, dim); cat.E.wet.value = room.shine.scenery.value = wetCube.texture; props.look.scenery.value = cube.texture
   // Until the room is there, the table under its paws is only a shade, with a little of the fire on the far edge.
   const {x0, x1, z0, z1, y} = PERCHES.table, ledge = new T.Mesh(new T.BoxGeometry(x1 - x0, .035, z1 - z0, 1, 1, 12).translate((x0 + x1) / 2, y - .0175, (z0 + z1) / 2), new T.MeshBasicMaterial({vertexColors: true})); { const g = ledge.geometry, p = g.attributes.position, c = []; for (let i = 0; i < p.count; i++) { const k = ss(z0 + .26, z0, p.getZ(i)); c.push(.030 * k + .0012, .012 * k + .0012, .005 * k + .0016) } g.setAttribute('color', new T.Float32BufferAttribute(c, 3)) } scene.add(ledge)
   if (!FILM) cat.resetIdle(Date.now() % 1e9)
-  menu(); later.forEach(o => { o.visible = false }); view.dawn = 0; await lens.warm(root); view.alone = true; mark('cat shaders'); start(); await pause()
+  menu(); later.forEach(o => { o.visible = false }); view.dawn = 0; await lens.warm(root, part => progress.at('cat shaders', part)); view.alone = true; mark('cat shaders'); start(); await pause()
   if (!FILM) await soon(26); busy = true // first the control for slow devices has its look, and the building that follows must not confuse it
   await Promise.all(['700 40px Barlow', '500 40px Barlow', '800 40px Fraunces'].map(f => document.fonts.load(f))); mug.chart()
-  await Promise.all([biscuitsReady(),makePlayer()])
-  if (player) await lens.warm(player.cat, undefined, FILM ? null : pause)
+  await Promise.all([biscuitsReady().then(() => progress.at('player', .2)),makePlayer().then(() => progress.at('player', .5))])
+  if (player) await lens.warm(player.cat, part => progress.at('player', .5 + part / 2), FILM ? null : pause)
   if (FILM) await room.photograph
-  for (const o of later) await lens.warm(o, undefined, FILM ? null : pause); mark('room shaders'); later.forEach(o => { o.visible = true }); mug.show(false); if (photograph) { room.hang(photograph); photograph = null } survey(); moonFor = ''; view.alone = false; ledge.removeFromParent(); ledge.geometry.dispose(); ledge.material.dispose(); mark('room'); { dog = await createDog({phone, tick: pause});  dog.root.rotation.y = -.10; dog.root.visible = false; mug.group.add(dog.root); dog.root.visible = true; await lens.warm(dog.root); dog.root.visible = false; dog.root.traverse(o => o.userData.thin?.(phone ? .45 : .6)) } mark('ready'); busy = false; lens.anew(); $('#play').disabled = false; if (FILM) view.dawn = 1
+  for (const [i, o] of later.entries()) await lens.warm(o, part => progress.at('room shaders', (i + part) / later.length), FILM ? null : pause); mark('room shaders'); later.forEach(o => { o.visible = true }); mug.show(false); if (photograph) { room.hang(photograph); photograph = null } survey(); moonFor = ''; view.alone = false; ledge.removeFromParent(); ledge.geometry.dispose(); ledge.material.dispose(); mark('room'); progress.at('room'); { dog = await createDog({phone, tick: pause}); progress.at('dog', .7); dog.root.rotation.y = -.10; dog.root.visible = false; mug.group.add(dog.root); dog.root.visible = true; await lens.warm(dog.root, part => progress.at('dog', .7 + .3 * part)); dog.root.visible = false; dog.root.traverse(o => o.userData.thin?.(phone ? .45 : .6)) } mark('ready'); progress.at('dog'); busy = false; lens.anew(); $('#play').disabled = false; if (FILM) view.dawn = 1
 })()
 
 // --- the canonical shots ---
